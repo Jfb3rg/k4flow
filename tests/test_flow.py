@@ -45,7 +45,9 @@ class Flow(TestCase):
     def test_evidence_and_retry(self):
         tx = test_watch.TX
         self.sync(tx)
-        self.assertIn("Inkommande · köp?", self.client.get(self.url, auth=self.auth).text)
+        page = self.client.get(self.url, auth=self.auth).text
+        self.assertIn("Överföring från egen plånbok", page)
+        self.assertNotIn("Inkommande · köp?", page)
         with closing(web.connect()) as db, db:
             db.execute("INSERT INTO evidence VALUES('BTC',?,'Ramp','100','EUR',?)",
                        (tx["txid"], tx["timestamp"] - 86400))

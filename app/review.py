@@ -32,7 +32,7 @@ def checks(db, year, portfolio):
 
 LABELS = {
     "link": "Kontrollera tidigare koppling",
-    "missing": "Inkommande utan inköpsvärde · kontrollera om det var ett köp",
+    "missing": "Inkommande utan inköpsvärde · köp eller egen överföring?",
     "type": "Oklar transaktionstyp",
     "fee": "Granska flytt eller nätverksavgift",
     "pending": "Obekräftat underlag",

@@ -157,6 +157,16 @@ def rows(conn, asset):
     ).fetchall()
 
 
+def transfer_snapshot(item):
+    return imports.digest([item[k] for k in ("asset", "txid", "timestamp", "kind", "atoms", "fee")])
+
+
+def verify_transfer(item, form):
+    if (item["kind"] not in ("in", "out") or item["conflict"]
+            or form.get("snapshot") != transfer_snapshot(item)):
+        raise ValueError("Händelsen har ändrats. Kontrollera överföringen igen.")
+
+
 def insert(conn, asset, now):
     f = request.form
     txid = f.get("txid")
@@ -172,6 +182,9 @@ def insert(conn, asset, now):
             "transfer": "Egen flytt",
             "opening": "Startsaldo",
         }.get(item["kind"])
+        if kind == "Egen flytt" and item["kind"] == "out":
+            verify_transfer(item, f)
+            expected = kind
         if not expected or f["kind"] != expected:
             raise ValueError("Kontrollera typen före registrering.")
         evidence = conn.execute(
@@ -179,11 +192,12 @@ def insert(conn, asset, now):
         ).fetchone()
         source = evidence["source"] if evidence else "Kedja"
         local = datetime.fromtimestamp(
-            evidence["timestamp"] if evidence else item["timestamp"], TZ
+            evidence["timestamp"] if evidence and kind != "Egen flytt" else item["timestamp"], TZ
         )
         stamp = local.replace(tzinfo=None)
         fee_atoms = item["fee"]
-        units = Decimal(abs(item["atoms"] + fee_atoms)).scaleb(-ASSETS[asset])
+        units = (Decimal(0) if kind == "Egen flytt" else
+                 Decimal(abs(item["atoms"] + fee_atoms)).scaleb(-ASSETS[asset]))
         if conn.execute(
             "SELECT 1 FROM events WHERE asset=? AND kind='Startsaldo' AND cancelled=0 AND instant>=?",
             (asset, local.astimezone(timezone.utc).isoformat()),
@@ -248,7 +262,14 @@ def insert(conn, asset, now):
         ).fetchone()
         if latest != evidence or dict(pending(conn, asset, txid)) != dict(item):
             raise ValueError("Transaktionen ändrades. Läs in sidan igen.")
-        if candidates(conn, asset, item):
+        if kind == "Egen flytt":
+            if conn.execute("""SELECT 1 FROM events WHERE asset=? AND NOT cancelled
+                    AND kind IN ('Egen flytt','Avgift') AND (fee_atoms=? OR (kind='Avgift' AND atoms=?))
+                    AND abs(unixepoch(instant)-?)<=259200""",
+                    (asset, fee_atoms, fee_atoms, item["timestamp"])).fetchone() and f.get("distinct_fee") != "1":
+                g.check_fee = True
+                raise ValueError("Samma avgiftsantal finns inom tre dygn. Kontrollera att det är en annan avgift.")
+        elif candidates(conn, asset, item):
             raise ValueError(
                 "Möjlig dubblett. Kontrollera befintlig journalpost först."
             )
@@ -376,6 +397,14 @@ def inbox_action(db, asset, f):
     elif "refresh" in f:
         if not watch.LOCK.locked():
             watch.WAKE.set()
+    elif "own_transfer" in f:
+        db.execute("BEGIN IMMEDIATE")
+        item = pending(db, asset, f["txid"])
+        verify_transfer(item, f)
+        if item["fee"]:
+            raise ValueError("Kontrollera nätverksavgiften innan du fortsätter.")
+        db.execute("UPDATE inbox SET ignored=? WHERE asset=? AND txid=?",
+                   (watch.OWN_TRANSFER, asset, item["txid"]))
     elif "confirm_transfer" in f:
         changed = db.execute(
             """UPDATE inbox SET ignored=1 WHERE asset=? AND txid=? AND kind='transfer'
@@ -386,7 +415,7 @@ def inbox_action(db, asset, f):
             raise ValueError("Flytten har ändrats eller är redan hanterad. Granska igen.")
     elif "ignore" in f:
         db.execute(
-            "UPDATE inbox SET ignored=1-ignored WHERE asset=? AND txid=? AND event IS NULL",
+            "UPDATE inbox SET ignored=NOT ignored WHERE asset=? AND txid=? AND event IS NULL",
             (asset, f["ignore"]),
         )
     elif "link" in f:
@@ -512,7 +541,7 @@ def index():
                 session.pop("token", None)
                 if focus and ("inbox" in request.form or request.form.get("txid")):
                     return redirect(url_for("index", asset=asset, year=year, review=focus, _anchor="watch"), 303)
-                anchor = "watch" if "inbox" in request.form else None
+                anchor = "watch" if "inbox" in request.form or request.form.get("txid") else None
                 return redirect(
                     url_for("index", asset=asset, year=target, _anchor=anchor), 303
                 )
@@ -543,6 +572,7 @@ def index():
                 for hit in row["hits"]:
                     suggestions.setdefault(hit["txid"], []).append(row)
         for item in inbox["items"]:
+            item["snapshot"] = transfer_snapshot(item)
             item["suggestions"] = suggestions.get(item["txid"], [])
             if not item["event"] and not item["ignored"] and not item["stale"]:
                 item["matches"] = candidates(conn, asset, item)

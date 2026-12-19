@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 ARG REVISION=local
-ARG VERSION=0.7.2
+ARG VERSION=0.8.0
 LABEL org.opencontainers.image.source="https://github.com/Jfb3rg/k4flow" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION" \

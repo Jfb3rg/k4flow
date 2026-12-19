@@ -23,6 +23,9 @@ KINDS = {
     "unknown": "Oklar transaktion",
     "fee": "Avgift",
 }
+# Preserve the observed direction. Both ignored states are excluded from pending
+# work, but a confirmed own transfer is distinct from a dismissed observation.
+OWN_TRANSFER = 2
 LOCK = threading.Lock()
 WAKE = threading.Event()
 INTERVAL = max(60, int(os.getenv("SYNC_SECONDS", "600")))
@@ -254,7 +257,7 @@ def view(db, asset):
     config = db.execute("SELECT * FROM watches WHERE asset=?", (asset,)).fetchone()
     items = []
     for row in db.execute(
-        """SELECT i.*, e.sek AS booked_sek, e.source AS booked_source FROM inbox i
+        """SELECT i.*, e.sek AS booked_sek, e.source AS booked_source, e.kind AS booked_kind FROM inbox i
         LEFT JOIN events e ON i.event=e.id AND e.cancelled=0 WHERE i.asset=?
         ORDER BY i.stale,i.ignored,i.event IS NOT NULL,i.timestamp DESC,i.txid""",
         (asset,),
@@ -274,12 +277,16 @@ def view(db, asset):
         item["trade_day"] = datetime.fromtimestamp(
             evidence["timestamp"] if evidence else row["timestamp"], TZ
         ).date().isoformat()
-        if row["kind"] in ("in", "out"):
+        item["own"] = row["ignored"] == OWN_TRANSFER or item["booked_kind"] == "Egen flytt"
+        if item["own"]:
+            item["label"] = "Egen överföring"
+            item["proposal"] = None
+        elif row["kind"] in ("in", "out"):
             trade = "Köp" if row["kind"] == "in" else "Sälj"
             if evidence and evidence["source"] in ("MoonPay", "Ramp"):
                 item["label"] = trade + " · " + evidence["source"]
-            else:
-                item["label"] += " · " + trade.lower() + "?"
+            elif item["booked_kind"]:
+                item["label"] = item["booked_kind"]
         items.append(item)
     first = (
         [

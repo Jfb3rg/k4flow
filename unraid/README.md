@@ -1,10 +1,10 @@
-# Installera K4Flow 0.7.2 på Unraid
+# Installera K4Flow 0.8.0 på Unraid
 
 Testversion för x86-64. Använd påhittade affärer och ett unikt testlösenord. Öppna aldrig porten mot internet. HTTP skickar inloggningen okrypterad. Använd bara ett isolerat testnät eller HTTPS via en betrodd proxy. Unraids sparade mall och Docker-konfiguration kan innehålla lösenord i klartext. Skydda även appdata och säkerhetskopior.
 
 ## Uppdatera från 0.6.0 med latest
 
-Skapa en kopia i K4Flow och ladda ner den. I Unraids Docker-vy väljer du **Check for Updates → Update** för K4Flow. Behåll appdata och eventuell backupmapp. Kontrollera efteråt att 0.7.2 visas och att saldot stämmer. Säkerhetskopior finns nu under **Inställningar**.
+Skapa en kopia i K4Flow och ladda ner den. I Unraids Docker-vy väljer du **Check for Updates → Update** för K4Flow. Behåll appdata och eventuell backupmapp. Kontrollera efteråt att 0.8.0 visas och att saldot stämmer. Säkerhetskopior finns nu under **Inställningar**.
 
 ## Uppdatera från en versionslåst installation
 
@@ -14,7 +14,7 @@ Skapa en kopia i K4Flow och ladda ner den. I Unraids Docker-vy väljer du **Chec
 
 ### Kommande uppdateringar
 
-Med `latest` följer du den senaste publicerade testversionen. Använd **Check for Updates** och sedan **Update** i Unraids Docker-vy när du vill installera en ny version. En omstart hämtar ingen ny image. Kontrollera versionsnumret i K4Flow efteråt. Vill du stanna på en bestämd version kan du ange `ghcr.io/jfb3rg/k4flow:0.7.2` i stället.
+Med `latest` följer du den senaste publicerade testversionen. Använd **Check for Updates** och sedan **Update** i Unraids Docker-vy när du vill installera en ny version. En omstart hämtar ingen ny image. Kontrollera versionsnumret i K4Flow efteråt. Vill du stanna på en bestämd version kan du ange `ghcr.io/jfb3rg/k4flow:0.8.0` i stället.
 
 ## Välj egen backupmapp
 
@@ -29,15 +29,15 @@ Valet sparas med appdata. Alla nya manuella kopior, dagliga kopior och skyddskop
 ## Ny installation
 
 1. Starta arrayen och Docker. Kontrollera att port 8787 är ledig och att du inte har en annan K4Flow-installation.
-2. Öppna terminalen i Unraid. Kör följande för att hämta den färdigbyggda versionen från [GitHub](https://github.com/Jfb3rg/k4flow/releases/tag/v0.7.2). Du kan [läsa skriptet](install.sh) först.
+2. Öppna terminalen i Unraid. Kör följande för att hämta den färdigbyggda versionen från [GitHub](https://github.com/Jfb3rg/k4flow/releases/tag/v0.8.0). Du kan [läsa skriptet](install.sh) först.
 
    ```bash
-   curl -fsSL https://github.com/Jfb3rg/k4flow/releases/download/v0.7.2/install.sh -o /tmp/k4flow-install.sh && bash /tmp/k4flow-install.sh
+   curl -fsSL https://github.com/Jfb3rg/k4flow/releases/download/v0.8.0/install.sh -o /tmp/k4flow-install.sh && bash /tmp/k4flow-install.sh
    ```
 
 3. Välj **Docker → Add Container**. Välj **K4Flow** under användarmallar i **Template**. Ange ditt lösenord och välj **Apply**.
 4. Välj **K4Flow → WebUI** eller öppna `http://SERVER-IP:8787` med serverns IP-adress. Logga in som `k4flow`.
-5. Kontrollera att version 0.7.2 visas. Lägg in ett påhittat köp, starta om containern och kontrollera att köpet finns kvar.
+5. Kontrollera att version 0.8.0 visas. Lägg in ett påhittat köp, starta om containern och kontrollera att köpet finns kvar.
 
 Skriptet verifierar SHA-256 för mallen och Docker-arkivet, läser in imagen lokalt och sparar mallen på USB-minnet. Det skapar vid behov `/mnt/user/appdata/k4flow` för UID 99 och GID 100. Befintlig mall, container eller data avbryter installationen. En befintlig tom katalog måste vara skrivbar för UID 99. Skriptet startar ingen container. Ingen GitHub-inloggning behövs för filerna.
 
@@ -50,7 +50,7 @@ Skriptet verifierar SHA-256 för mallen och Docker-arkivet, läser in imagen lok
   ```bash
   read -rs -p "Välj testlösenord " K4FLOW_PASSWORD
   export K4FLOW_PASSWORD
-  docker run --pull=never -d --name K4Flow -p 8787:8080 -v /mnt/user/appdata/k4flow:/data -e K4FLOW_PASSWORD ghcr.io/jfb3rg/k4flow:0.7.2
+  docker run --pull=never -d --name K4Flow -p 8787:8080 -v /mnt/user/appdata/k4flow:/data -e K4FLOW_PASSWORD ghcr.io/jfb3rg/k4flow:0.8.0
   unset K4FLOW_PASSWORD
   ```
 

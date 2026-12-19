@@ -77,3 +77,14 @@ for (const form of document.querySelectorAll('form.trade')) {
   panel.addEventListener('toggle', update)
   update()
 }
+
+for (const select of document.querySelectorAll('select[data-classify]')) {
+  const panel = select.closest('details')
+  function showAction() {
+    for (const section of panel.querySelectorAll('[data-action]')) {
+      section.hidden = section.dataset.action !== select.value
+    }
+  }
+  select.addEventListener('change', showAction)
+  showAction()
+}
