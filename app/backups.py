@@ -1,0 +1,155 @@
+"""Local, single-worker SQLite snapshots. Never replace a live database file."""
+
+import hashlib
+import os
+import re
+import sqlite3
+import tempfile
+import threading
+from contextlib import closing
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from .ledger import ASSETS, report
+
+TABLES = ("events", "watches", "inbox", "evidence", "receipts", "quotes", "price_retry")
+NAME = re.compile(
+    r"k4flow-v1-(auto|manuell|skydd)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite"
+)
+TZ = ZoneInfo("Europe/Stockholm")
+AUTO_ERROR = False
+FILES = threading.Lock()
+WORKER = threading.Lock()
+MUTATION = threading.Lock()
+
+
+def folder(path):
+    directory = path.parent / "backups"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return directory
+
+
+def checksum(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def listing(path):
+    entries = []
+    for p in folder(path).glob("k4flow-v1-*.sqlite"):
+        m = NAME.fullmatch(p.name)
+        if m and not p.is_symlink() and p.is_file():
+            try:
+                dt = datetime.strptime(m[2], "%Y%m%d-%H%M%S-%f")
+            except ValueError:
+                continue
+            entries.append(dict(name=p.name, kind=m[1], date=dt))
+    return sorted(entries, key=lambda r: r["date"], reverse=True)
+
+
+def checked(path, name):
+    match = NAME.fullmatch(name)
+    if not match:
+        raise ValueError("Ogiltigt filnamn.")
+    file = folder(path) / name
+    if file.is_symlink() or not file.is_file() or checksum(file) != match[3]:
+        raise ValueError("Kopian saknas eller kontrollsumman stämmer inte.")
+    return file
+
+
+def validate(copy, db):
+    if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+        raise ValueError("Kopian är skadad.")
+    if copy.execute("PRAGMA user_version").fetchone()[0] != 1:
+        raise ValueError("Kopian har fel formatversion.")
+    for table in TABLES:
+
+        def columns(conn):
+            return [tuple(r) for r in conn.execute(f"PRAGMA table_info({table})")]
+
+        if not columns(copy) or columns(copy) != columns(db):
+            raise ValueError("Kopians tabeller passar inte denna version.")
+    if copy.execute("""SELECT 1 FROM inbox i LEFT JOIN events e ON i.event=e.id
+                       WHERE i.event IS NOT NULL AND (e.id IS NULL OR e.cancelled OR i.asset!=e.asset)""").fetchone():
+        raise ValueError("Kopian har en bruten koppling till journalen.")
+    from .watch import addresses
+
+    for row in copy.execute("SELECT asset,addresses FROM watches"):
+        if row["asset"] not in ASSETS or addresses(
+            row["asset"], row["addresses"]
+        ) != set(row["addresses"].split()):
+            raise ValueError("Kontrollera kopians adresser.")
+    if copy.execute(
+        "SELECT 1 FROM events WHERE asset NOT IN ('BTC','SOL') OR atoms<0 OR fee_atoms<0"
+    ).fetchone():
+        raise ValueError("Ogiltig journalpost.")
+    for asset in ASSETS:
+        report(
+            copy.execute(
+                "SELECT * FROM events WHERE asset=? AND cancelled=0 ORDER BY instant,id",
+                (asset,),
+            ),
+            9999,
+        )
+
+
+def create(db, path, kind="manuell"):
+    with FILES:
+        now = datetime.now(TZ)
+        if kind == "auto":
+            previous = [r for r in listing(path) if r["kind"] == "auto"]
+            if previous and previous[0]["date"].date() == now.date():
+                return
+            if not any(
+                db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()
+                for t in ("events", "watches", "inbox")
+            ):
+                return
+        with tempfile.TemporaryDirectory(dir=folder(path)) as tmp:
+            from pathlib import Path
+
+            part = Path(tmp) / "snapshot"
+            with closing(sqlite3.connect(part)) as copy:
+                copy.row_factory = sqlite3.Row
+                db.backup(copy)
+                copy.execute("PRAGMA secure_delete=ON")
+                copy.execute("DELETE FROM previews")
+                copy.execute("PRAGMA user_version=1")
+                copy.commit()
+                copy.execute("VACUUM")
+                validate(copy, db)
+            part.chmod(0o600)
+            name = f"k4flow-v1-{kind}-{now:%Y%m%d-%H%M%S-%f}-{checksum(part)}.sqlite"
+            os.replace(part, folder(path) / name)
+        if kind == "auto":
+            for old in previous[13:]:
+                (folder(path) / old["name"]).unlink(missing_ok=True)
+        return name
+
+
+def restore(db, path, name):
+    if not WORKER.acquire(False):
+        raise ValueError("Bakgrundsarbete pågår. Försök igen om en stund.")
+    try:
+        file = checked(path, name)
+        with closing(
+            sqlite3.connect(file.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+        ) as copy:
+            copy.row_factory = sqlite3.Row
+            copy.execute("PRAGMA trusted_schema=OFF")
+            validate(copy, db)
+            create(db, path, "skydd")
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("DELETE FROM previews")
+                if db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='alerts'"
+                ).fetchone():
+                    db.execute("DELETE FROM alerts")
+                for table in TABLES:
+                    db.execute(f"DELETE FROM {table}")
+                    rows = copy.execute(f"SELECT * FROM {table}")
+                    params = ",".join("?" for _ in rows.description)
+                    db.executemany(f"INSERT INTO {table} VALUES ({params})", rows)
+    finally:
+        WORKER.release()

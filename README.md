@@ -2,7 +2,7 @@
 
 # K4Flow
 
-Svensk kryptojournal för BTC och SOL. Den första testversionen har manuell registrering, årsöversikt, löpande genomsnittsberäkning och preliminärt K4-underlag. Använd syntetiska testdata. Säkerhetskopiering och slutlig deklarationsexport återstår.
+Svensk kryptojournal för BTC och SOL. Den första testversionen har manuell registrering, årsöversikt, löpande genomsnittsberäkning och preliminärt K4-underlag. Använd syntetiska testdata. Slutlig deklarationsexport återstår.
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
@@ -83,3 +83,22 @@ Välj **Importera Excel eller CSV**. Granska tid, valuta, antal, belopp, avgift 
 - MoonPay och Ramp CSV med slutförda köp eller försäljningar i SEK, EUR eller USD. Kontrollera totalsumman mot kvitto. För MoonPay-köp förutsätts att baseCurrencyAmount är exklusive feeAmount, extraFeeAmount och networkFeeAmount. Använd inte massvalet om en avgift redan ingår.
 - Excel från BTC-Declaration med bladet Journal och Excel från krypto-k4 med standardkolumnerna på rad fyra. Använd sparade formelvärden. K4Flows egen utkastfil är avsedd för läsning.
 - Datum utan klockslag tolkas som kl. 12 i Stockholm. Kontrollera ordningen för flera affärer samma dag. Okända format och ofullständiga rader kan kräva komplettering.
+
+## Säkerhetskopior och återställning
+
+[Visa sidan med testdata](docs/kopior.png)
+
+Klicka på **Säkerhetskopior** och **Skapa kopia nu**. Vid första synkcykeln varje dag med innehåll i journal, inkorg eller bevakningslista skapas en lokal SQLite-kopia i `/data/backups`. De 14 senaste automatiska kopiorna sparas. Manuella kopior och skyddskopior ligger kvar. Bevaka ledigt utrymme. Kopiera regelbundet en fil till en annan skyddad enhet. Lokala kopior på samma volym skyddar inte vid diskfel.
+
+Kopior är **okrypterade**. De innehåller journalen för alla år, bevakade adresser och publika kontonycklar, inkorg, importkopplingar och kursdata. Tillfälliga importförhandsvisningar, inloggningslösenord och URL:er för notiser ingår inte. Använd endast egna skyddade kopior. Filnamnets SHA-256 upptäcker skadade filer men bevisar inte vem som skapat dem.
+
+1. Vid flytt till en ny installation av samma version lägger du tillbaka en egen kopia med oförändrat filnamn i `/data/backups`, läsbar för UID 99. Skydda katalogen mot andra användare.
+2. Öppna kopian i appen. Skriv ÅTERSTÄLL för att ersätta alla år och tillgångar. Återställning ska göras mellan synkcykler. Använd endast en worker och en container per datakatalog.
+3. Appen kontrollerar format, kontrollsumma, databasintegritet och journal, skapar en skyddskopia och återställer tabellerna i en transaktion. Vid fel under skrivningen återställs hela transaktionen.
+4. Kontrollera antal, omkostnadsbelopp, K4-utkast och bevakade adresser. Excel-utkastet skapas på nytt. Nästa synk använder återställda adresser med den aktuella installationens tjänster. För att ångra återställningen väljer du skyddskopian.
+
+## Valfria aviseringar
+
+Båda kanalerna är avstängda från början. Ange `NTFY_URL` för en privat ntfy-adress eller `HA_WEBHOOK` för en Home Assistant-webhook. Skydda adresserna som hemligheter. Använd HTTPS över nätverk. Ingen URL skrivs ut i gränssnittet.
+
+Efter synk skickas en sammanfattning när nya öppna frågor eller synkfel tillkommer. ntfy får text. Home Assistant får JSON med fälten `count` och `sync_error`. Transaktionsuppgifter och adresser ingår inte. Vid leveransfel försöker tjänsten igen vid nästa synk. Leveransstatus visas under Säkerhetskopior.

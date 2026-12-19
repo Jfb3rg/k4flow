@@ -6,7 +6,7 @@
 {% include "style.html" %}
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
-<small class="push">Lokal journal · Testversion</small><button id="theme">Ljust tema</button></header>
+<small class="push">Lokal journal · Testversion</small><a href="/kopior">Säkerhetskopior</a><button id="theme">Ljust tema</button></header>
 <nav aria-label="Urval">
 {% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}">{{coin}}</a>{% endfor %}
 <form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">

@@ -190,15 +190,25 @@ def sync(connect):
         LOCK.release()
 
 
-def start(connect):
+def start(connect, path):
+    from . import alerts, backups
+
     def loop():
         while True:
             WAKE.clear()
             try:
-                sync(connect)
-                if os.getenv("MARKET_PRICES", "1") == "1":
+                with backups.WORKER:
                     with closing(connect()) as db:
-                        prices.fill(db)
+                        try:
+                            backups.create(db, path, "auto")
+                            backups.AUTO_ERROR = False
+                        except Exception:
+                            backups.AUTO_ERROR = True
+                    sync(connect)
+                    with closing(connect()) as db:
+                        alerts.notify(db)
+                        if os.getenv("MARKET_PRICES", "1") == "1":
+                            prices.fill(db)
             except Exception:
                 print("Synk kunde inte starta. Kontrollera datavolymen.", flush=True)
             WAKE.wait(INTERVAL)

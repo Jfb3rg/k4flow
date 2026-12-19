@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from flask import (
     Flask,
+    g,
     abort,
     redirect,
     render_template,
@@ -21,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import excel, imports, prices, watch
+from . import excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -37,6 +38,7 @@ PASSWORD = os.getenv("K4FLOW_PASSWORD", "")
 
 
 SCHEMA = threading.Lock()
+GENERATION = secrets.token_hex(16)
 
 
 def connect():
@@ -86,6 +88,21 @@ def secure():
         not session.get("token") or session["token"] != request.form.get("token")
     ):
         abort(403)
+    if request.method == "POST":
+        if not backups.MUTATION.acquire(False):
+            abort(409)
+        g.writing = True
+        if session.get("generation") != GENERATION:
+            abort(409)
+    elif session.get("generation") != GENERATION:
+        session.clear()
+        session["generation"] = GENERATION
+
+
+@app.teardown_request
+def release_write(error):
+    if g.pop("writing", False):
+        backups.MUTATION.release()
 
 
 @app.after_request
@@ -349,6 +366,7 @@ def index():
             except sqlite3.IntegrityError:
                 error = "Posten är redan registrerad. Ladda om sidan."
                 session.pop("token", None)
+        conn.execute("BEGIN")
         history = rows(conn, asset)
         inbox = watch.view(conn, asset)
         for item in inbox["items"]:
@@ -448,4 +466,66 @@ def upload():
         error=error,
         key=session.get("preview"),
         assets=ASSETS,
+    )
+
+
+@app.route("/kopior", methods=["GET", "POST"])
+def copies():
+    global GENERATION
+    error = None
+    with closing(connect()) as db:
+        if request.method == "POST":
+            try:
+                if "create" in request.form:
+                    backups.create(db, DB)
+                    session["notice"] = "Säkerhetskopian är skapad och kontrollerad."
+                elif request.form.get("confirm") == "ÅTERSTÄLL":
+                    backups.restore(db, DB, request.form["restore"])
+                    GENERATION = secrets.token_hex(16)
+                    session.clear()
+                    session["generation"] = GENERATION
+                    session["export_error"] = not excel.refresh(db, DB)
+                    session["notice"] = (
+                        "Journalen återställdes. Den tidigare versionen finns som skyddskopia."
+                    )
+                else:
+                    raise ValueError("Skriv ÅTERSTÄLL för att bekräfta.")
+                session.pop("token", None)
+                return redirect(url_for("copies"), 303)
+            except ValueError as exc:
+                error = str(exc)
+            except (OSError, sqlite3.Error, ArithmeticError, TypeError):
+                error = (
+                    "Kunde inte slutföra åtgärden. Kontrollera fil och lagringsutrymme."
+                )
+        try:
+            files = backups.listing(DB)
+        except OSError:
+            files = []
+            error = "Katalogen för säkerhetskopior kan inte läsas."
+        failed = []
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='alerts'").fetchone():
+            failed = [
+                r[0] for r in db.execute("SELECT channel FROM alerts WHERE error=1")
+            ]
+        return render_template(
+            "copies.html",
+            files=files,
+            error=error,
+            auto_error=backups.AUTO_ERROR,
+            token=session.setdefault("token", secrets.token_hex(24)),
+            notice=session.pop("notice", None),
+            channels=alerts.channels().keys(),
+            failed=failed,
+        )
+
+
+@app.get("/kopior/<name>")
+def download_copy(name):
+    try:
+        file = backups.checked(DB, name)
+    except (ValueError, OSError):
+        abort(404)
+    return send_file(
+        file.resolve(), as_attachment=True, download_name=name, conditional=False
     )
