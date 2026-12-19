@@ -37,6 +37,10 @@ def digest(value):
     ).hexdigest()
 
 
+def worksheet_key(row):
+    return digest({k: v for k, v in row.items() if k not in ("line", "location")})
+
+
 def review_units(row):
     if row["atoms"] is None:
         return Decimal(row["precision"]["atoms"])
@@ -50,8 +54,20 @@ def preview(db, records, save=False):
     writes = []
     seen = set()
     reserved = set()
-    for r in records:
-        if r.get("month") or r.get("both") or r.get("precision"):
+    imported = set()
+    if any(r.get("line") for r in records):
+        imported = {worksheet_key(json.loads(row[0])) for row in db.execute(
+            "SELECT legacy FROM events WHERE legacy IS NOT NULL AND cancelled=0")}
+    for raw in records:
+        # Keep sheet positions out of existing receipt fingerprints.
+        r = raw.copy()
+        line = r.pop("line", None)
+        if line and worksheet_key(r) in imported:
+            results.append(dict(r, status="Redan inläst", eligible=False, ref=line,
+                                units=review_units(r),
+                                when=r.get("month") or datetime.fromtimestamp(r["timestamp"], TZ).strftime("%Y-%m-%d %H:%M")))
+            continue
+        if r["kind"] == "Justering" or r.get("month") or r.get("both") or r.get("precision"):
             key = digest(r)
             prior = db.execute("SELECT 1 FROM incomplete WHERE id=?", (key,)).fetchone()
             status = "Redan inläst" if prior or key in seen else "Behöver granskas"
@@ -148,6 +164,7 @@ def preview(db, records, save=False):
         results.append(
             dict(
                 r,
+                **({"line": line} if line else {}),
                 eligible=eligible,
                 fee=fee,
                 inferred_fee=inferred_fee,
@@ -303,6 +320,8 @@ def resolve(db, asset, form):
         raise ValueError("Raden har redan hanterats.")
     row = json.loads(saved[0])
     if not form.get("handled"):
+        if row["kind"] == "Justering":
+            raise ValueError("Justeringar kan bara bokföras med samlad historikimport.")
         if row.get("precision"):
             for field in row["precision"]:
                 if field not in ("atoms", "fee"):

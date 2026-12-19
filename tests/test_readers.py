@@ -44,7 +44,9 @@ class Base(TestCase):
     def read(self, data, name="fil.csv"):
         rows = parse(data, name)
         for row in rows:
-            self.assertEqual(set(row)-{"review"}, KEYS)
+            if row["source"] == "Krypto-K4":
+                self.assertRegex(row["line"], r"^Blad (BTC|SOL), rad [0-9]+$")
+            self.assertEqual(set(row)-{"review", "line"}, KEYS)
             if "review" in row:
                 self.assertIs(row["review"],True)
                 self.assertEqual(row["kind"],"Sälj")
@@ -359,7 +361,7 @@ class KryptoK4(Base):
     def test_rejects_incomplete_rows(self):
         cases = [
             (dict(A=datetime(2024, 1, 5), E=0.01), "typ saknas"),
-            (dict(A=datetime(2024, 1, 5), C="Justering", G=0.01), "justeringar"),
+            (dict(A=datetime(2024, 1, 5), C="Justering", G=0.01, I=5), "justering kräver"),
             (dict(A=datetime(2024, 1, 5), C="Köp", E=0.01, I=5), "kolumn G–I"),
             (dict(A=datetime(2024, 1, 5), C="Byte", E=0.01), "typen 'Byte'"),
             (dict(C="Köp", E=0.01, F=100), "datum saknas"),

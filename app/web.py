@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
+from . import legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -60,6 +60,7 @@ def initialize():
         ("fee_atoms", "INTEGER DEFAULT 0"),
         ("fee_value", "TEXT DEFAULT '0'"),
         ("source", "TEXT DEFAULT 'Manuellt'"),
+        ("legacy", "TEXT"),
     ]:
         if name not in columns:
             conn.execute(f"ALTER TABLE events ADD COLUMN {name} {spec}")
@@ -301,7 +302,7 @@ def candidates(db, asset, item):
     for row in db.execute(
         """SELECT id,stamp,sek,currency,original,abs(unixepoch(instant)-?) AS seconds
         FROM events WHERE asset=? AND kind=? AND atoms=? AND fee_atoms=?
-        AND cancelled=0 AND (abs(unixepoch(instant)-?)<=259200 OR abs(unixepoch(instant)-?)<=259200)
+        AND cancelled=0 AND length(stamp)>7 AND (abs(unixepoch(instant)-?)<=259200 OR abs(unixepoch(instant)-?)<=259200)
         AND NOT EXISTS (SELECT 1 FROM inbox WHERE event=events.id)""",
         (stamp, asset, kind, abs(item["atoms"] + item["fee"]), item["fee"], item["timestamp"], stamp),
     ):
@@ -403,6 +404,9 @@ def index():
     year = request.args.get("year", now.year, type=int)
     if asset not in ASSETS or not 2009 <= year <= now.year:
         abort(400)
+    focus = request.args.get("review")
+    if focus not in review.LABELS:
+        focus = None
     conn = connect()
     error = None
     try:
@@ -434,6 +438,8 @@ def index():
                 if "inbox" not in request.form:
                     session["export_error"] = not excel.refresh(conn, DB)
                 session.pop("token", None)
+                if focus and ("inbox" in request.form or request.form.get("txid")):
+                    return redirect(url_for("index", asset=asset, year=year, review=focus, _anchor="watch"), 303)
                 anchor = "watch" if "inbox" in request.form else None
                 return redirect(
                     url_for("index", asset=asset, year=target, _anchor=anchor), 303
@@ -453,13 +459,18 @@ def index():
         inbox["groups"] = wallets.groups(conn, asset)
         inbox["incomplete"] = imports.incomplete(conn, asset)
         inbox["count"] += len(inbox["incomplete"])
+        if focus:
+            ids = review.groups(conn, asset, year)[focus]
+            inbox["items"] = [item for item in inbox["items"] if item["txid"] in ids]
+            if focus != "incomplete":
+                inbox["incomplete"] = []
         for item in inbox["items"]:
             if not item["event"] and not item["ignored"] and not item["stale"]:
                 item["matches"] = candidates(conn, asset, item)
         return render_template(
             "index.html",
             auto_error=backups.AUTO_ERROR,
-            inbox=inbox,
+            inbox=inbox, focus=focus, focus_label=review.LABELS.get(focus),
             watch_saved=session.pop("watch_saved", None) == asset,
             asset=asset,
             year=year,
@@ -497,7 +508,7 @@ def overview():
         issues = review.checks(db, year, portfolio)
         for coin, n in db.execute("SELECT asset,count(*) FROM incomplete WHERE done=0 GROUP BY asset"):
             pending_counts[coin] = pending_counts.get(coin, 0) + n
-            issues.append((coin, f"Ofullständiga importrader · alla år · {n}", True))
+            issues.append((coin, f"Ofullständiga importrader · alla år · {n}", "incomplete"))
     charts = dashboard.series(history, portfolio, year, now.month if year == now.year else 12)
     return render_template("overview.html", charts=charts, year=year, current=now.year,
                            portfolio=portfolio, pending=pending_counts, issues=issues, groups=groups,
@@ -546,6 +557,7 @@ def upload():
     token = session["token"]
     error = None
     preview = []
+    migration = None
     try:
         if "apply" not in request.form:
             file = request.files["file"]
@@ -565,22 +577,30 @@ def upload():
                 preview = imports.preview(db, records)
                 if imports.digest(preview) != signature:
                     raise ValueError("Underlaget ändrades. Läs in filen igen.")
-                applied = imports.preview(db, records, True)
-                if request.form.get("batch"):
-                    imports.book_verified(db, applied)
+                historical = request.form.get("historical")
+                if historical:
+                    legacy.apply(legacy.plan(db, records), db, request.form.get("duplicates"))
+                else:
+                    applied = imports.preview(db, records, True)
+                    if request.form.get("batch"):
+                        imports.book_verified(db, applied)
+                if historical or request.form.get("batch"):
                     for asset in ASSETS:
                         report(rows(db, asset), datetime.now(TZ).year)
                 db.execute("DELETE FROM previews WHERE id=?", (key,))
                 session.pop("preview", None)
                 session.pop("token", None)
                 db.commit()
-                if request.form.get("batch"):
+                if historical or request.form.get("batch"):
                     session["export_error"] = not excel.refresh(db, DB)
                 watch.WAKE.set()
+                if historical:
+                    return redirect(url_for("overview"), 303)
                 return redirect(
                     url_for("index", asset=records[0]["asset"], _anchor="watch"), 303
                 )
             preview = imports.preview(db, records)
+            migration = legacy.plan(db, records)
             key = secrets.token_hex(24)
             db.execute(
                 "INSERT INTO previews(id,payload) VALUES (?,?)",
@@ -603,7 +623,7 @@ def upload():
         )
     return render_template(
         "preview.html",
-        records=preview,
+        records=preview, migration=migration,
         token=token,
         error=error,
         key=session.get("preview"),

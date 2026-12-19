@@ -20,24 +20,43 @@ def checks(db, year, portfolio):
                 issues.append((asset, f"Inköpsvärde saknas · journalpost {row['id']}", False))
             if "uppskattning" in row["source"]:
                 issues.append((asset, f"Uppskattat belopp · journalpost {row['id']}", False))
-        counts = defaultdict(int)
-        for row in db.execute("""SELECT i.*, e.original, e.timestamp AS trade_time FROM inbox i
-            LEFT JOIN evidence e ON e.asset=i.asset AND e.txid=i.txid
-            WHERE i.asset=? AND (i.conflict OR (i.stale AND i.event IS NOT NULL)
-            OR (NOT i.stale AND NOT i.ignored AND i.event IS NULL))""", (asset,)):
-            if datetime.fromtimestamp(row["trade_time"] or row["timestamp"], TZ).year > year:
-                continue
-            if row["conflict"] or row["stale"]:
-                counts["Kontrollera tidigare koppling"] += 1
-            elif row["kind"] in ("in", "opening") and not row["original"]:
-                counts["Inkommande utan inköpsvärde · kontrollera om det var ett köp"] += 1
-            elif row["kind"] == "unknown":
-                counts["Oklar transaktionstyp"] += 1
-            elif row["kind"] in ("transfer", "fee"):
-                counts["Granska flytt eller nätverksavgift"] += 1
-            else:
-                counts["Obekräftat underlag"] += 1
-        issues.extend((asset, f"{label} · {count}", True) for label, count in counts.items())
+        historical = [r for r in totals["entries"] if r.get("legacy")]
+        if historical:
+            issues.append((asset, "Krypto-K4 · kontrollera historikens datum, belopp och justeringar", False))
+        for code, ids in groups(db, asset, year).items():
+            issues.append((asset, f"{LABELS[code]} · {len(ids)}", code))
         if db.execute("SELECT 1 FROM watches WHERE asset=? AND failed=1", (asset,)).fetchone():
             issues.append((asset, "Synkfel · historiken kan vara ofullständig", True))
     return issues
+
+
+LABELS = {
+    "link": "Kontrollera tidigare koppling",
+    "missing": "Inkommande utan inköpsvärde · kontrollera om det var ett köp",
+    "type": "Oklar transaktionstyp",
+    "fee": "Granska flytt eller nätverksavgift",
+    "pending": "Obekräftat underlag",
+    "incomplete": "Ofullständiga importrader · alla år",
+}
+
+
+def groups(db, asset, year):
+    result = defaultdict(set)
+    for row in db.execute("""SELECT i.*, e.original, e.timestamp AS trade_time FROM inbox i
+        LEFT JOIN evidence e ON e.asset=i.asset AND e.txid=i.txid
+        WHERE i.asset=? AND (i.conflict OR (i.stale AND i.event IS NOT NULL)
+        OR (NOT i.stale AND NOT i.ignored AND i.event IS NULL))""", (asset,)):
+        if datetime.fromtimestamp(row["trade_time"] or row["timestamp"], TZ).year > year:
+            continue
+        if row["conflict"] or row["stale"]:
+            code = "link"
+        elif row["kind"] in ("in", "opening") and not row["original"]:
+            code = "missing"
+        elif row["kind"] == "unknown":
+            code = "type"
+        elif row["kind"] in ("transfer", "fee"):
+            code = "fee"
+        else:
+            code = "pending"
+        result[code].add(row["txid"])
+    return result

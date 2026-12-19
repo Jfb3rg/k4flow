@@ -211,7 +211,7 @@ def when(value, zone_required=False):
 
 
 def entry(source, asset, stamp, kind, atoms, fee=0, original="", currency="", txid="", ref=""):
-    if kind not in KINDS:
+    if kind not in KINDS and not (source == "Krypto-K4" and kind == "Justering"):
         fail(f"händelsen {kind} är okänd")
     precision = {}
     if isinstance(atoms, Decimal):
@@ -701,9 +701,13 @@ def _krypto(sheets):
                             fail("avgiftsrad med både sålt antal och avgift")
                         out.append(entry("Krypto-K4", asset, stamp, "Avgift", h or g, 0, text_of(i), "SEK", tx))
                 elif kind == "Justering":
-                    fail("justeringar kan inte importeras. Registrera dem manuellt")
+                    if e or f or i:
+                        fail("justering kräver utgående antal eller avgift utan SEK-belopp")
+                    out.append(entry("Krypto-K4", asset, stamp, kind, g + h, txid=tx))
+                    out[-1].update(location=sheet.label(r), adjustment_fee=str(h))
                 else:
                     fail(f"typen {clip(kind)} är okänd")
+                out[-1]["line"] = sheet.label(r)
                 if out[-1].get("precision"):
                     out[-1]["location"] = sheet.label(r)
                 if month:

@@ -12,9 +12,14 @@
 {% if action %}<input type="hidden" name="inbox" value="1">{% endif %}
 {% endmacro %}
 {% if error and (request.form.inbox or request.form.txid) %}<p role="alert" class="loss">{{error}}</p>{% endif %}
-<details id="watch" {% if request.form.inbox or request.form.txid %}open{% endif %}>
-<summary><b>Bevakning · {{asset}}</b><span class="warn">{{inbox.count}} att granska</span>
+<details id="watch" {% if focus or request.form.inbox or request.form.txid %}open{% endif %}>
+<summary><b>Bevakning · {{asset}}</b><span class="warn">{{inbox.count if not focus else inbox["items"]|length + inbox.incomplete|length}} att granska</span>
 <small>{{'Synkar…' if inbox.busy else 'Synkfel' if inbox.failed else 'Senast ' ~ inbox.last if inbox.last else 'Inväntar synk' if inbox.addresses else 'Lägg till adresser'}}</small></summary>
+{% if focus %}
+<h2>{{focus_label}}</h2>
+<p>{% if focus!='incomplete' %}Till och med {{year}} · {% endif %}<a href="/?asset={{asset}}&year={{year}}#watch">Visa hela inkorgen</a> · <a href="/oversikt?year={{year}}">Till översikten</a></p>
+{% if not inbox['items'] and not inbox.incomplete %}<p role="status">Klart! Inga rader kvar i gruppen.</p>{% endif %}
+{% else %}
 {% if watch_saved %}<p role="status" class="ok">{{'Bevakningen är sparad. Synk har begärts.' if inbox.addresses else 'Bevakningen har stoppats.'}}</p>{% endif %}
 {% if inbox.failed %}<p role="alert" class="loss">Synken misslyckades. Historiken kan vara ofullständig. Nästa försök sker automatiskt.</p>{% endif %}
 {% if inbox.addresses %}
@@ -48,8 +53,9 @@
 <button name="save_addresses">{{'Kontrollera och spara' if asset=='BTC' else 'Spara och starta bevakning'}}</button>
 <small>Töm fältet och spara för att stoppa. Tidigare poster finns kvar.</small>
 </form></details>
+{% endif %}
 {% include 'incomplete.html' %}
-{% if inbox['items'] %}<h2>Inkorg · Alla år</h2>
+{% if inbox['items'] %}{% if not focus %}<h2>Inkorg · Alla år</h2>{% endif %}
 <small>Separat från K4. Kontrollera typ och eventuell överlappning med startsaldo eller journal innan du bokför.</small>{% endif %}
 {% for i in inbox['items'] %}
 <details {% if request.form.txid==i.txid %}open{% endif %}>

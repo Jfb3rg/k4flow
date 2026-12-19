@@ -1,6 +1,7 @@
 """Chronological, pooled average cost for a single asset."""
 
 import re
+import json
 from decimal import ROUND_HALF_UP, localcontext
 from decimal import Decimal as D
 
@@ -25,7 +26,7 @@ def report(rows, year):
     """Rows are ordered by instant, then insertion order. Never round unit cost."""
     zero = D(0)
     totals = dict.fromkeys(
-        ("opening", "bought", "sold", "fees", "price", "basis", "gain", "loss"), zero
+        ("opening", "adjusted", "bought", "sold", "fees", "price", "basis", "gain", "loss"), zero
     )
     qty = cost = zero
     entries = []
@@ -35,10 +36,15 @@ def report(rows, year):
             when = int(row["stamp"][:4])
             if when > year:
                 break
-            units, sek = D(row["atoms"]).scaleb(-ASSETS[row["asset"]]), D(row["sek"])
+            legacy = json.loads(row["legacy"]) if dict(row).get("legacy") else {}
+            precision = legacy.get("precision", {})
+            units = D(precision["atoms"]) if "atoms" in precision else D(row["atoms"]).scaleb(-ASSETS[row["asset"]])
+            sek = D(row["sek"])
             kind = row["kind"]
             change = None
             fee = D(dict(row).get("fee_atoms") or 0).scaleb(-ASSETS[row["asset"]])
+            if "fee" in precision:
+                fee = D(precision["fee"])
             fee_value = D(dict(row).get("fee_value") or 0)
             details = []
             if kind == "Startsaldo":
@@ -48,18 +54,28 @@ def report(rows, year):
                     )
                 qty, cost = units, sek
                 totals["opening"] = qty
-            elif kind == "Köp":
+            elif legacy and kind == "Justering":
+                if units > qty or units <= 0:
+                    raise ValueError(f"Otillräckligt saldo vid {row['stamp']}.")
+                cost -= cost if units == qty else cost * units / qty
+                qty -= units
+                if when == year:
+                    totals["adjusted"] += units
+            elif kind == "Köp" or (legacy and kind == "Mottaget"):
                 qty += units
                 cost += sek
                 if when == year:
                     totals["bought"] += units
             elif kind not in ("Sälj", "Avgift", "Egen flytt"):
                 raise ValueError("Okänd händelse.")
-            if kind == "Sälj":
+            if legacy and kind in ("Sälj", "Avgift"):
+                # The original worksheet uses one proceeds figure for G + H.
+                details.append((kind, units + fee, sek))
+            elif kind == "Sälj":
                 if fee_value > sek:
                     raise ValueError("Kontrollera avgiften och försäljningspriset.")
                 details.append(("Sälj", units, sek - fee_value))
-            if fee:
+            if fee and not legacy:
                 details.append(("Avgift", fee, fee_value))
             parts = []
             for label, volume, proceeds in details:
@@ -81,6 +97,9 @@ def report(rows, year):
                 )
                 if when == year:
                     totals["sold" if label == "Sälj" else "fees"] += volume
+                    if legacy and label == "Sälj":
+                        totals["sold"] -= fee
+                        totals["fees"] += fee
                     totals["price"] += proceeds
                     totals["basis"] += basis
                     totals["gain" if value >= 0 else "loss"] += abs(value)

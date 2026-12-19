@@ -58,7 +58,7 @@
 <a href="/utkast.xlsx">Ladda ner Excel · Alla år</a></div>
 <div class="grid">
 <section><h2>Saldoavstämning · {{asset}}</h2>
-{{line('Köpt',d.bought,asset)}}{{line('Sålt',d.sold,asset)}}{{line('Avgifter',d.fees,asset)}}{{line('Beräknat saldo',d.qty,asset,'total')}}
+{{line('Köpt',d.bought,asset)}}{{line('Sålt',d.sold,asset)}}{{line('Avgifter',d.fees,asset)}}{% if d.adjusted %}{{line('Justeringar',d.adjusted,asset)}}{% endif %}{{line('Beräknat saldo',d.qty,asset,'total')}}
 <small>Journal · Bevakade adresser {{inbox.addresses|length}} · Att granska {{inbox.count}}</small></section>
 <section><div class="line" style="margin-top:0"><h2>K4 · Avsnitt D</h2><strong class="warn">Utkast {{year+1}}</strong></div>
 {{line('Försäljningspris',d.price)}}{{line('Omkostnadsbelopp',d.basis)}}{{line('Vinst',d.gain,'kr','total ok')}}{{line('Förlust',d.loss,'kr','loss' if d.loss else '')}}
@@ -66,9 +66,9 @@
 </div>
 <section id="journal"><h1>Transaktioner · {{year}}</h1>
 {% for r in d.entries %}
-<details><summary><small>{{r.stamp}}</small><b>{{r.kind}}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift'] else '+'}}{{(r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
+<details><summary><small>{{r.stamp}}</small><b>{{r.kind}}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
 <p>{{r.source}} · Journalpost {{r.id}} · {{r.original|fmt}} {{r.currency}}{% if r.verified %} · Faktiskt belopp i SEK används{% elif r.currency!='SEK' %} × {{r.rate|fmt}} · Riksbanken SEK{{r.currency}}PMI · {{r.observed}}{% endif %}</p>
-{% if r.fee %}{{line('Nätverksavgift',r.fee,asset)}}<p>Avgiftsvärde {{r.fee_value|fmt}} kr</p>
+{% if r.fee %}{{line('Nätverksavgift',r.fee,asset)}}{% if r.legacy %}<p>Ingår i avyttrat antal enligt Krypto-K4.</p>{% else %}<p>Avgiftsvärde {{r.fee_value|fmt}} kr</p>{% endif %}
 {% for part in r.parts %}{{line(part.label ~ ' · resultat',part.result)}}{% endfor %}{% endif %}
 {% if r.change is not none %}{{line('Resultat',r.change)}}{% endif %}
 <form method="post" onsubmit="return confirm('Ångra posten och räkna om journalen?')"><input type="hidden" name="token" value="{{token}}"><button name="cancel" value="{{r.id}}">Ångra posten</button></form></details>

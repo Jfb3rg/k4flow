@@ -108,6 +108,9 @@ def validate(copy, db):
         def columns(conn):
             return [tuple(r) for r in conn.execute(f"PRAGMA table_info({table})")]
 
+        # Before 0.6.2 events lacked the nullable Excel source column.
+        if table == "events" and columns(copy) == columns(db)[:-1] and columns(db)[-1][1] == "legacy":
+            continue
         if not columns(copy) or columns(copy) != columns(db):
             raise ValueError("Kopians tabeller passar inte denna version.")
     if copy.execute("""SELECT 1 FROM inbox i LEFT JOIN events e ON i.event=e.id
@@ -242,6 +245,8 @@ def restore(db, path, name):
                         continue
                     rows = copy.execute(f"SELECT * FROM {table}")
                     params = ",".join("?" for _ in rows.description)
+                    if table == "events" and "legacy" not in [c[0] for c in rows.description]:
+                        params += ",NULL"
                     db.executemany(f"INSERT INTO {table} VALUES ({params})", rows)
     finally:
         WORKER.release()

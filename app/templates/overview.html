@@ -59,7 +59,7 @@
 <h2>Deklarationskontroll · {{year}}</h2>
 <small>Journalen för valt år och öppna frågor fram till årsskiftet, inklusive tidigare år. Kontrollera även att alla konton finns med.</small>
 {% for coin,issue,inbox in issues %}
-<p class="line"><span class="warn">{{coin}} · {{issue}}</span><a href="/?asset={{coin}}&year={{year}}{% if inbox %}#watch{% else %}#journal{% endif %}">Granska</a></p>
+<p class="line"><span class="warn">{{coin}} · {{issue}}</span><a href="/?asset={{coin}}&year={{year}}{% if inbox is string %}&amp;review={{inbox}}#watch{% elif inbox %}#watch{% else %}#journal{% endif %}">Granska</a></p>
 {% else %}<p>Inga varningar i de här kontrollerna. Underlaget är preliminärt.</p>{% endfor %}
 </section>
 <section class="review"><div class="line"><h2>Att granska · Alla år</h2>
