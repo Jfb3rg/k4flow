@@ -8,4 +8,4 @@ RUN pip install --no-cache-dir -r requirements.txt && mkdir /data && chown 99:10
 COPY app app
 USER 99:100
 EXPOSE 8080
-CMD ["gunicorn","--bind=0.0.0.0:8080","--workers=1","--threads=4","app.web:app"]
+CMD ["gunicorn","--bind=0.0.0.0:8080","--workers=1","--threads=4","app.server:app"]

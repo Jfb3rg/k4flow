@@ -1,0 +1,65 @@
+<style>
+#watch{margin:0 0 16px;overflow-wrap:anywhere}
+#watch summary{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+#watch textarea{display:block;width:100%;margin:8px 0;padding:10px;background:var(--bg);color:var(--fg);border:1px solid var(--edge);border-radius:8px}
+#watch label.wide{width:100%}
+#watch form{margin:10px 0}
+#watch code{font-size:12px}
+#watch:target>summary{color:var(--gold)}
+</style>
+{% macro auth(action=true) %}
+<input type="hidden" name="token" value="{{token}}">
+{% if action %}<input type="hidden" name="inbox" value="1">{% endif %}
+{% endmacro %}
+{% if error and (request.form.inbox or request.form.txid) %}<p role="alert" class="loss">{{error}}</p>{% endif %}
+<details id="watch" {% if request.form.inbox or request.form.txid %}open{% endif %}>
+<summary><b>Bevakning · {{asset}}</b><span class="warn">{{inbox.count}} att granska</span>
+<small>{{'Synkar…' if inbox.busy else 'Synkfel' if inbox.failed else 'Senast ' ~ inbox.last if inbox.last else 'Inväntar synk' if inbox.addresses else 'Lägg till adresser'}}</small></summary>
+{% if inbox.failed %}<p role="alert" class="loss">Synken misslyckades. Historiken kan vara ofullständig. Nästa försök sker automatiskt.</p>{% endif %}
+{% if inbox.addresses %}
+<form method="post">{{auth()}}<button name="refresh">Synka nu</button>
+<small>{{inbox.addresses|length}} {{ "adress" if inbox.addresses|length==1 else "adresser" }} · Intervall {{inbox.interval}} s · Ladda om sidan för nytt resultat</small></form>
+{% endif %}
+<details {% if not inbox.addresses %}open{% endif %}>
+<summary>Hantera publika adresser</summary>
+<p>Adresserna sparas lokalt och skickas vid synk till {{'din konfigurerade nod' if inbox.custom else 'mempool.space' if asset=='BTC' else 'Solanas publika RPC'}}. Tjänsten kan se vilka adresser du följer. Ange aldrig privata nycklar eller återställningsord.</p>
+{% if asset=='BTC' %}<p>Ta med alla egna adresser, inklusive växeladresser. Saknade adresser kan ge fel belopp. Kontonycklar stöds ännu inte.</p>{% endif %}
+<form method="post">{{auth()}}
+<label class="wide">En publik {{asset}}-adress per rad<textarea name="addresses" rows="3" spellcheck="false" autocomplete="off">{{inbox.addresses|join('\n')}}</textarea></label>
+<button name="save_addresses">Spara och starta bevakning</button>
+<small>Töm fältet och spara för att stoppa. Tidigare poster finns kvar.</small>
+</form></details>
+{% if inbox['items'] %}<h2>Inkorg · Alla år</h2>
+<small>Separat från K4. Kontrollera typ och eventuell överlappning med startsaldo eller journal innan du bokför.</small>{% endif %}
+{% for i in inbox['items'] %}
+<details {% if request.form.txid==i.txid %}open{% endif %}>
+<summary><small>{{i.time}}</small><b>{{i.label}}</b><span>{{i.atoms_units|fmt}} {{asset}}</span>
+<span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Ignorerad' if i.ignored else 'Granska'}}</span></summary>
+<p>Netto inklusive avgift · Avgift {{i.fee_units|fmt}} {{asset}}<br><code>{{i.txid}}</code></p>
+{% if i.conflict %}<p class="warn">Belopp, tid eller typ har ändrats. Kontrollera journalpost {{i.event}}. Ny bokföring är spärrad tills den gamla posten har ångrats.</p>
+{% elif i.stale %}<p>Tidigare adressurval. Kontrollera journalen om du har ändrat vilka adresser du följer.</p>
+{% elif i.event %}
+<form method="post">{{auth()}}<button name="unlink" value="{{i.txid}}">Ta bort koppling</button> <small>Journalposten finns kvar.</small></form>
+{% else %}
+{% if not i.ignored %}
+{% if i.matches %}
+<p>Möjlig matchning inom tre dygn. Kontrollera vilken affär det gäller.</p>
+{% for match in i.matches %}
+<form method="post">{{auth()}}<input type="hidden" name="txid" value="{{i.txid}}">
+<button name="link" value="{{match.id}}">Koppla till {{match.stamp}} · {{match.sek|fmt}} kr</button></form>
+{% endfor %}
+{% elif i.kind in ('in','out') and not i.fee and i.atoms %}
+{% set kind='Köp' if i.kind=='in' else 'Sälj' %}
+<form method="post">{{auth(false)}}
+<input type="hidden" name="txid" value="{{i.txid}}"><input type="hidden" name="kind" value="{{kind}}">
+<label>{{'Totalt betalt' if kind=='Köp' else 'Totalt mottaget'}}<input required name="original" inputmode="decimal"></label>
+<label>Valuta<select name="currency"><option>SEK</option><option>USD</option><option>EUR</option></select></label>
+<button class="primary">Bekräfta {{kind|lower}}</button></form>
+{% else %}<p>Avgift, flytt eller oklar händelse. Lämna öppen för separat granskning.</p>{% endif %}
+{% endif %}
+<form method="post">{{auth()}}<button name="ignore" value="{{i.txid}}">{{'Återöppna' if i.ignored else 'Ignorera i inkorgen'}}</button></form>
+{% endif %}
+</details>
+{% endfor %}
+</details>
+<script>if(location.hash==='#watch')document.getElementById('watch').open=true</script>

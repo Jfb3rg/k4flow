@@ -69,9 +69,10 @@ form{align-items:end}label>*{display:block;color:var(--fg)}.tools{margin:0 0 16p
 <section><small>Genomsnitt per {{asset}}</small><b>{{d.average|fmt(2)}} kr</b><small>Kvarvarande omkostnad {{d.cost|fmt(2)}} kr</small></section>
 <section><small>Resultat {{year}}</small><b class="{{'loss' if d.result<0 else 'ok'}}">{{'+' if d.result>0}}{{d.result|fmt(2)}} kr</b><small>Före skatt · Utkast</small></section>
 </div>
+{% include "watch.html" %}
 <details class="tools" {{'open' if error or not d.entries}}>
 <summary class="primary">＋ Ny transaktion · {{asset}}</summary>
-{% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
+{% if error and not (request.form.inbox or request.form.txid) %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 <form method="post">
 <input type="hidden" name="token" value="{{token}}">
 <label>Typ<select name="kind">{% for k in ['Köp','Sälj','Startsaldo'] %}<option {{'selected' if request.form.kind==k}}>{{k}}</option>{% endfor %}</select></label>
@@ -87,7 +88,7 @@ form{align-items:end}label>*{display:block;color:var(--fg)}.tools{margin:0 0 16p
 <div class="grid">
 <section><h2>Saldoavstämning · {{asset}}</h2>
 {{line('Köpt',d.bought,asset)}}{{line('Sålt',d.sold,asset)}}{{line('Beräknat saldo',d.qty,asset,'total')}}
-<small>Manuella poster · Ingen plånbok ansluten</small></section>
+<small>Journal · {{inbox.addresses|length}} bevakade adresser · {{inbox.count}} öppna frågor</small></section>
 <section><div class="line" style="margin-top:0"><h2>K4 · Avsnitt D</h2><strong class="warn">Utkast {{year+1}}</strong></div>
 {{line('Försäljningspris',d.price)}}{{line('Omkostnadsbelopp',d.basis)}}{{line('Vinst',d.gain,'kr','total ok')}}{{line('Förlust',d.loss,'kr','loss' if d.loss else '')}}
 <small class="warn">Preliminärt · Ej klart för inlämning</small></section>
@@ -95,7 +96,7 @@ form{align-items:end}label>*{display:block;color:var(--fg)}.tools{margin:0 0 16p
 <section><h1>Transaktioner · {{year}}</h1>
 {% for r in d.entries %}
 <details><summary><small>{{r.stamp}}</small><b>{{r.kind}}</b><span>{{'−' if r.kind=='Sälj' else '+'}}{{r.units|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else 'Manuellt'}}</span></summary>
-<p>{{r.original|fmt}} {{r.currency}}{% if r.verified %} · Faktiskt belopp i SEK används{% elif r.currency!='SEK' %} × {{r.rate|fmt}} · Riksbanken SEK{{r.currency}}PMI · {{r.observed}}{% endif %}</p>
+<p>Journalpost {{r.id}} · {{r.original|fmt}} {{r.currency}}{% if r.verified %} · Faktiskt belopp i SEK används{% elif r.currency!='SEK' %} × {{r.rate|fmt}} · Riksbanken SEK{{r.currency}}PMI · {{r.observed}}{% endif %}</p>
 {% if r.change is not none %}{{line('Resultat',r.change)}}{% endif %}
 <form method="post" onsubmit="return confirm('Ångra posten och räkna om journalen?')"><input type="hidden" name="token" value="{{token}}"><button name="cancel" value="{{r.id}}">Ångra posten</button></form></details>
 {% else %}<p>Inga registrerade poster för {{asset}} under {{year}}.</p>{% endfor %}
@@ -103,7 +104,7 @@ form{align-items:end}label>*{display:block;color:var(--fg)}.tools{margin:0 0 16p
 </main>
 <footer>K4Flow · Testversion med lokal lagring · Kontrollera alltid underlaget</footer>
 <script>
-const currency=document.querySelector('[name=currency]')
+const currency=document.querySelector('.tools [name=currency]')
 function showActual(){document.getElementById('actual').hidden=currency.value==='SEK'}
 currency.onchange=showActual
 showActual()

@@ -1,0 +1,138 @@
+"""Läser bekräftade BTC- och SOL-transaktioner för egna publika adresser.
+
+Varje rad: txid, timestamp (unix s), atoms (signerad nettoförändring för alla
+egna adresser, inklusive avgift), fee (avgift betald av oss, annars 0) och
+kind ('in', 'out', 'transfer', 'unknown', 'fee'). Adresser och nod-URL:er
+loggas aldrig och ingår aldrig i felmeddelanden.
+"""
+import json
+import logging
+import os
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+log = logging.getLogger(__name__)
+
+
+class ChainError(Exception):
+    pass
+
+
+def _fetch(url, body=None, tries=4):
+    data = None if body is None else json.dumps(body).encode()
+    req = Request(url, data=data, headers={"Content-Type": "application/json", "User-Agent": "k4flow"})
+    for attempt in range(tries):
+        try:
+            with urlopen(req, timeout=20) as response:
+                return json.load(response)
+        except HTTPError as exc:
+            reason, retry = f"HTTP {exc.code}", exc.code == 429 or exc.code >= 500
+        except (URLError, TimeoutError, ValueError) as exc:
+            reason, retry = type(exc).__name__, True
+        if not retry or attempt == tries - 1:
+            raise ChainError(f"Kedjeanrop misslyckades ({reason})") from None
+        log.warning("Kedjeanrop misslyckades (%s), försök %d av %d", reason, attempt + 1, tries)
+        time.sleep(2 ** attempt)
+
+
+def _btc_norm(address):
+    return address.lower() if address.lower().startswith(("bc1", "tb1")) else address
+
+
+def btc(addresses, known):
+    base = (os.environ.get("BTC_API") or "https://mempool.space/api").rstrip("/")
+    mine, seen = {_btc_norm(a) for a in addresses if a}, set(known)
+    for address in sorted(mine):
+        last = None
+        while True:
+            url = f"{base}/address/{quote(address, safe='')}/txs/chain" + (f"/{quote(last, safe='')}" if last else "")
+            page = _fetch(url)
+            if not page:
+                break
+            for tx in page:
+                if tx["txid"] not in seen and tx.get("status", {}).get("confirmed"):
+                    seen.add(tx["txid"])
+                    yield _btc_row(tx, mine)
+            if page[-1]["txid"] == last:
+                raise ChainError("BTC-paginering står still")
+            last = page[-1]["txid"]
+
+
+def _btc_row(tx, mine):
+    ours = lambda o: _btc_norm(o.get("scriptpubkey_address") or "") in mine
+    inputs = [v.get("prevout") or {} for v in tx["vin"]]
+    outputs = [o for o in tx["vout"] if o.get("value")]
+    own_in = [p for p in inputs if ours(p)]
+    atoms = sum(o["value"] for o in outputs if ours(o)) - sum(p["value"] for p in own_in)
+    fee = 0
+    if not own_in:
+        kind = "in" if atoms > 0 else "unknown"
+    elif len(own_in) < len(inputs):
+        kind = "unknown"  # blandade inputs: avgift och avsändare går inte att fördela
+    else:
+        fee = int(tx["fee"])
+        kind = "transfer" if all(map(ours, outputs)) else "out"
+    return dict(txid=tx["txid"], timestamp=int(tx["status"]["block_time"]), atoms=atoms, fee=fee, kind=kind)
+
+
+def _rpc(url, method, params):
+    reply = _fetch(url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+    if not isinstance(reply, dict) or "error" in reply or "result" not in reply:
+        code = reply.get("error", {}).get("code") if isinstance(reply, dict) else None
+        raise ChainError(f"Solana RPC-fel ({code})")
+    return reply["result"]
+
+
+def sol(addresses, known):
+    url = os.environ.get("SOL_RPC") or "https://api.mainnet-beta.solana.com"
+    mine, seen = {a for a in addresses if a}, set(known)
+    for address in sorted(mine):
+        before = None
+        while True:
+            opts = {"limit": 1000, "commitment": "finalized", **({"before": before} if before else {})}
+            page = _rpc(url, "getSignaturesForAddress", [address, opts])
+            if not page:
+                break
+            for entry in page:
+                sig = entry["signature"]
+                if sig in seen or entry.get("confirmationStatus", "finalized") != "finalized":
+                    continue
+                seen.add(sig)
+                tx = _rpc(url, "getTransaction", [sig, {"encoding": "json", "commitment": "finalized",
+                                                        "maxSupportedTransactionVersion": 0}])
+                if not tx or tx.get("blockTime") is None:
+                    raise ChainError("Finaliserad SOL-transaktion saknas eller saknar tid")
+                row = _sol_row(sig, tx, mine)
+                if row:
+                    yield row
+            if page[-1]["signature"] == before:
+                raise ChainError("SOL-paginering står still")
+            before = page[-1]["signature"]
+
+
+def _sol_row(sig, tx, mine):
+    meta, loaded = tx["meta"], tx["meta"].get("loadedAddresses") or {}
+    keys = tx["transaction"]["message"]["accountKeys"] + loaded.get("writable", []) + loaded.get("readonly", [])
+    deltas = {k: post - pre for k, pre, post in zip(keys, meta["preBalances"], meta["postBalances"]) if k in mine}
+    atoms = sum(deltas.values())
+    fee = int(meta["fee"]) if keys[0] in mine else 0
+    tokens = lambda side: sorted((b["accountIndex"], b["mint"], b["uiTokenAmount"]["amount"])
+                                 for b in meta.get(side) or [] if b.get("owner") in mine)
+    token_moved = tokens("preTokenBalances") != tokens("postTokenBalances")
+    if not (atoms or fee or token_moved):
+        return None  # ingen effekt för oss, t.ex. skräptransaktion
+    if fee:
+        deltas[keys[0]] += fee
+    if meta.get("err") is not None:
+        kind = "fee" if fee and atoms == -fee else "unknown"
+    elif token_moved:
+        kind = "unknown"  # SPL-token hanteras inte automatiskt
+    elif not fee:
+        kind = "in" if atoms > 0 else "unknown"
+    elif atoms == -fee:
+        kind = "transfer" if any(deltas.values()) else "fee"
+    else:
+        kind = "out" if atoms < -fee else "unknown"
+    return dict(txid=sig, timestamp=int(tx["blockTime"]), atoms=atoms, fee=fee, kind=kind)
