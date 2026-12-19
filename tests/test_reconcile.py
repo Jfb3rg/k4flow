@@ -1,4 +1,6 @@
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -136,11 +138,12 @@ class Reconcile(TestCase):
 
     def test_busy_reset_redirects_to_safe_status(self):
         self.book(BUY)
-        with backups.WORKER:
+        with backups.WORKER, patch.object(backups, "RESET_WAIT", 0):
             failed = self.settings(reset="1", scope="all", confirm="RENSA")
         self.assertEqual(failed.status_code, 303)
         page = self.client.get(failed.location, auth=self.auth)
-        self.assertIn("Bakgrundsarbete pågår", page.text)
+        self.assertIn("Inget har rensats", page.text)
+        self.assertFalse(backups.RESETTING.is_set())
         self.assertIn("Journalposter · 1", page.text)
         self.assertFalse(backups.listing(web.DB))
         self.settings(reset="1", scope="all", confirm="RENSA")
@@ -149,3 +152,36 @@ class Reconcile(TestCase):
             self.assertIn("Senaste genomförda rensning", page.text)
             self.assertIn("Journalposter · 0", page.text)
             self.assertEqual(len(backups.listing(web.DB)), 1)
+
+    def test_reset_interrupts_running_worker_before_old_results_are_written(self):
+        self.book(BUY)
+        started = Event()
+        paused = Event()
+
+        def fetch(*args):
+            started.set()
+            if backups.RESETTING.wait(5):
+                paused.set()
+            return [TX]
+
+        def run_worker():
+            with backups.WORKER, patch("app.chains.btc", side_effect=fetch):
+                watch.sync(web.connect)
+
+        with ThreadPoolExecutor(1) as pool:
+            worker = pool.submit(run_worker)
+            self.assertTrue(started.wait(5))
+            response = self.settings(reset="1", scope="all", confirm="RENSA")
+            worker.result(timeout=5)
+        self.assertTrue(paused.is_set())
+        self.assertFalse(backups.RESETTING.is_set())
+        page = self.client.get(response.location, auth=self.auth)
+        self.assertIn("Journal och importer rensade", page.text)
+        copy, = backups.listing(web.DB)
+        with closing(web.connect()) as db:
+            self.assertFalse(web.rows(db, "BTC"))
+            self.assertFalse(watch.view(db, "BTC")["addresses"])
+            backups.restore(db, web.DB, copy["name"])
+            self.assertEqual(len(web.rows(db, "BTC")), 1)
+            self.assertFalse(watch.view(db, "BTC")["items"])
+            self.assertFalse(watch.view(db, "BTC")["failed"])

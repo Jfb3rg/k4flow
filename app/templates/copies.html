@@ -49,7 +49,7 @@ resetForm.addEventListener('submit', async event => {
   button.disabled = true
   const status = document.getElementById('reset-status')
   status.hidden = false
-  status.textContent = 'Skapar skyddskopia och rensar. Vänta tills du får besked.'
+  status.textContent = 'Pausar synken, skapar skyddskopia och rensar. Vänta tills du får besked.'
   try {
     const response = await fetch(resetForm.action, {method: 'POST', body: data, redirect: 'manual'})
     if (response.type === 'opaqueredirect') {

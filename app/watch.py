@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import base58
 from embit.script import address_to_scriptpubkey
 
-from . import discovery, prices, wallets, reconcile
+from . import backups, discovery, prices, wallets, reconcile
 from .ledger import ASSETS
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -105,6 +105,8 @@ def sync(connect):
             for watch in db.execute(
                 "SELECT * FROM watches WHERE addresses!=''"
             ).fetchall():
+                if backups.RESETTING.is_set():
+                    return
                 asset = watch["asset"]
                 try:
                     known = set()
@@ -134,9 +136,14 @@ def sync(connect):
                                 explicit = (explicit - specs) | discovery.discover(specs, base, gap)
                             known.clear()
                     records = list(fetch(explicit, known))
+                    if backups.RESETTING.is_set():
+                        return
                     with db:
                         arriving = set()
                         for item in records:
+                            if backups.RESETTING.is_set():
+                                db.rollback()
+                                return
                             if not db.execute("SELECT 1 FROM inbox WHERE asset=? AND txid=?",
                                               (asset, item["txid"])).fetchone():
                                 arriving.add(item["txid"])
@@ -199,14 +206,18 @@ def sync(connect):
                             "UPDATE watches SET success=?,failed=0 WHERE asset=?",
                             (int(time.time()), asset),
                         )
-                    if named:
+                    if named and not backups.RESETTING.is_set():
                         try:
                             with db:
                                 wallets.update(db, asset, members, stats)
                         except Exception:
+                            if backups.RESETTING.is_set():
+                                return
                             with db:
                                 db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=?", (asset,))
                 except Exception:
+                    if backups.RESETTING.is_set():
+                        return
                     # Do not log request URLs, which may contain personal addresses.
                     with db:
                         db.execute(
@@ -217,17 +228,19 @@ def sync(connect):
 
 
 def start(connect, path):
-    from . import alerts, backups
+    from . import alerts
 
     def loop():
         while True:
             WAKE.clear()
             try:
                 with backups.WORKER:
-                    sync(connect)
+                    if not backups.RESETTING.is_set():
+                        sync(connect)
                     with closing(connect()) as db:
-                        alerts.notify(db)
-                        if os.getenv("MARKET_PRICES", "1") == "1":
+                        if not backups.RESETTING.is_set():
+                            alerts.notify(db)
+                        if not backups.RESETTING.is_set() and os.getenv("MARKET_PRICES", "1") == "1":
                             prices.fill(db)
             except Exception:
                 print("Synk kunde inte starta. Kontrollera datavolymen.", flush=True)

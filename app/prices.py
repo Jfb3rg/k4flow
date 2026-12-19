@@ -6,6 +6,7 @@ from decimal import Decimal
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
+from .backups import RESETTING
 from .ledger import ASSETS, money
 from .rates import quote
 
@@ -57,6 +58,8 @@ def fill(db):
         WHERE (r.retry IS NULL OR r.retry<=unixepoch()) AND q.price IS NULL AND i.event IS NULL AND NOT i.ignored AND NOT i.stale
         ORDER BY r.retry IS NOT NULL, minute DESC LIMIT 50""").fetchall()
     for asset, minute in jobs:
+        if RESETTING.is_set():
+            return
         try:
             price, source = market(asset, minute)
         except (OSError, ValueError, TypeError, KeyError, ArithmeticError):

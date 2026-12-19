@@ -8,10 +8,11 @@ loggas aldrig och ingår aldrig i felmeddelanden.
 import json
 import logging
 import os
-import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+
+from .backups import RESETTING
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,8 @@ def _fetch(url, body=None, tries=4):
     data = None if body is None else json.dumps(body).encode()
     req = Request(url, data=data, headers={"Content-Type": "application/json", "User-Agent": "k4flow"})
     for attempt in range(tries):
+        if RESETTING.is_set():
+            raise ChainError("Synk pausad för rensning.")
         try:
             with urlopen(req, timeout=20) as response:
                 return json.load(response)
@@ -34,7 +37,7 @@ def _fetch(url, body=None, tries=4):
         if not retry or attempt == tries - 1:
             raise ChainError(f"Kedjeanrop misslyckades ({reason})") from None
         log.warning("Kedjeanrop misslyckades (%s), försök %d av %d", reason, attempt + 1, tries)
-        time.sleep(2 ** attempt)
+        RESETTING.wait(2 ** attempt)
 
 
 def _btc_norm(address):

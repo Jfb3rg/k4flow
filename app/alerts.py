@@ -5,6 +5,9 @@ import os
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
+from .backups import RESETTING
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -50,6 +53,8 @@ def notify(db):
     failed = bool(db.execute("SELECT 1 FROM watches WHERE failed=1").fetchone())
     state = json.dumps([open_ids, failed])
     for channel, url in configured.items():
+        if RESETTING.is_set():
+            return
         old = db.execute(
             "SELECT state FROM alerts WHERE channel=?", (channel,)
         ).fetchone()

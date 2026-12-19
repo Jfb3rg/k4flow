@@ -81,7 +81,7 @@ class Bitcoin(TestCase):
     def test_errors_hide_address(self):
         def fail(url, body):
             return HTTPError(url, 503, "busy", {}, None)
-        with patch.object(chains, "urlopen", Net(fail)), patch.object(chains.time, "sleep") as sleep, \
+        with patch.object(chains, "urlopen", Net(fail)), patch.object(chains.RESETTING, "wait") as sleep, \
                 self.assertLogs(chains.log, "WARNING") as logs, self.assertRaises(ChainError) as ctx:
             list(btc({A}, set()))
         self.assertEqual(sleep.call_count, 3)

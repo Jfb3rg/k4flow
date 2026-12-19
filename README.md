@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.6.4](https://github.com/Jfb3rg/k4flow/releases/tag/v0.6.4)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.6.5](https://github.com/Jfb3rg/k4flow/releases/tag/v0.6.5)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.6.5
+
+Rensning får förtur framför pågående plånbokssynk och prishämtning. [Läs om väntetid och skyddskopia](release-notes/0.6.5.md).
 
 ## Nytt i 0.6.4
 

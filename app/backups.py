@@ -24,6 +24,7 @@ FILES = threading.Lock()
 WORKER = threading.Lock()
 MUTATION = threading.Lock()
 RESETTING = threading.Event()
+RESET_WAIT = 30
 
 
 EXTERNAL = Path("/backups")
@@ -256,10 +257,14 @@ def restore(db, path, name):
 
 def reset(db, path, keep_wallets):
     """Snapshot first. The web mutation lock also excludes concurrent form posts."""
-    if not WORKER.acquire(False):
-        raise ValueError("Bakgrundsarbete pågår. Försök igen om en stund.")
+    # Signal before waiting so network workers yield between requests.
+    # MUTATION serializes all reset requests, including during this wait.
     RESETTING.set()
+    acquired = False
     try:
+        acquired = WORKER.acquire(timeout=RESET_WAIT)
+        if not acquired:
+            raise ValueError("Synken kunde inte pausas inom 30 sekunder. Inget har rensats.")
         create(db, path, "skydd")
         with db:
             db.execute("BEGIN IMMEDIATE")
@@ -277,4 +282,5 @@ def reset(db, path, keep_wallets):
                 db.execute("DELETE FROM alerts")
     finally:
         RESETTING.clear()
-        WORKER.release()
+        if acquired:
+            WORKER.release()
