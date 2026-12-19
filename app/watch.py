@@ -198,12 +198,6 @@ def start(connect, path):
             WAKE.clear()
             try:
                 with backups.WORKER:
-                    with closing(connect()) as db:
-                        try:
-                            backups.create(db, path, "auto")
-                            backups.AUTO_ERROR = False
-                        except Exception:
-                            backups.AUTO_ERROR = True
                     sync(connect)
                     with closing(connect()) as db:
                         alerts.notify(db)
@@ -213,6 +207,7 @@ def start(connect, path):
                 print("Synk kunde inte starta. Kontrollera datavolymen.", flush=True)
             WAKE.wait(INTERVAL)
 
+    backups.start_timer(connect, path)
     threading.Thread(target=loop, name="chain-watch", daemon=True).start()
 
 

@@ -18,7 +18,7 @@
 <div class="panels">
 <section>
 <div class="line"><h1>Utveckling · {{year}}</h1>
-<label>Visa <select id="measure">{% for chart in charts %}<option value="{{chart.key}}">{{chart.title}}</option>{% endfor %}</select></label></div>
+<label>Visa <select id="measure">{% for chart in charts %}<option value="{{chart.key}}">{{chart.title}}</option>{% endfor %}{% if enabled %}<option value="market">Marknadsvärde</option>{% endif %}</select></label></div>
 {% for chart in charts %}
 <div data-chart="{{chart.key}}" {{'hidden' if not loop.first}}>
 <small>{{'Realiserat per månad' if chart.key=='result' else 'Kvarvarande omkostnad' if chart.key=='cost' else 'Innehav'}} · {{chart.unit}}</small>
@@ -33,7 +33,8 @@
 <output>{{chart.bars[-1].month}} {{chart.bars[-1].value|fmt}} {{chart.unit}}</output>
 </div>
 {% endfor %}
-<small>Välj månad för exakt värde. Senaste månaden visar hittills registrerade poster.</small>
+{% if enabled %}<div data-chart="market" data-year="{{year}}" hidden>Hämtar månadskurser…</div>{% endif %}
+<small>Välj månad för exakt värde. Marknadsvärde visas för avslutade månader.</small>
 </section>
 <section class="year">
 <h2>Årsrapport · {{year}}</h2>
@@ -48,6 +49,13 @@
 <small>Preliminärt underlag från journalen. Marknadspriser ingår inte.</small>
 </section>
 </div>
+<section style="margin-bottom:16px">
+<h2>Deklarationskontroll · {{year}}</h2>
+<small>Journalen för valt år och öppna frågor fram till årsskiftet, inklusive tidigare år. Kontrollera även att alla konton finns med.</small>
+{% for coin,issue,inbox in issues %}
+<p class="line"><span class="warn">{{coin}} · {{issue}}</span><a href="/?asset={{coin}}&year={{year}}{% if inbox %}#watch{% else %}#journal{% endif %}">Granska</a></p>
+{% else %}<p>Inga varningar i de här kontrollerna. Underlaget är preliminärt.</p>{% endfor %}
+</section>
 <section class="review"><div class="line"><h2>Att granska · Alla år</h2>
 {% for coin in portfolio %}<a href="/?asset={{coin}}&year={{year}}#watch">{{coin}} · {{pending.get(coin,0)}}</a>{% endfor %}</div>
 <small>Öppna inkorgen för respektive valuta. Obekräftade poster ingår inte i beräkningarna.</small></section>

@@ -132,10 +132,56 @@ def validate(copy, db):
         )
 
 
+def validate_plan(at, days):
+    if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", at):
+        raise ValueError("Ange en giltig tid.")
+    if not re.fullmatch(r"[0-9]{1,3}", days) or not 1 <= int(days) <= 365:
+        raise ValueError("Välj 1–365 dagar.")
+    return at, int(days)
+
+
+def schedule(path):
+    try:
+        raw = (path.parent / ".backup-plan").read_text()
+    except FileNotFoundError:
+        return "00:00", 14
+    at, _, days = raw.partition(",")
+    return validate_plan(at, days)
+
+
+def save_schedule(path, at, days):
+    at, keep = validate_plan(at, days)
+    with FILES:
+        with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as tmp:
+            tmp.write(f"{at},{keep}")
+        try:
+            os.replace(tmp.name, path.parent / ".backup-plan")
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def start_timer(connect, path):
+    def tick():
+        global AUTO_ERROR
+        while True:
+            try:
+                with closing(connect()) as db:
+                    create(db, path, "auto")
+                AUTO_ERROR = False
+            except Exception:
+                AUTO_ERROR = True
+            threading.Event().wait(60)
+
+    threading.Thread(target=tick, name="daily-backup", daemon=True).start()
+
+
 def create(db, path, kind="manuell"):
     with FILES:
         now = datetime.now(TZ)
         if kind == "auto":
+            at, keep = schedule(path)
+            if now.strftime("%H:%M") < at:
+                return
             previous = [r for r in listing(path) if r["kind"] == "auto"]
             if previous and previous[0]["date"].date() == now.date():
                 return
@@ -159,8 +205,12 @@ def create(db, path, kind="manuell"):
             name = f"k4flow-v1-{kind}-{now:%Y%m%d-%H%M%S-%f}-{checksum(part)}.sqlite"
             os.replace(part, folder(path) / name)
         if kind == "auto":
-            for old in previous[13:]:
-                (folder(path) / old["name"]).unlink(missing_ok=True)
+            # Keep the pre-0.5 count policy until the user saves a day limit.
+            by_age = (path.parent / ".backup-plan").is_file()
+            for rank, old in enumerate(previous, 1):
+                expired = (now.date() - old["date"].date()).days >= keep
+                if (by_age and expired) or (not by_age and rank >= keep):
+                    (folder(path) / old["name"]).unlink(missing_ok=True)
         return name
 
 

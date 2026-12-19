@@ -64,7 +64,7 @@
 {{line('Försäljningspris',d.price)}}{{line('Omkostnadsbelopp',d.basis)}}{{line('Vinst',d.gain,'kr','total ok')}}{{line('Förlust',d.loss,'kr','loss' if d.loss else '')}}
 <small class="warn">Preliminärt · Ej klart för inlämning</small></section>
 </div>
-<section><h1>Transaktioner · {{year}}</h1>
+<section id="journal"><h1>Transaktioner · {{year}}</h1>
 {% for r in d.entries %}
 <details><summary><small>{{r.stamp}}</small><b>{{r.kind}}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift'] else '+'}}{{(r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
 <p>{{r.source}} · Journalpost {{r.id}} · {{r.original|fmt}} {{r.currency}}{% if r.verified %} · Faktiskt belopp i SEK används{% elif r.currency!='SEK' %} × {{r.rate|fmt}} · Riksbanken SEK{{r.currency}}PMI · {{r.observed}}{% endif %}</p>

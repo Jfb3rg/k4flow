@@ -46,10 +46,11 @@
 {% else %}
 {% if not i.ignored %}
 {% if i.matches %}
-<p>Möjlig matchning inom tre dygn. Kontrollera vilken affär det gäller.</p>
+<p>Möjlig matchning inom tre dygn från affär eller kedjepost. Samma antal och avgift. Kontrollera affären innan du kopplar.</p>
 {% for match in i.matches %}
 <form method="post">{{auth()}}<input type="hidden" name="txid" value="{{i.txid}}">
-<button name="link" value="{{match.id}}">Koppla till {{match.stamp}} · {{match.sek|fmt}} kr</button></form>
+<button name="link" value="{{match.id}}">Koppla till {{match.stamp}} · {{match.sek|fmt}} kr</button>
+<small>Post {{match.id}} · {{match.seconds // 60}} min från {{'underlaget' if i.imported else 'kedjeposten'}}{{' · Samma belopp och valuta' if match.same}}</small></form>
 {% endfor %}
 {% elif i.kind in ('in','out','fee','transfer','opening') and i.atoms %}
 {% set kind={'in':'Köp','out':'Sälj','fee':'Avgift','transfer':'Egen flytt','opening':'Startsaldo'}[i.kind] %}
@@ -65,7 +66,7 @@
 <button type="button" data-price="{{i.proposal.total}}" onclick="this.form.original.value=this.dataset.price;this.form.currency.value='SEK';this.form.estimate.value='1';this.form.currency.dispatchEvent(new Event('change',{bubbles:true}))">Använd uppskattning</button>
 <input type="hidden" name="estimate" value="{{request.form.estimate if retry else ''}}">{% endif %}
 {% else %}<input type="hidden" name="currency" value="SEK">{% endif %}
-{% if i.fee %}<label>Avgiftens värde i SEK<input name="fee_value" required inputmode="decimal" value="{{request.form.fee_value if retry else i.imported.original if i.imported and i.kind in ('fee','transfer') and i.imported.currency=='SEK' and i.imported.original else i.proposal.fee|fmt|replace(" ","") if i.proposal else ''}}"></label>{% endif %}
+{% if i.fee %}<label>Avgiftens värde i SEK<input name="fee_value" required inputmode="decimal" value="{{request.form.fee_value if retry else i.imported.original if i.imported and i.kind=='fee' and i.imported.currency=='SEK' and i.imported.original else i.proposal.fee|fmt|replace(" ","") if i.proposal else ''}}"></label>{% endif %}
 <button class="primary">Bekräfta {{kind|lower}}</button><output class="wide" hidden></output></form>
 {% elif i.kind=='transfer' and not i.atoms and not i.fee %}<p>Flytt utan avgift mellan egna adresser. Om båda är dina kan du avsluta granskningen utan att ändra saldot.</p>
 {% else %}<p>Oklar händelse. Kontrollera underlaget.</p>{% endif %}

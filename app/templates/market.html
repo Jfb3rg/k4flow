@@ -4,7 +4,7 @@
 <div class="tiles" data-ttl="{{market.ttl}}">
 <section><small>Marknadsvärde nu</small><b>{{kr(market.total)}}</b><small>BTC + SOL · journalens saldo</small></section>
 <section><small>Kvarvarande omkostnad</small><b>{{kr(market.cost)}}</b><small>För båda tillgångarna</small></section>
-<section><small>Orealiserat resultat</small><b class="{{'loss' if market.change is not none and market.change<0 else 'ok' if market.change is not none else ''}}">{{kr(market.change,true)}}</b><small>Marknadsvärde minus omkostnad</small></section>
+<section><small>Orealiserat resultat</small><b class="{{'loss' if market.change is not none and market.change<0 else 'ok' if market.change is not none else ''}}">{{kr(market.change,true)}}</b><small>{% if market.percent is not none %}{{'+' if market.percent>0}}{{market.percent|fmt(2)}} % av kvarvarande omkostnad{% else %}Marknadsvärde minus omkostnad{% endif %}</small></section>
 </div>
 <div class="quotes">
 {% for coin,x in market.coins.items() %}

@@ -6,17 +6,27 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.4.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.4.0)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.5.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.5.0)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
 
-## Nytt i 0.4.0
+## Nytt i 0.5.0
+
+[Historik på mobil](docs/historik-mobil.png) · [Historik på dator](docs/historik.png) med exempeldata.
+
+- Välj **Översikt → Utveckling → Marknadsvärde** för att värdera journalens saldo vid avslutade månadsskiften i Stockholm. Binance ger månadsstängning i EUR för respektive tidszon. Riksbankens senaste EUR-kurs på eller högst sju dagar före månadens slut används. Tryck på stapeln för belopp och kursdatum. Frågetecken visar saknat pris. Diagrammet inkluderar köp och sälj. Endast tillgångar och tidsperiod skickas för prisfrågor. Inaktivera med `MARKET_PRICES=0`.
+- Procenten visar aktuellt orealiserat resultat delat med kvarvarande omkostnad för BTC och SOL tillsammans. Den visas endast vid positiv omkostnad och tillgängliga priser för innehaven. Historiska marknadsvärden påverkar inga bokförda belopp.
+- **Deklarationskontroll** visar möjliga dubbletter med samma tid, typ, antal, avgiftsantal och SEK-belopp, uppskattningar, synkfel och ogranskade händelser. Kontrollera själv att alla konton och inköpsvärden finns med.
+- Matchningar inom tre dygn sorteras med samma originalbelopp och valuta först, sedan efter tidsskillnad. Nätverksavgifter från inkorgen kan komplettera en import med samma transaktions-ID vid överensstämmande nettobelopp. Kontrollera innan du bokför. En möjlig intern SOL-flytt där någon annan betalat avgiften visas för granskning.
+- **Inställningar → Daglig kopia** låter dig välja tid i Stockholm och hur länge automatiska kopior ska sparas.
+
+## Tidigare i 0.4.0
 
 [Översikt på mobil](docs/oversikt-mobil.png) · [Översikt på dator](docs/oversikt.png). Bilderna visar påhittade affärer.
 
 - Öppna **Översikt** i journalen. Välj år och växla diagrammet mellan kvarvarande omkostnad, realiserat resultat, BTC och SOL. Tryck på en månad för exakt värde. Saldo och omkostnad förs vidare till nästa månad. Resultatet gäller varje månad för sig.
 - Under innevarande år hämtar översikten BTC och SOL i SEK från CoinGecko var femte minut när sidan visas. Förfrågan innehåller tillgångarna och valutan. Adresser, antal och transaktioner stannar i K4Flow. Sätt `MARKET_PRICES=0` i Unraid för att stänga av både aktuella priser och historiska prisförslag.
-- Orealiserat resultat beräknas som marknadsvärde minus kvarvarande omkostnad. Kurser äldre än 15 minuter förkastas. Vid saknad kurs för ett innehav döljs totalsumman. Diagrammen bygger på journalen och visar ingen historisk marknadskurs.
+- Orealiserat resultat beräknas som marknadsvärde minus kvarvarande omkostnad. Kurser äldre än 15 minuter förkastas. Vid saknad kurs för ett innehav döljs totalsumman. Det separata diagrammet för historiskt marknadsvärde tillkom i 0.5.0.
 - **Hämta Excel** i årsrapporten ger en arbetsbok för valt år med ingående saldo och underlag för beräkningarna. Tidigare affärer påverkar omkostnaden, men endast valt års rader exporteras. Alla år finns fortfarande i journalens export. Granska öppna frågor i båda inkorgarna.
 - **Inställningar** samlar tema, länkar till bevakning, backupplats och status för notiser. Intervall och prishämtning styrs i Unraid.
 
@@ -110,7 +120,7 @@ Välj **Importera Excel eller CSV**. Granska tid, valuta, antal, belopp, avgift 
 
 [Visa sidan med testdata](docs/kopior.png)
 
-Klicka på **Inställningar → Säkerhetskopior** och **Skapa kopia nu**. Vid första synkcykeln varje dag med innehåll i journal, inkorg eller bevakningslista skapas en SQLite-kopia i vald mapp (standard `/data/backups`). De 14 senaste automatiska kopiorna sparas. Manuella kopior och skyddskopior ligger kvar. Bevaka ledigt utrymme. Kopiera regelbundet en fil till en annan skyddad enhet. Lokala kopior på samma volym skyddar inte vid diskfel.
+Klicka på **Inställningar → Säkerhetskopior** och **Skapa kopia nu**. Med innehåll i journal, inkorg eller bevakningslista skapas en daglig SQLite-kopia i vald mapp (standard `/data/backups`). Schemat kontrolleras varje minut. Standard är midnatt i Stockholm och de 14 senaste automatiska kopiorna. När du sparar ett eget schema väljer du 1–365 kalenderdagar inklusive idag. Först efter en lyckad automatisk kopia rensas äldre automatiska kopior i den aktiva mappen. Schemat ligger i appdata och följer inte med vid återställning av en journalfil. Manuella kopior och skyddskopior ligger kvar. Bevaka ledigt utrymme. Kopiera regelbundet en fil till en annan skyddad enhet. Lokala kopior på samma volym skyddar inte vid diskfel.
 
 Kopior är **okrypterade**. De innehåller journalen för alla år, bevakade adresser och publika kontonycklar, inkorg, importkopplingar och kursdata. Tillfälliga importförhandsvisningar, inloggningslösenord och URL:er för notiser ingår inte. Använd endast egna skyddade kopior. Filnamnets SHA-256 upptäcker skadade filer men bevisar inte vem som skapat dem.
 

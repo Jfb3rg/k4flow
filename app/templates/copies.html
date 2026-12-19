@@ -31,7 +31,14 @@
 </section>
 <div class="grid">
 <section><h2>Daglig kopia</h2>
-<p>De senaste 14 automatiska kopiorna sparas i den aktiva mappen. Manuella kopior och skyddskopior ligger kvar.</p>
+<form method="post" style="margin:12px 0">
+<input type="hidden" name="token" value="{{token}}">
+<label>Tid i Stockholm<input type="time" required name="at" value="{{plan[0]}}"></label>
+<label>Spara i dagar<input type="number" min="1" max="365" required name="days" value="{{plan[1]}}"></label>
+<button name="schedule">Spara schema</button></form>
+<p>En kopia per dag i vald mapp när journalen har innehåll. Om servern är avstängd vid vald tid görs ett nytt försök vid start samma dag.</p>
+{% if legacy_plan %}<p>Standard är de 14 senaste automatiska kopiorna. När du sparar schemat börjar lagringstiden räknas i kalenderdagar.</p>{% endif %}
+<p>Efter en lyckad daglig kopia rensas äldre automatiska kopior i den aktiva mappen. Dagens datum räknas som första dagen. Manuella kopior och skyddskopior ligger kvar.</p>
 <form method="post"><input type="hidden" name="token" value="{{token}}"><button class="primary" name="create">Skapa kopia nu</button></form></section>
 <section><h2>Notiser</h2>
 {% for key,label in [('NTFY_URL','ntfy'),('HA_WEBHOOK','Home Assistant')] %}

@@ -64,7 +64,9 @@ def valuation(portfolio, prices):
         elif total is not None:
             total += value
     ttl = min((stamp + 900 - time.time() for _, stamp in prices.values()), default=300)
-    return dict(coins=values, total=total, cost=cost, ttl=max(1, int(ttl)),
+    return dict(coins=values, total=total, cost=cost,
+                percent=(total-cost)*100/cost if total is not None and cost else None,
+                ttl=max(1, int(ttl)),
                 change=total-cost if total is not None else None)
 
 

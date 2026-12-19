@@ -64,6 +64,7 @@ def preview(db, records, save=False):
             "SELECT digest FROM receipts WHERE fingerprint=?", (key,)
         ).fetchone()
         status = "Ny"
+        inferred_fee = False
         txid = r["txid"] or "fil-" + key
         if key in seen:
             status = "Konflikt"
@@ -87,6 +88,13 @@ def preview(db, records, save=False):
                 elif matches:
                     status = "Konflikt"
             if hit:
+                # The chain may include a fee omitted by the wallet export.
+                # Require the same explicit transaction ID and matching net movement.
+                if (r["txid"] and hit["txid"] == r["txid"] and hit["kind"] == kind
+                        and kind in ("out", "transfer") and not fee and hit["fee"] > 0
+                        and hit["atoms"] + hit["fee"] == net):
+                    fee, net = hit["fee"], hit["atoms"]
+                    inferred_fee = True
                 info = db.execute(
                     "SELECT * FROM evidence WHERE asset=? AND txid=?", (asset, txid)
                 ).fetchone()
@@ -121,6 +129,8 @@ def preview(db, records, save=False):
             dict(
                 r,
                 eligible=eligible,
+                fee=fee,
+                inferred_fee=inferred_fee,
                 status=status,
                 when=when.strftime("%Y-%m-%d %H:%M"),
                 units=Decimal(qty).scaleb(-ASSETS[asset]),

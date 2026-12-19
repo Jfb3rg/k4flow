@@ -1,19 +1,32 @@
 const measure = document.getElementById('measure')
-function showChart() {
+async function showChart() {
   for (const chart of document.querySelectorAll('[data-chart]')) {
     chart.hidden = measure.value !== chart.dataset.chart
+  }
+  const historyPanel = document.querySelector('[data-chart=market]')
+  if (measure.value === 'market' && !historyPanel.dataset.loaded) {
+    historyPanel.dataset.loaded = '1'
+    try {
+      const response = await fetch('/historik?year=' + historyPanel.dataset.year)
+      if (!response.ok) throw Error()
+      historyPanel.innerHTML = await response.text()
+      historyPanel.querySelector('[aria-pressed=true]')?.click()
+    } catch {
+      delete historyPanel.dataset.loaded
+      historyPanel.textContent = 'Kunde inte hämta kurser. Välj diagrammet igen för att försöka på nytt.'
+    }
   }
 }
 measure.onchange = showChart
 showChart()
-for (const button of document.querySelectorAll('.column')) {
-  button.onclick = () => {
-    const chart = button.closest('[data-chart]')
-    chart.querySelector('[aria-pressed=true]').setAttribute('aria-pressed', 'false')
-    button.setAttribute('aria-pressed', 'true')
-    chart.querySelector('output').textContent = button.getAttribute('aria-label')
-  }
-}
+document.addEventListener('click', event => {
+  const button = event.target.closest('.column')
+  if (!button) return
+  const chart = button.closest('[data-chart]')
+  chart.querySelector('[aria-pressed=true]').setAttribute('aria-pressed', 'false')
+  button.setAttribute('aria-pressed', 'true')
+  chart.querySelector('output').textContent = button.getAttribute('aria-label')
+})
 const market = document.getElementById('market')
 let expiry, requestId = 0
 async function refreshMarket() {

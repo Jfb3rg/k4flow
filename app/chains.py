@@ -121,7 +121,13 @@ def _sol_row(sig, tx, mine):
     tokens = lambda side: sorted((b["accountIndex"], b["mint"], b["uiTokenAmount"]["amount"])
                                  for b in meta.get(side) or [] if b.get("owner") in mine)
     token_moved = tokens("preTokenBalances") != tokens("postTokenBalances")
-    if not (atoms or fee or token_moved):
+    # A sponsor can pay the network fee on a transfer between two watched accounts.
+    internal = not atoms and not fee and any(deltas.values()) and all(
+        post - pre == (-int(meta["fee"]) if i == 0 else 0)
+        for i, (key, pre, post) in enumerate(zip(keys, meta["preBalances"], meta["postBalances"]))
+        if key not in mine
+    )
+    if not (atoms or fee or token_moved or internal):
         return None  # ingen effekt för oss, t.ex. skräptransaktion
     if fee:
         deltas[keys[0]] += fee
@@ -129,6 +135,8 @@ def _sol_row(sig, tx, mine):
         kind = "fee" if fee and atoms == -fee else "unknown"
     elif token_moved:
         kind = "unknown"  # SPL-token hanteras inte automatiskt
+    elif internal:
+        kind = "transfer"
     elif not fee:
         kind = "in" if atoms > 0 else "unknown"
     elif atoms == -fee:

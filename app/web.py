@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import dashboard, excel, imports, prices, watch, backups, alerts
+from . import dashboard, history, review, excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -294,12 +294,22 @@ def candidates(db, asset, item):
     }.get(item["kind"])
     if not kind:
         return []
-    return db.execute(
-        """SELECT id,stamp,sek FROM events WHERE asset=? AND kind=? AND atoms=? AND fee_atoms=?
-        AND cancelled=0 AND abs(unixepoch(instant)-?)<=259200
+    evidence = db.execute("SELECT * FROM evidence WHERE asset=? AND txid=?",
+                          (asset, item["txid"])).fetchone()
+    stamp = evidence["timestamp"] if evidence else item["timestamp"]
+    matches = []
+    for row in db.execute(
+        """SELECT id,stamp,sek,currency,original,abs(unixepoch(instant)-?) AS seconds
+        FROM events WHERE asset=? AND kind=? AND atoms=? AND fee_atoms=?
+        AND cancelled=0 AND (abs(unixepoch(instant)-?)<=259200 OR abs(unixepoch(instant)-?)<=259200)
         AND NOT EXISTS (SELECT 1 FROM inbox WHERE event=events.id)""",
-        (asset, kind, abs(item["atoms"] + item["fee"]), item["fee"], item["timestamp"]),
-    ).fetchall()
+        (stamp, asset, kind, abs(item["atoms"] + item["fee"]), item["fee"], item["timestamp"], stamp),
+    ):
+        same = bool(evidence and evidence["original"] and kind in ("Köp", "Sälj")
+                    and evidence["currency"] == row["currency"]
+                    and Decimal(evidence["original"]) == Decimal(row["original"]))
+        matches.append(dict(row, same=same))
+    return sorted(matches, key=lambda m: (not m["same"], m["seconds"], m["id"]))
 
 
 def inbox_action(db, asset, f):
@@ -447,11 +457,27 @@ def overview():
         pending_counts = dict(db.execute("""SELECT asset, count(*) FROM inbox
             WHERE conflict OR (stale AND event IS NOT NULL)
             OR (NOT stale AND NOT ignored AND event IS NULL) GROUP BY asset"""))
-    portfolio = {c: report(history[c], year) for c in ASSETS}
+        portfolio = {c: report(history[c], year) for c in ASSETS}
+        issues = review.checks(db, year, portfolio)
     charts = dashboard.series(history, portfolio, year, now.month if year == now.year else 12)
     return render_template("overview.html", charts=charts, year=year, current=now.year,
-                           portfolio=portfolio, pending=pending_counts,
+                           portfolio=portfolio, pending=pending_counts, issues=issues,
                            enabled=dashboard.enabled(), auto_error=backups.AUTO_ERROR)
+
+
+@app.get("/historik")
+def historical_market():
+    year = selected_year()
+    now = datetime.now(TZ)
+    months = 12 if year < now.year else now.month-1
+    if not months or not dashboard.enabled():
+        return render_template("history.html", bars=[])
+    with closing(connect()) as db:
+        db.execute("BEGIN")
+        events = {c: rows(db, c) for c in ASSETS}
+    portfolio = {c: report(events[c], year) for c in ASSETS}
+    charts = dashboard.series(events, portfolio, year, months)
+    return render_template("history.html", bars=history.chart(charts, history.prices(year)))
 
 
 @app.get("/marknad")
@@ -553,7 +579,10 @@ def copies():
     with closing(connect()) as db:
         if request.method == "POST":
             try:
-                if "destination" in request.form:
+                if "schedule" in request.form:
+                    backups.save_schedule(DB, request.form.get("at", ""), request.form.get("days", ""))
+                    session["notice"] = "Schemat är sparat. Äldre automatiska kopior rensas efter nästa lyckade dagliga kopia."
+                elif "destination" in request.form:
                     try:
                         backups.select_folder(DB, request.form["destination"])
                     except OSError:
@@ -586,6 +615,11 @@ def copies():
         except OSError:
             files = []
             error = error or "Vald backupmapp kan inte läsas. Kontrollera monteringen eller byt plats."
+        try:
+            plan = backups.schedule(DB)
+        except (ValueError, OSError):
+            plan = ("", "")
+            error = error or "Schemat kan inte läsas. Spara ett nytt schema."
         failed = []
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='alerts'").fetchone():
             failed = [
@@ -594,6 +628,8 @@ def copies():
         return render_template(
             "copies.html",
             files=files,
+            plan=plan,
+            legacy_plan=not (DB.parent / ".backup-plan").is_file(),
             market_enabled=dashboard.enabled(),
             sync_seconds=watch.INTERVAL,
             external=backups.external_selected(DB),

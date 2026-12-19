@@ -186,3 +186,10 @@ class Solana(TestCase):
             return dict(result=None)
         with patch.object(chains, "urlopen", Net(routes)), self.assertRaises(ChainError):
             list(sol({S1}, set()))
+
+    def test_sponsored_move(self):
+        tx = dict(blockTime=1700000000, transaction=dict(message=dict(accountKeys=["sponsor", S1, S2])),
+                  meta=dict(fee=5000, preBalances=[6000,100,10], postBalances=[1000,10,100]))
+        transfer = chains._sol_row("sponsored", tx, {S1, S2})
+        self.assertEqual((transfer["kind"], transfer["fee"], transfer["atoms"]), ("transfer", 0, 0))
+        self.assertEqual(chains._sol_row("sponsored", tx, {S2})["kind"], "in")

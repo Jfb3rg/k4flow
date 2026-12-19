@@ -1,0 +1,13 @@
+{% if bars %}
+<small>Marknadsvärde vid månadsskifte · SEK</small>
+<div class="plot">
+{% for b in bars %}
+{% set label=b.month ~ ' · ' ~ ((b.value|fmt(2)) ~ ' kr' if b.value is not none else 'Kurs saknas') ~ (' · EUR/SEK ' ~ b.day if b.day and b.value is not none else '') %}
+<button class="column" aria-label="{{label}}" aria-pressed="{{'true' if loop.last else 'false'}}">
+{% if b.value is none %}<strong>?</strong>{% else %}<span style="bottom:0;height:{{b.height}}%"></span>{% endif %}
+<small>{{b.month}}</small></button>
+{% endfor %}
+</div>
+<output></output>
+<small>Binance i EUR · Sista tillgängliga kurs från Riksbanken inom sju dagar. Förändringar inkluderar köp och sälj.</small>
+{% else %}<p>Inga avslutade månader med aktiverade marknadspriser.</p>{% endif %}
