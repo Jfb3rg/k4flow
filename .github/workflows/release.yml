@@ -1,0 +1,52 @@
+name: Publicera testversion
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+  packages: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Kontrollera version, tester och ikon
+        run: |
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "v$version" == "$GITHUB_REF_NAME" ]]
+          test -s "release-notes/$version.md"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/jfb3rg/k4flow:$version" >> "$GITHUB_ENV"
+          pip install -r requirements.txt
+          python -m unittest -v
+          bash -n unraid/install.sh
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/Jfb3rg/k4flow/main/app/static/ikon.png | cmp - app/static/ikon.png
+      - name: Testa färdig image med tom appdata och omstart
+        run: |
+          docker build --build-arg VERSION="$VERSION" --build-arg REVISION="$GITHUB_SHA" -t "$IMAGE" .
+          bash unraid/smoke.sh "$IMAGE"
+      - name: Skapa installationsfiler
+        run: |
+          mkdir dist
+          cp unraid/{install.sh,my-K4Flow.xml} dist/
+          cd dist
+          docker save "$IMAGE" | gzip -1 > k4flow-amd64.tar.gz
+          sha256sum my-K4Flow.xml k4flow-amd64.tar.gz > SHA256SUMS
+      - name: Publicera GitHub-förhandsversion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --prerelease --title "K4Flow $VERSION · Testversion" --notes-file "release-notes/$VERSION.md"
+      - name: Publicera versionsmärkt image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          docker tag "$IMAGE" ghcr.io/jfb3rg/k4flow:latest
+          docker push ghcr.io/jfb3rg/k4flow:latest

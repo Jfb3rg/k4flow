@@ -28,6 +28,7 @@ from .rates import quote
 
 TZ = ZoneInfo("Europe/Stockholm")
 app = Flask(__name__)
+app.jinja_env.globals["version"] = (Path(__file__).resolve().parent.parent / "VERSION").read_text().strip()
 app.config.update(
     SECRET_KEY=secrets.token_bytes(32),
     SESSION_COOKIE_SAMESITE="Strict",
@@ -68,8 +69,23 @@ def initialize():
     return conn
 
 
+@app.get("/health")
+def health():
+    if not PASSWORD:
+        return "", 503
+    try:
+        with closing(connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.rollback()
+        return "", 204
+    except (OSError, sqlite3.Error):
+        return "", 503
+
+
 @app.before_request
 def secure():
+    if request.endpoint == "health":
+        return None
     auth = request.authorization
     if not PASSWORD:
         return "Ange K4FLOW_PASSWORD vid start.", 503

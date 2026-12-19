@@ -6,6 +6,8 @@ Svensk kryptojournal för BTC och SOL. Den första testversionen har manuell reg
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.1.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.1.0)
+
 ## Testa lokalt med Docker
 
 Kör i repots rot med Bash. Spara lösenordet i en lösenordshanterare. Logga in som `k4flow` på [localhost](http://127.0.0.1:8080). Bind bara till localhost. HTTP Basic kräver HTTPS vid användning över nätverk.

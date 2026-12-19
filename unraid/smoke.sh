@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+image=$1
+name=k4flow-smoke-$$
+parent=$(mktemp -d)
+folder=$parent/appdata
+mkdir "$folder"
+# The bind mount is owned by UID 99, as on Unraid.
+cleanup() {
+    docker rm -fv "$name" >/dev/null 2>&1 || true
+    docker run --rm --user 0:0 -v "$parent:/smoke" --entrypoint python "$image" -c 'import shutil; shutil.rmtree("/smoke/appdata")'
+    rmdir "$parent"
+}
+trap cleanup EXIT
+docker run --rm --user 0:0 -v "$folder:/data" --entrypoint python "$image" -c 'import os; os.chown("/data",99,100); os.chmod("/data",0o755)'
+export K4FLOW_PASSWORD="$(openssl rand -hex 24)"
+docker run -d --name "$name" -p 127.0.0.1::8080 -v "$folder:/data" -e K4FLOW_PASSWORD -e MARKET_PRICES=0 "$image"
+ready() {
+    local url=http://$(docker port "$name" 8080/tcp)
+    curl -fsS --retry 12 --retry-delay 1 --retry-all-errors "$url/health"
+    test "$(curl -s -o /dev/null -w '%{http_code}' "$url/")" = 401
+    curl -fsS -u "k4flow:$K4FLOW_PASSWORD" "$url/" | grep "Saldoavstämning" >/dev/null
+}
+ready
+docker exec "$name" python -c 'import sqlite3; db=sqlite3.connect("/data/journal.sqlite"); db.execute("CREATE TABLE smoke (id INTEGER)")'
+docker restart "$name"
+ready
+docker exec "$name" python -c 'import sqlite3; sqlite3.connect("/data/journal.sqlite").execute("SELECT id FROM smoke")'
