@@ -78,7 +78,7 @@ class NormalizeTest(TestCase):
         invalid = [
             "", "84:", FIRST[84][0], "x" * 500, bad_checksum, ZPUB84 + ZPUB84,
             "44:" + ZPUB84, "84:" + YPUB49, "49:" + ZPUB84, "85:" + XPUB44, "084:" + XPUB44,
-            "86:" + ZPUB84, "84 :" + ZPUB84,
+            "86:" + YPUB49, "84 :" + ZPUB84,
             synthetic(NET["xprv"], private=True), synthetic(NET["yprv"], private=True),
             synthetic(NET["zprv"], private=True), "84:" + synthetic(NET["zprv"], private=True),
             synthetic(NETWORKS["test"]["xpub"]), synthetic(NETWORKS["test"]["zpub"]),

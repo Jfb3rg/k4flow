@@ -6,11 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.5.1](https://github.com/Jfb3rg/k4flow/releases/tag/v0.5.1)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.5.2](https://github.com/Jfb3rg/k4flow/releases/tag/v0.5.2)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
 
-## Nytt i 0.5.1
+## Nytt i 0.5.2
+
+[Exodus kan exportera zpub för både SegWit och Taproot](https://www.exodus.com/support/en/articles/8598696-how-do-i-export-my-xpub-or-zpub). För varje zpub visas därför två alternativ. En bekräftad Taproot-nyckel sparas som `86:xpub…`. Konton från olika plånböcker delar samma BTC-journal. Tidigare bevakning ändras först när du sparar en ny lista.
 
 [Se mobilflödet med tre offentliga testnycklar](docs/kontokontroll.png). Adresserna i bilden används bara för test.
 
@@ -89,7 +91,7 @@ En bekräftelse räcker för BTC. Redan sparade transaktioner kontrolleras inte 
 
 ## Publik BTC-kontonyckel
 
-Använd endast en publik mainnet-nyckel på kontonivå (djup 3). Välj rätt adressformat för respektive plånbok. För xpub visas BIP44, BIP49, BIP84 och BIP86. För ypub visas BIP49 och för zpub BIP84. Den sparade nyckeln normaliseras till det valda formatet. Testa först med offentliga testvektorer. Stödet har inte verifierats mot en verklig Exodus-plånbok.
+Använd endast en publik mainnet-nyckel på kontonivå (djup 3). Välj rätt adressformat för respektive plånbok. För xpub visas BIP44, BIP49, BIP84 och BIP86. För ypub visas BIP49 och för zpub BIP84 eller BIP86. Den sparade nyckeln normaliseras till det valda formatet. Testa först med offentliga testvektorer. Stödet har inte verifierats mot en verklig Exodus-plånbok.
 
 Sökningen går igenom mottagning och växel till 20 oanvända adresser i följd per gren. Ange `BTC_GAP` mellan 1 och 1000 för att ändra detta. Sökningen avbryts vid 5000 adresser per gren. Kontonyckeln lagras i klartext lokalt och skickas aldrig till Esplora. Noden kan korrelera enskilda adressfrågor. Använd helst en egen nod och skydda data, webbsession och säkerhetskopior.
 

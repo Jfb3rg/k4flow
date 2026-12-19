@@ -29,7 +29,7 @@ class KeyCheck(TestCase):
             self.assertIn(FIRST[86][0], preview)
             self.assertIn(FIRST[84][0], preview)
             self.assertIn(discovery.first(SECOND), preview)
-            self.assertEqual(preview.count('type="radio"'), 6)
+            self.assertEqual(preview.count('type="radio"'), 8)
             self.assertEqual(self.saved(), {test_watch.BTC})
             self.assertEqual(self.send(**CHOICES).status_code, 303)
             self.assertEqual(self.saved(), {"86:" + XPUB86, "84:" + ZPUB84, "84:" + SECOND})
@@ -55,3 +55,16 @@ class KeyCheck(TestCase):
             reply = self.send(raw=value)
             self.assertNotIn(value, reply.text)
             self.assertEqual(self.saved(), {test_watch.BTC})
+
+    def test_exodus_mixed_accounts(self):
+        from tests.test_discovery import XPUB44, reversion
+        taproot = reversion(XPUB86, NET["zpub"])
+        raw = "\n".join((XPUB44, ZPUB84, taproot))
+        result = self.send(raw)
+        for purpose in (44, 84, 86):
+            self.assertIn(FIRST[purpose][0], result.text)
+        self.assertEqual(self.send(raw, confirm_keys="1", format_0="44",
+                                   format_1="84", format_2="86").status_code, 303)
+        self.assertEqual(self.saved(), {"44:"+XPUB44, "84:"+ZPUB84, "86:"+XPUB86})
+        self.assertEqual(discovery.first("86:"+taproot), FIRST[86][0])
+        self.assertEqual(discovery.normalize(ZPUB84), "84:"+ZPUB84)

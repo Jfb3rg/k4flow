@@ -15,7 +15,7 @@ legend{padding:0 6px;font-weight:650}
 <body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?asset=BTC#watch" class="push">Avbryt</a>{% include 'theme.html' %}</header>
 <main><h1>Kontrollera BTC-konton · {{cards|length}}</h1>
 <p>Inget har ändrats ännu. Öppna adresshistoriken i din plånbok och jämför med den allra första mottagaradressen för varje konto (0/0). Nästa lediga adress kan vara en annan.</p>
-<p>Markera en adress per konto. För xpub visas fyra alternativ. Om ingen stämmer, avbryt och kontrollera kontot och adressformatet.</p>
+<p>Markera en adress per konto. För xpub visas fyra alternativ. Exodus kan använda zpub för både SegWit (bc1q) och Taproot (bc1p). Jämför hela adressen. Om ingen stämmer, avbryt och kontrollera kontot och adressformatet.</p>
 {% if error %}<p class="loss" role="alert">{{error}}</p>{% endif %}
 <form method="post" action="{{url_for('index',asset='BTC',year=request.args.get('year'),_anchor='watch')}}">
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="inbox" value="1">

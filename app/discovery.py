@@ -7,7 +7,7 @@ adresser skickas till Esplora.
 
 Specifikation: "<purpose>:<nyckel>" där purpose är 44 (P2PKH), 49 (P2SH-P2WPKH),
 84 (P2WPKH) eller 86 (P2TR). Utan prefix väljs typ efter version: xpub=44, ypub=49,
-zpub=84. Taproot kräver alltid "86:xpub...". Kanonisk form använder SLIP-132-version
+zpub=84. Taproot väljs med 86: för xpub eller zpub. Kanonisk form använder SLIP-132-version
 efter typ (44/86 xpub, 49 ypub, 84 zpub), så likvärdiga inmatningar blir identiska.
 """
 import re
@@ -23,7 +23,7 @@ NET = NETWORKS["main"]
 VERSIONS = {NET["xpub"]: "xpub", NET["ypub"]: "ypub", NET["zpub"]: "zpub"}
 PRIVATE = {NET["xprv"], NET["yprv"], NET["zprv"]}
 DEFAULT = {"xpub": 44, "ypub": 49, "zpub": 84}
-ALLOWED = {"xpub": {44, 49, 84, 86}, "ypub": {49}, "zpub": {84}}
+ALLOWED = {"xpub": {44, 49, 84, 86}, "ypub": {49}, "zpub": {84, 86}}
 CANONICAL = {44: "xpub", 49: "ypub", 84: "zpub", 86: "xpub"}
 SCRIPTS = {
     44: script.p2pkh,
@@ -125,7 +125,7 @@ def preview(raw):
         if not key.startswith(("xpub", "ypub", "zpub")):
             continue
         purpose, _ = _parse(value)
-        formats = (44, 49, 84, 86) if key.startswith("xpub") else (purpose,)
+        formats = (44, 49, 84, 86) if key.startswith("xpub") else (84, 86) if key.startswith("zpub") else (purpose,)
         cards.append(dict(
             index=index, label=key[:10] + "…" + key[-5:],
             options={str(n): first(f"{n}:{key}") for n in formats},
