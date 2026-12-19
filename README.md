@@ -2,13 +2,21 @@
 
 # K4Flow
 
-Svensk kryptojournal för BTC och SOL. Den första testversionen har manuell registrering, årsöversikt, löpande genomsnittsberäkning och preliminärt K4-underlag. Använd syntetiska testdata. Slutlig deklarationsexport återstår.
+Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, årsöversikt, löpande genomsnittsberäkning och preliminärt K4-underlag. Använd syntetiska testdata. Slutlig deklarationsexport återstår.
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.2.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.2.0)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.3.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.3.0)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.3.0
+
+- Unraid-mallen använder `ghcr.io/jfb3rg/k4flow:latest`. Uppdatera från Docker-vyn när du vill byta version.
+- Öppna **BTC + SOL** för att se båda saldona, kvarvarande omkostnader och årets sammanlagda realiserade resultat.
+- I inkorgen visas köp och sälj från MoonPay och Ramp med källa. Enbart riktningen på en kedjetransaktion visas som ett förslag. Kontrollera typ och avgifter innan du bekräftar.
+- Vid köp och sälj i USD eller EUR visas omräkningen innan du sparar. Om en kurs saknas kan du ange det verkliga SEK-beloppet. Kursen hämtas på nytt vid registrering.
+- Bekräfta en egen flytt utan avgift i inkorgen för att avsluta granskningen utan journalpost. Du kan öppna den igen. För en egen flytt med avgift anger du avgiften och dess SEK-värde.
 
 ## Testa lokalt med Docker
 

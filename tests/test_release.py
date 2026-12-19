@@ -11,7 +11,7 @@ class Release(TestCase):
     def test_template(self):
         version = Path("VERSION").read_text().strip()
         root = ElementTree.parse("unraid/my-K4Flow.xml").getroot()
-        self.assertEqual(root.findtext("Repository"), "ghcr.io/jfb3rg/k4flow:" + version)
+        self.assertEqual(root.findtext("Repository"), "ghcr.io/jfb3rg/k4flow:latest")
         self.assertIn("version=" + version, Path("unraid/install.sh").read_text())
         self.assertEqual(root.findtext("Privileged"), "false")
         dockerfile = Path("Dockerfile").read_text()

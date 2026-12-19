@@ -4,7 +4,7 @@ import secrets
 import sqlite3
 import threading
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -318,6 +318,14 @@ def inbox_action(db, asset, f):
     elif "refresh" in f:
         if not watch.LOCK.locked():
             watch.WAKE.set()
+    elif "confirm_transfer" in f:
+        changed = db.execute(
+            """UPDATE inbox SET ignored=1 WHERE asset=? AND txid=? AND kind='transfer'
+               AND atoms=0 AND fee=0 AND event IS NULL AND stale=0 AND conflict=0 AND ignored=0""",
+            (asset, f["confirm_transfer"]),
+        )
+        if not changed.rowcount:
+            raise ValueError("Flytten har ändrats eller är redan hanterad. Granska igen.")
     elif "ignore" in f:
         db.execute(
             "UPDATE inbox SET ignored=1-ignored WHERE asset=? AND txid=? AND event IS NULL",
@@ -339,6 +347,22 @@ def inbox_action(db, asset, f):
         )
     else:
         abort(400)
+
+
+@app.get("/kurs")
+def exchange_rate():
+    currency = request.args.get("currency")
+    try:
+        day = date.fromisoformat(request.args.get("day", ""))
+    except ValueError:
+        abort(400)
+    if currency not in ("USD", "EUR") or not date(2009, 1, 1) <= day <= datetime.now(TZ).date():
+        abort(400)
+    try:
+        rate, observed = quote(currency, day)
+    except ValueError as exc:
+        return {"error": str(exc)}, 503
+    return {"rate": format(rate, "f"), "observed": observed.isoformat()}
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -383,7 +407,7 @@ def index():
                 error = "Posten är redan registrerad. Ladda om sidan."
                 session.pop("token", None)
         conn.execute("BEGIN")
-        history = rows(conn, asset)
+        portfolio = {coin: report(rows(conn, coin), year) for coin in ASSETS}
         inbox = watch.view(conn, asset)
         for item in inbox["items"]:
             if not item["event"] and not item["ignored"] and not item["stale"]:
@@ -396,7 +420,8 @@ def index():
             year=year,
             current=now.year,
             now=now.strftime("%Y-%m-%dT%H:%M"),
-            data=report(history, year),
+            data=portfolio[asset],
+            portfolio=portfolio,
             error=error,
             token=session.setdefault("token", secrets.token_hex(24)),
         )

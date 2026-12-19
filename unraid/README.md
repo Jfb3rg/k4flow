@@ -1,12 +1,16 @@
-# Installera K4Flow 0.2.0 på Unraid
+# Installera K4Flow 0.3.0 på Unraid
 
 Testversion för x86-64. Använd påhittade affärer och ett unikt testlösenord. Öppna aldrig porten mot internet. HTTP skickar inloggningen okrypterad. Använd bara ett isolerat testnät eller HTTPS via en betrodd proxy. Unraids sparade mall och Docker-konfiguration kan innehålla lösenord i klartext. Skydda även appdata och säkerhetskopior.
 
-## Uppdatera från 0.1.0
+## Uppdatera från 0.1.0 eller 0.2.0
 
 1. Välj **Säkerhetskopior → Skapa kopia nu** i K4Flow. Öppna kopian och välj **Ladda ner**. Spara filen privat.
-2. Välj **Docker → K4Flow → Edit** i Unraid. Ändra **Repository** till `ghcr.io/jfb3rg/k4flow:0.2.0`. Låt appdata, lösenord och portar vara kvar. Hoppa över installationsskriptet vid uppdatering.
+2. Välj **Docker → K4Flow → Edit** i Unraid. Ändra **Repository** till `ghcr.io/jfb3rg/k4flow:latest`. Låt appdata, lösenord och portar vara kvar. Hoppa över installationsskriptet vid uppdatering.
 3. Lägg eventuellt till sökvägen nedan. Välj **Apply**. Öppna WebUI och kontrollera versionsnummer, journal och tidigare kopior. Välj tema högst upp.
+
+### Kommande uppdateringar
+
+Med `latest` följer du den senaste publicerade testversionen. Använd **Check for Updates** och sedan **Update** i Unraids Docker-vy när du vill installera en ny version. En omstart hämtar ingen ny image. Kontrollera versionsnumret i K4Flow efteråt. Vill du stanna på en bestämd version kan du ange `ghcr.io/jfb3rg/k4flow:0.3.0` i stället.
 
 ## Välj egen backupmapp
 
@@ -21,15 +25,15 @@ Valet sparas med appdata. Alla nya manuella kopior, dagliga kopior och skyddskop
 ## Ny installation
 
 1. Starta arrayen och Docker. Kontrollera att port 8787 är ledig och att du inte har en annan K4Flow-installation.
-2. Öppna terminalen i Unraid. Kör följande för att hämta den färdigbyggda versionen från [GitHub](https://github.com/Jfb3rg/k4flow/releases/tag/v0.2.0). Du kan [läsa skriptet](install.sh) först.
+2. Öppna terminalen i Unraid. Kör följande för att hämta den färdigbyggda versionen från [GitHub](https://github.com/Jfb3rg/k4flow/releases/tag/v0.3.0). Du kan [läsa skriptet](install.sh) först.
 
    ```bash
-   curl -fsSL https://github.com/Jfb3rg/k4flow/releases/download/v0.2.0/install.sh -o /tmp/k4flow-install.sh && bash /tmp/k4flow-install.sh
+   curl -fsSL https://github.com/Jfb3rg/k4flow/releases/download/v0.3.0/install.sh -o /tmp/k4flow-install.sh && bash /tmp/k4flow-install.sh
    ```
 
 3. Välj **Docker → Add Container**. Välj **K4Flow** under användarmallar i **Template**. Ange ditt lösenord och välj **Apply**.
 4. Välj **K4Flow → WebUI** eller öppna `http://SERVER-IP:8787` med serverns IP-adress. Logga in som `k4flow`.
-5. Kontrollera att version 0.2.0 visas. Lägg in ett påhittat köp, starta om containern och kontrollera att köpet finns kvar.
+5. Kontrollera att version 0.3.0 visas. Lägg in ett påhittat köp, starta om containern och kontrollera att köpet finns kvar.
 
 Skriptet verifierar SHA-256 för mallen och Docker-arkivet, läser in imagen lokalt och sparar mallen på USB-minnet. Det skapar vid behov `/mnt/user/appdata/k4flow` för UID 99 och GID 100. Befintlig mall, container eller data avbryter installationen. En befintlig tom katalog måste vara skrivbar för UID 99. Skriptet startar ingen container. Ingen GitHub-inloggning behövs för filerna.
 
@@ -42,7 +46,7 @@ Skriptet verifierar SHA-256 för mallen och Docker-arkivet, läser in imagen lok
   ```bash
   read -rs -p "Välj testlösenord " K4FLOW_PASSWORD
   export K4FLOW_PASSWORD
-  docker run --pull=never -d --name K4Flow -p 8787:8080 -v /mnt/user/appdata/k4flow:/data -e K4FLOW_PASSWORD ghcr.io/jfb3rg/k4flow:0.2.0
+  docker run --pull=never -d --name K4Flow -p 8787:8080 -v /mnt/user/appdata/k4flow:/data -e K4FLOW_PASSWORD ghcr.io/jfb3rg/k4flow:0.3.0
   unset K4FLOW_PASSWORD
   ```
 

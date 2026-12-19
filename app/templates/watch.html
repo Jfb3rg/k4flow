@@ -35,7 +35,7 @@
 {% for i in inbox['items'] %}
 <details {% if request.form.txid==i.txid %}open{% endif %}>
 <summary><small>{{i.time}}</small><b>{{i.label}}</b><span>{{i.atoms_units|fmt}} {{asset}}</span>
-<span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Ignorerad' if i.ignored else 'Granska'}}</span></summary>
+<span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Flytt granskad' if i.ignored and i.kind=='transfer' and not i.atoms and not i.fee else 'Ignorerad' if i.ignored else 'Granska'}}</span></summary>
 <p>Netto inklusive avgift · Avgift {{i.fee_units|fmt}} {{asset}}<br><code>{{i.txid}}</code></p>
 {% if i.imported %}<p>Underlag · {{i.imported.source}} · {{i.imported.original or 'Belopp saknas'}} {{i.imported.currency}}</p>{% endif %}
 {% if i.proposal %}<p>Uppskattat marknadsvärde {{i.proposal.total|fmt}} kr · {{i.proposal.source}}</p>{% endif %}
@@ -53,21 +53,24 @@
 {% endfor %}
 {% elif i.kind in ('in','out','fee','transfer','opening') and i.atoms %}
 {% set kind={'in':'Köp','out':'Sälj','fee':'Avgift','transfer':'Egen flytt','opening':'Startsaldo'}[i.kind] %}
-<form method="post">{{auth(false)}}
+{% if i.kind=='transfer' %}<p>Kontrollera att båda adresserna är dina. Endast nätverksavgiften dras från saldot.</p>{% endif %}
+{% set retry=request.form.txid==i.txid and error %}
+<form method="post" class="trade" data-day="{{i.trade_day}}">{{auth(false)}}
 <input type="hidden" name="txid" value="{{i.txid}}"><input type="hidden" name="kind" value="{{kind}}">
 {% if i.kind in ('in','out','opening') %}
-<label>{{'Totalt betalt' if i.kind=='in' else 'Omkostnad SEK' if i.kind=='opening' else 'Mottaget före nätverksavgift'}}<input required name="original" oninput="if(this.form.estimate)this.form.estimate.value=''" value="{{i.imported.original if i.imported else ''}}" inputmode="decimal"></label>
-<label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR'] %}<option {{'selected' if i.imported and i.imported.currency==c}}>{{c}}</option>{% endfor %}</select></label>
-{% if i.kind!="opening" %}<label>Faktiskt SEK vid utländsk valuta<input name="verified" inputmode="decimal" placeholder="Valfritt"></label>{% endif %}
+<label>{{'Totalt betalt' if i.kind=='in' else 'Omkostnad SEK' if i.kind=='opening' else 'Mottaget före nätverksavgift'}}<input required name="original" oninput="if(this.form.estimate)this.form.estimate.value=''" value="{{request.form.original if retry else i.imported.original if i.imported else ''}}" inputmode="decimal"></label>
+<label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR'] %}<option {{'selected' if (request.form.currency if retry else i.imported.currency if i.imported else 'SEK')==c}}>{{c}}</option>{% endfor %}</select></label>
+{% if i.kind!="opening" %}<label class="actual">Faktiskt SEK<input name="verified" value="{{request.form.verified if retry else ''}}" inputmode="decimal" placeholder="Valfritt"></label>{% endif %}
 {% if i.proposal and i.proposal.total and not (i.imported and i.imported.original) and i.kind!='opening' %}
-<button type="button" data-price="{{i.proposal.total}}" onclick="this.form.original.value=this.dataset.price;this.form.currency.value='SEK';this.form.estimate.value='1'">Använd uppskattning</button>
-<input type="hidden" name="estimate" value="">{% endif %}
+<button type="button" data-price="{{i.proposal.total}}" onclick="this.form.original.value=this.dataset.price;this.form.currency.value='SEK';this.form.estimate.value='1';this.form.currency.dispatchEvent(new Event('change',{bubbles:true}))">Använd uppskattning</button>
+<input type="hidden" name="estimate" value="{{request.form.estimate if retry else ''}}">{% endif %}
 {% else %}<input type="hidden" name="currency" value="SEK">{% endif %}
-{% if i.fee %}<label>Avgiftens värde i SEK<input name="fee_value" required inputmode="decimal" value="{{i.imported.original if i.imported and i.kind in ('fee','transfer') and i.imported.currency=='SEK' and i.imported.original else i.proposal.fee|fmt|replace(" ","") if i.proposal else ''}}"></label>{% endif %}
-<button class="primary">Bekräfta {{kind|lower}}</button></form>
-{% else %}<p>Oklar händelse eller flytt utan avgift. Kontrollera underlaget.</p>{% endif %}
+{% if i.fee %}<label>Avgiftens värde i SEK<input name="fee_value" required inputmode="decimal" value="{{request.form.fee_value if retry else i.imported.original if i.imported and i.kind in ('fee','transfer') and i.imported.currency=='SEK' and i.imported.original else i.proposal.fee|fmt|replace(" ","") if i.proposal else ''}}"></label>{% endif %}
+<button class="primary">Bekräfta {{kind|lower}}</button><output class="wide" hidden></output></form>
+{% elif i.kind=='transfer' and not i.atoms and not i.fee %}<p>Flytt utan avgift mellan egna adresser. Om båda är dina kan du avsluta granskningen utan att ändra saldot.</p>
+{% else %}<p>Oklar händelse. Kontrollera underlaget.</p>{% endif %}
 {% endif %}
-<form method="post">{{auth()}}<button name="ignore" value="{{i.txid}}">{{'Återöppna' if i.ignored else 'Ignorera i inkorgen'}}</button></form>
+<form method="post">{{auth()}}<button name="{{'confirm_transfer' if not i.ignored and i.kind=='transfer' and not i.atoms and not i.fee else 'ignore'}}" value="{{i.txid}}">{{'Återöppna' if i.ignored else 'Bekräfta flytt utan avgift' if i.kind=='transfer' and not i.atoms and not i.fee else 'Ignorera i inkorgen'}}</button></form>
 {% endif %}
 </details>
 {% endfor %}

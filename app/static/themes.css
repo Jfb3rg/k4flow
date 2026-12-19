@@ -40,3 +40,10 @@ body{background-image:radial-gradient(ellipse at 10% 0%,color-mix(in srgb,var(--
  .tiles b{font-size:20px}
 }
 details.tools[open]>summary::after{content:none}
+.overview{margin-bottom:16px}
+.overview summary{display:flex;flex-wrap:wrap;justify-content:space-between}
+.overview summary span{margin-left:auto}
+.overview table{width:100%}
+.overview :is(th,td):not(:first-child){text-align:right}
+.trade output{color:var(--gold);font-size:14px}
+.trade [hidden]{display:none}

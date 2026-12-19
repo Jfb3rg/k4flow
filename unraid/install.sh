@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prepare an Unraid template and local image. Does not start or replace containers.
 set -euo pipefail
-version=0.2.0
+version=0.3.0
 base="https://github.com/Jfb3rg/k4flow/releases/download/v$version"
 image="ghcr.io/jfb3rg/k4flow:$version"
 templates=/boot/config/plugins/dockerMan/templates-user
@@ -28,6 +28,10 @@ done
 sha256sum -c SHA256SUMS
 docker load -i k4flow-amd64.tar.gz
 docker image inspect "$image" >/dev/null
+latest=ghcr.io/jfb3rg/k4flow:latest
+if ! docker image inspect "$latest" >/dev/null 2>&1; then
+    docker tag "$image" "$latest"
+fi
 if [[ ! -d "$data" ]]; then
     mkdir -p "$data"
     chown 99:100 "$data"

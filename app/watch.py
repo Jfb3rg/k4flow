@@ -235,6 +235,16 @@ def view(db, asset):
         item["imported"] = db.execute(
             "SELECT * FROM evidence WHERE asset=? AND txid=?", (asset, item["txid"])
         ).fetchone()
+        evidence = item["imported"]
+        item["trade_day"] = datetime.fromtimestamp(
+            evidence["timestamp"] if evidence else row["timestamp"], TZ
+        ).date().isoformat()
+        if row["kind"] in ("in", "out"):
+            trade = "Köp" if row["kind"] == "in" else "Sälj"
+            if evidence and evidence["source"] in ("MoonPay", "Ramp"):
+                item["label"] = trade + " · " + evidence["source"]
+            else:
+                item["label"] += " · " + trade.lower() + "?"
         items.append(item)
     first = (
         [
