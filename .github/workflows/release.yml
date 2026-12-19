@@ -1,5 +1,6 @@
 name: Publicera testversion
 on:
+  workflow_dispatch:
   push:
     tags: ['v*.*.*']
 permissions:
@@ -18,7 +19,12 @@ jobs:
       - name: Kontrollera version, tester och ikon
         run: |
           version=$(cat VERSION)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "v$version" == "$GITHUB_REF_NAME" ]]
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+          else
+            [[ "v$version" == "$GITHUB_REF_NAME" ]]
+          fi
           test -s "release-notes/$version.md"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "IMAGE=ghcr.io/jfb3rg/k4flow:$version" >> "$GITHUB_ENV"
@@ -26,11 +32,23 @@ jobs:
           python -m unittest -v
           bash -n unraid/install.sh
           curl -fsSL --retry 3 https://raw.githubusercontent.com/Jfb3rg/k4flow/main/app/static/ikon.png | cmp - app/static/ikon.png
-      - name: Testa färdig image med tom appdata och omstart
+      - name: Läs in befintlig testversion vid manuell ompublicering
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          docker build --build-arg VERSION="$VERSION" --build-arg REVISION="$GITHUB_SHA" -t "$IMAGE" .
-          bash unraid/smoke.sh "$IMAGE"
+          gh release download "v$VERSION" -p SHA256SUMS -p my-K4Flow.xml -p k4flow-amd64.tar.gz
+          sha256sum -c SHA256SUMS
+          docker load -i k4flow-amd64.tar.gz
+          revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)
+          test "$(docker image inspect "$IMAGE" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$revision"
+      - name: Bygg ny testversion
+        if: github.event_name == 'push'
+        run: docker build --build-arg VERSION="$VERSION" --build-arg REVISION="$GITHUB_SHA" -t "$IMAGE" .
+      - name: Testa färdig image med tom appdata och omstart
+        run: bash unraid/smoke.sh "$IMAGE"
       - name: Skapa installationsfiler
+        if: github.event_name == 'push'
         run: |
           mkdir dist
           cp unraid/{install.sh,my-K4Flow.xml} dist/
@@ -38,6 +56,7 @@ jobs:
           docker save "$IMAGE" | gzip -1 > k4flow-amd64.tar.gz
           sha256sum my-K4Flow.xml k4flow-amd64.tar.gz > SHA256SUMS
       - name: Publicera GitHub-förhandsversion
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,6 +66,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE"
+          docker push --platform linux/amd64 "$IMAGE"
           docker tag "$IMAGE" ghcr.io/jfb3rg/k4flow:latest
-          docker push ghcr.io/jfb3rg/k4flow:latest
+          docker push --platform linux/amd64 ghcr.io/jfb3rg/k4flow:latest
