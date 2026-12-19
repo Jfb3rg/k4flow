@@ -4,7 +4,7 @@
 
 Svensk kryptojournal för BTC och SOL. Den första testversionen har manuell registrering, årsöversikt, löpande genomsnittsberäkning och preliminärt K4-underlag. Använd syntetiska testdata. Separata kryptoavgifter, import, kedjesynk, säkerhetskopiering och slutlig export återstår.
 
-[Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Designförslag](docs/demo/dator.png)
+[Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
 ## Testa lokalt med Docker
 

@@ -50,6 +50,7 @@ a[aria-current=true]{background:#ffb34e;color:#111927;font-weight:650}
 input[type=datetime-local]{width:222px}
 form{align-items:end}label>*{display:block;color:var(--fg)}.tools{margin:0 0 16px;padding:0;border:none}
 .tools summary{display:block;width:fit-content;padding:10px 14px;border-radius:10px}
+.tools summary::after{content:none}
 .tools[open] summary{margin-bottom:14px}
 [role=alert]{padding:10px;border:1px solid;border-radius:10px}
 </style>
@@ -74,7 +75,7 @@ form{align-items:end}label>*{display:block;color:var(--fg)}.tools{margin:0 0 16p
 <form method="post">
 <input type="hidden" name="token" value="{{token}}">
 <label>Typ<select name="kind">{% for k in ['Köp','Sälj','Startsaldo'] %}<option {{'selected' if request.form.kind==k}}>{{k}}</option>{% endfor %}</select></label>
-<label>Tid i Stockholm<input name="stamp" type="datetime-local" required max="{{now}}" value="{{request.form.get('stamp',now if year==current else year|string+'-01-01T12:00')}}"></label>
+<label>Tid i Stockholm<input name="stamp" type="datetime-local" required value="{{request.form.get('stamp',now if year==current else year|string+'-01-01T12:00')}}"></label>
 <label>Antal {{asset}}<input name="units" required inputmode="decimal" value="{{request.form.units}}"></label>
 <label>Belopp<input name="original" required inputmode="decimal" value="{{request.form.original}}"></label>
 <label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR'] %}<option {{'selected' if request.form.currency==c}}>{{c}}</option>{% endfor %}</select></label>
