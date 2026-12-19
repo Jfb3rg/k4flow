@@ -88,9 +88,11 @@ class Reconcile(TestCase):
     def test_reset_requires_confirmation_and_backup(self):
         self.book(BUY)
         self.sync(TX)
-        self.assertEqual(self.settings(reset="1", scope="all", confirm="").status_code, 200)
+        self.assertEqual(self.settings(reset="1", scope="all", confirm="").status_code, 303)
         with patch.object(backups, "create", side_effect=OSError):
-            self.assertEqual(self.settings(reset="1", scope="all", confirm="RENSA").status_code, 200)
+            failed = self.settings(reset="1", scope="all", confirm="RENSA")
+            self.assertEqual(failed.status_code, 303)
+            self.assertIn("Rensningen avbröts", self.client.get(failed.location, auth=self.auth).text)
         with closing(web.connect()) as db:
             self.assertEqual(len(web.rows(db, "BTC")), 1)
         self.assertEqual(self.settings(reset="1", scope="all", confirm="RENSA").status_code, 303)
@@ -131,3 +133,19 @@ class Reconcile(TestCase):
         with closing(web.connect()) as db:
             self.assertEqual(watch.view(db, "BTC")["count"], 1)
             self.assertFalse(web.candidates(db, "BTC", TX))
+
+    def test_busy_reset_redirects_to_safe_status(self):
+        self.book(BUY)
+        with backups.WORKER:
+            failed = self.settings(reset="1", scope="all", confirm="RENSA")
+        self.assertEqual(failed.status_code, 303)
+        page = self.client.get(failed.location, auth=self.auth)
+        self.assertIn("Bakgrundsarbete pågår", page.text)
+        self.assertIn("Journalposter · 1", page.text)
+        self.assertFalse(backups.listing(web.DB))
+        self.settings(reset="1", scope="all", confirm="RENSA")
+        for _ in range(2):
+            page = self.client.get("/kopior", auth=self.auth)
+            self.assertIn("Senaste genomförda rensning", page.text)
+            self.assertIn("Journalposter · 0", page.text)
+            self.assertEqual(len(backups.listing(web.DB)), 1)

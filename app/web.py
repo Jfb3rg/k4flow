@@ -64,6 +64,7 @@ def initialize():
     ]:
         if name not in columns:
             conn.execute(f"ALTER TABLE events ADD COLUMN {name} {spec}")
+    conn.execute("CREATE TABLE IF NOT EXISTS last_reset (stamp TEXT, kept INTEGER)")
     watch.schema(conn)
     prices.schema(conn)
     imports.schema(conn)
@@ -646,7 +647,7 @@ def upload():
 @app.route("/kopior", methods=["GET", "POST"])
 def copies():
     global GENERATION
-    error = None
+    error = session.pop("reset_error", None)
     with closing(connect()) as db:
         if request.method == "POST":
             try:
@@ -699,6 +700,10 @@ def copies():
                 error = (
                     "Kunde inte slutföra åtgärden. Kontrollera fil och lagringsutrymme."
                 )
+            if "reset" in request.form:
+                session["reset_error"] = f"Rensningen avbröts. {error}"
+                session.pop("token", None)
+                return redirect(url_for("copies"), 303)
         try:
             files = backups.listing(DB)
         except OSError:
@@ -717,6 +722,11 @@ def copies():
         return render_template(
             "copies.html",
             files=files,
+            resetting=backups.RESETTING.is_set(),
+            last_reset=db.execute("SELECT * FROM last_reset").fetchone(),
+            counts=db.execute("""SELECT (SELECT COUNT(*) FROM events WHERE NOT cancelled),
+                (SELECT COUNT(*) FROM inbox), (SELECT COUNT(*) FROM incomplete WHERE NOT done),
+                (SELECT COUNT(*) FROM watches WHERE addresses!='')""").fetchone(),
             plan=plan,
             legacy_plan=not (DB.parent / ".backup-plan").is_file(),
             market_enabled=dashboard.enabled(),

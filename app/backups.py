@@ -23,6 +23,7 @@ AUTO_ERROR = False
 FILES = threading.Lock()
 WORKER = threading.Lock()
 MUTATION = threading.Lock()
+RESETTING = threading.Event()
 
 
 EXTERNAL = Path("/backups")
@@ -234,6 +235,7 @@ def restore(db, path, name):
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute("DELETE FROM previews")
+                db.execute("DELETE FROM last_reset")
                 if db.execute(
                     "SELECT 1 FROM sqlite_master WHERE name='alerts'"
                 ).fetchone():
@@ -256,6 +258,7 @@ def reset(db, path, keep_wallets):
     """Snapshot first. The web mutation lock also excludes concurrent form posts."""
     if not WORKER.acquire(False):
         raise ValueError("Bakgrundsarbete pågår. Försök igen om en stund.")
+    RESETTING.set()
     try:
         create(db, path, "skydd")
         with db:
@@ -264,10 +267,14 @@ def reset(db, path, keep_wallets):
                 if keep_wallets and table in ("wallets", "watches"):
                     continue
                 db.execute(f"DELETE FROM {table}")
+            db.execute("DELETE FROM last_reset")
+            db.execute("INSERT INTO last_reset VALUES (?,?)",
+                       (datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S"), int(keep_wallets)))
             if keep_wallets:
                 db.execute("UPDATE watches SET success=NULL,failed=0")
                 db.execute("UPDATE wallets SET atoms=NULL,observed=NULL")
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='alerts'").fetchone():
                 db.execute("DELETE FROM alerts")
     finally:
+        RESETTING.clear()
         WORKER.release()

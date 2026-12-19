@@ -5,13 +5,18 @@
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/" class="push">Till journalen</a>{% include 'theme.html' %}</header>
 <main>
 <h1 style="margin:22px 0">Inställningar</h1>
+{% if notice %}<p role="status" class="ok">{{notice}}</p>{% endif %}
+{% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
+<section><h2>Journal och inkorg · alla år</h2>
+<p>Journalposter · {{counts[0]}} &nbsp; Inkorg · {{counts[1]}} &nbsp; Ofullständiga rader · {{counts[2]}} &nbsp; Bevakade valutor · {{counts[3]}}</p>
+{% if resetting %}<p role="status" class="warn">Rensning pågår. Vänta och <a href="/kopior">kontrollera status</a>.</p>{% endif %}
+{% if last_reset %}<p>Senaste genomförda rensning · {{last_reset.stamp}} · {{'Bevakningar behölls' if last_reset.kept else 'Även bevakningar rensades'}}</p>{% endif %}
+</section>
 <section><h2>Bevakning och priser</h2>
 <p>Synkintervall {{sync_seconds}} sekunder · Marknadspriser {{ "på" if market_enabled else "av" }}</p>
 <div class="bar"><a href="/?asset=BTC#watch">Bevaka BTC</a><a href="/?asset=SOL#watch">Bevaka SOL</a></div>
 <small>Välj tema högst upp. Synkintervall och marknadspriser styrs i Unraid. För aktuella priser hämtas BTC och SOL i SEK från CoinGecko utan adresser eller saldon.</small></section>
 <h2 style="margin:22px 0">Säkerhetskopior</h2>
-{% if notice %}<p role="status" class="ok">{{notice}}</p>{% endif %}
-{% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 {% if auto_error %}<p class="loss">Automatisk kopiering misslyckades. Kontrollera lagringsutrymmet.</p>{% endif %}
 {% if session.export_error %}<p class="warn">Excel-kopian kunde inte uppdateras. Hämta nytt utkast från journalen.</p>{% endif %}
 <section style="margin-bottom:16px">
@@ -21,7 +26,7 @@
 <button name="reconcile" value="1">Matcha tidigare importer</button></form>
 <details><summary class="loss">Rensa och börja om</summary>
 <p>Gäller alla år, BTC och SOL. En kontrollerad skyddskopia skapas först. Befintliga säkerhetskopior, backupinställningar och lösenord behålls.</p>
-<form method="post"><input type="hidden" name="token" value="{{token}}">
+<form id="reset-form" method="post" action="/kopior"><input type="hidden" name="token" value="{{token}}">
 <label>Vad vill du rensa?<select name="scope" required>
 <option value="">Välj omfattning</option>
 <option value="history">Journal, inkorg och importer</option>
@@ -29,7 +34,37 @@
 </select></label>
 <p>Behåller du bevakningen fylls inkorgen igen vid nästa synk. Välj allt om du vill börja med en tom inkorg.</p>
 <label>Skriv RENSA<input name="confirm" required pattern="RENSA" autocomplete="off"></label>
-<button name="reset" value="1" class="loss">Skapa skyddskopia och rensa</button></form>
+<button name="reset" value="1" class="loss" {{'disabled' if resetting}}>Skapa skyddskopia och rensa</button>
+<p role="status" id="reset-status" hidden></p>
+<a href="/kopior" id="reset-check" hidden>Kontrollera status</a>
+</form>
+<script>
+const resetForm = document.getElementById('reset-form')
+resetForm.addEventListener('submit', async event => {
+  event.preventDefault()
+  const button = resetForm.querySelector('button')
+  if (button.disabled) return
+  const data = new FormData(resetForm)
+  data.set('reset', '1')
+  button.disabled = true
+  const status = document.getElementById('reset-status')
+  status.hidden = false
+  status.textContent = 'Skapar skyddskopia och rensar. Vänta tills du får besked.'
+  try {
+    const response = await fetch(resetForm.action, {method: 'POST', body: data, redirect: 'manual'})
+    if (response.type === 'opaqueredirect') {
+      location.replace(resetForm.action)
+      return
+    }
+    status.textContent = response.status === 403 || response.status === 409
+      ? 'Begäran avvisades. Kontrollera status innan du gör något mer.'
+      : 'Kunde inte bekräfta resultatet. Kontrollera status innan du fortsätter.'
+  } catch {
+    status.textContent = 'Anslutningen bröts. Kontrollera status innan du fortsätter.'
+  }
+  document.getElementById('reset-check').hidden = false
+})
+</script>
 </details></section>
 <section style="margin-bottom:16px"><h2>Backupplats</h2>
 <p>Aktiv mapp i containern · <b>{{ '/backups' if external else '/data/backups' }}</b></p>
