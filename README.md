@@ -1,2 +1,15 @@
-# k4flow
-K4Flow – svensk kryptojournal för BTC och SOL med K4-underlag
+<img src="app/static/ikon.png" width="96" alt="K4Flow">
+
+# K4Flow
+
+Svensk kryptojournal för BTC och SOL med automatiserad avstämning och K4-underlag.
+
+**Status** · Planering. Det finns ännu ingen körbar utgåva.
+
+[Öppna kravspecifikationen](docs/Kravspecifikation.md)
+
+Gränssnittet utgår från BTC-Declaration med valutaflikar och årsval, saldo och K4 bredvid varandra samt transaktioner som kan öppnas direkt i listan. Teman och automatisk kurshämtning hämtar inspiration från krypto-k4.
+
+## Ikon för Unraid
+
+Originalfilen finns i `app/static/ikon.png`. GitHub Actions kontrollerar att den finns och är oförändrad. Före första distributionen behöver Unraid en ikonadress som servern kan nå utan GitHub-inloggning. Verifiera hämtning och visning separat.
