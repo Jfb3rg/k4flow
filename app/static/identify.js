@@ -9,7 +9,29 @@
   const stop = panel.querySelector('#stop')
   const progress = panel.querySelector('progress')
   const status = panel.querySelector('[role=status]')
-  const choices = card => [...card.querySelectorAll('input[type=radio]')]
+  const choices = card => [...card.querySelectorAll('.choice:not(.skip) input[type=radio]')]
+  const skip = card => card.querySelector('.skip input')
+  const bulk = document.querySelector('#skip-empty')
+  const selection = document.querySelector('#selection')
+  const emptyCards = () => cards.filter(c => c.dataset.empty && !c.querySelector(':checked'))
+
+  function summary() {
+    const skipped = cards.filter(c => skip(c).checked).length
+    const missing = cards.filter(c => !c.querySelector(':checked')).length
+    selection.textContent = `Valda konton · ${cards.length - skipped - missing} · Överhoppade · ${skipped} · Kvar att välja · ${missing}`
+    bulk.hidden = !!controller || !emptyCards().length
+    for (const card of cards) card.querySelector('.undo').hidden = !skip(card).checked
+  }
+  bulk.onclick = () => {
+    for (const card of emptyCards()) skip(card).checked = true
+    summary()
+  }
+  for (const card of cards) {
+    card.querySelector('.undo').onclick = () => {
+      skip(card).checked = false
+      summary()
+    }
+  }
   const resume = panel.querySelector('#resume')
   const receiving = panel.querySelector('#receiving')
   const match = panel.querySelector('#match')
@@ -34,6 +56,7 @@
 
   function clearSuggestions() {
     for (const card of cards) {
+      delete card.dataset.empty
       card.querySelector('.result').textContent = ''
       for (const radio of choices(card)) {
         if (radio.dataset.suggested) radio.checked = false
@@ -45,6 +68,7 @@
 
   function controls(busy) {
     receiving.disabled = match.disabled = quick.disabled = deep.disabled = busy || original !== list.value
+    bulk.disabled = busy
     list.readOnly = busy
     stop.hidden = progress.hidden = !busy
     resume.hidden = busy || !paused || original !== list.value
@@ -98,14 +122,22 @@
     if (controller || list.value !== original) return
     controller = new AbortController()
     const {signal} = controller
+    const active = cards.filter(card => !skip(card).checked)
+    if (!active.length) {
+      controller = null
+      status.textContent = 'Alla konton är överhoppade. Ångra ett val för att söka.'
+      return
+    }
     if (!continuing && limit === 4) cache.clear()
+    for (const card of active) delete card.dataset.empty
     paused = null
     controls(true)
     progress.value = 0
-    progress.max = cards.reduce((n, card) => n + choices(card).length, 0)
+    progress.max = active.reduce((n, card) => n + choices(card).length, 0)
     let suggested = 0, currentCard, label
     try {
       for (const [i, card] of cards.entries()) {
+        if (skip(card).checked) continue
         const hits = []
         currentCard = card
         const result = card.querySelector('.result')
@@ -149,11 +181,12 @@
         } else if (hits.length) {
           result.textContent = 'Bara obekräftad aktivitet. Kontrollera adressen manuellt.'
         } else {
+          card.dataset.empty = 'yes'
           result.textContent = limit === 4 ? 'Ingen träff. Prova utökad sökning eller välj själv.'
                                           : 'Ingen träff. Kontrollera första adressen manuellt.'
         }
       }
-      status.textContent = `Klart · ${suggested} av ${cards.length} konton med entydigt förslag. Inget har sparats.`
+      status.textContent = `Klart · ${suggested} av ${active.length} konton med entydigt förslag. Inget har sparats.`
     } catch (error) {
       currentCard.querySelector('.result').textContent = 'Kontrollen är inte klar.'
       paused = error.message === 'expired' ? null : limit
@@ -163,6 +196,7 @@
     } finally {
       controller = null
       controls(false)
+      summary()
     }
   }
 
@@ -170,6 +204,7 @@
     if (e.target.type === 'radio') {
       localResult.textContent = ''
       for (const radio of choices(e.target.closest('fieldset'))) delete radio.dataset.suggested
+      summary()
     }
   })
   list.addEventListener('input', () => {
@@ -178,6 +213,7 @@
     cache.clear()
     clearSuggestions()
     controls(false)
+    summary()
     status.textContent = 'Kontrollera listan igen innan du söker.'
   })
   receiving.addEventListener('input', () => { localResult.textContent = '' })
@@ -214,6 +250,8 @@
       }
       for (const r of choices(card)) delete r.dataset.suggested
       radio.checked = true
+      delete card.dataset.empty
+      summary()
       card.querySelector('.result').textContent = 'Exakt lokal träff · BIP' + purpose
       localResult.textContent = label + ' matchar. Valet är markerat.'
     } catch {
@@ -226,6 +264,7 @@
   deep.onclick = () => scan(40)
   resume.onclick = () => scan(paused, true)
   stop.onclick = () => controller?.abort()
+  summary()
   panel.hidden = false
   if (panel.dataset.auto === 'yes') scan(4)
 })()

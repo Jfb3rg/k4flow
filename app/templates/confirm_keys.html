@@ -17,6 +17,9 @@ legend{padding:0 6px;font-weight:650}
 #scan{margin:18px 0}
 #scan progress:not([hidden]){display:block;width:100%;accent-color:var(--gold);margin:10px 0}
 #scan button{margin:4px 4px 4px 0}
+#skip-empty{margin:8px 0}
+#selection{margin:12px 0;font-weight:600}
+.choice.skip{border-style:dashed}
 button:disabled{opacity:.6;cursor:wait}
 </style>
 <body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?asset=BTC#watch" class="push">Avbryt</a>{% include 'theme.html' %}</header>
@@ -37,7 +40,8 @@ button:disabled{opacity:.6;cursor:wait}
 <button id="match" type="button">Matcha adress lokalt</button>
 <div id="local-result" role="status"></div>
 </section>
-<p>Jämför hela adressen med kontots första mottagaradress (0/0) i plånboken. Nästa lediga adress kan vara en annan. Om ingen stämmer, avbryt.</p>
+<p>Jämför med första mottagaradressen (0/0) i plånboken. Välj <b>Hoppa över</b> för konton du inte vill bevaka nu. De sparas inte. Du kan lägga till dem senare. En sökning utan träff betyder inte säkert att kontot är oanvänt.</p>
+<button type="button" id="skip-empty" hidden>Hoppa över alla utan träff</button>
 {% if error %}<p class="loss" role="alert">{{error}}</p>{% endif %}
 <form id="keys" method="post" action="{{url_for('index',asset='BTC',year=request.args.get('year'),_anchor='watch')}}">
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="inbox" value="1">
@@ -48,11 +52,16 @@ button:disabled{opacity:.6;cursor:wait}
 <label class="choice"><input required type="radio" name="format_{{card.index}}" value="{{n}}" {{'checked' if (request.form.get('format_' ~ card.index) if error else card.selected)==n}}>
 <span>{{{'44':'Legacy','49':'SegWit i P2SH','84':'Native SegWit','86':'Taproot'}[n]}} · BIP{{n}}<code>{{address}}</code><small></small></span></label>
 {% endfor %}
+<label class="choice skip"><input type="radio" name="format_{{card.index}}" value="skip" {{'checked' if error and request.form.get('format_' ~ card.index)=='skip'}}>
+<span>Hoppa över konto {{loop.index}}</span></label>
+<button type="button" class="undo" hidden>Ta med igen</button>
 </fieldset>
 {% endfor %}
 <details class="tools"><summary>Visa eller ändra listan</summary>
 <label>En adress eller publik kontonyckel per rad<textarea name="addresses" rows="5" spellcheck="false" autocomplete="off" style="width:100%;background:var(--panel);color:var(--fg)">{{request.form.addresses}}</textarea></label>
 <button name="recheck" formnovalidate>Kontrollera listan igen</button></details>
 <p><small>Listan ersätter tidigare BTC-bevakning. Kontonycklar sparas lokalt i klartext. Endast härledda adresser och enskilda adresser skickas till BTC-noden.</small></p>
+<div id="selection" role="status"></div>
+{% if g.removal %}<label class="choice"><input type="checkbox" name="remove_previous" value="{{g.removal}}"> Jag vill ta bort tidigare bevakningar som saknas i det nya urvalet.</label>{% endif %}
 <button class="primary" name="confirm_keys" value="1">Bekräfta och starta bevakning</button>
 </form></main><script src="{{url_for('static',filename='identify.js')}}"></script></body></html>

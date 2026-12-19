@@ -345,13 +345,27 @@ def inbox_action(db, asset, f):
             if not f.get("confirm_keys") or session.get("checked") != signature:
                 session["checked"] = signature
                 return
+            skipped = set()
             for card in cards:
                 index = card["index"]
                 choice = f.get(f"format_{index}")
+                if choice == "skip":
+                    skipped.add(index)
+                    continue
                 if choice not in card["options"]:
-                    raise ValueError("Välj den första mottagaradressen för varje konto.")
+                    raise ValueError("Välj ett format eller Hoppa över för varje konto.")
                 entries[index] = choice + ":" + entries[index].split(":")[-1]
-            raw = "\n".join(entries)
+            raw = "\n".join(value for i, value in enumerate(entries) if i not in skipped)
+            if not raw:
+                raise ValueError("Välj minst ett konto eller en adress. Bevakningen är oförändrad.")
+            if skipped:
+                current = db.execute("SELECT addresses FROM watches WHERE asset=?", (asset,)).fetchone()
+                removed = set(current[0].split()) - watch.addresses(asset, raw) if current else set()
+                if removed:
+                    g.removal = imports.digest(sorted(removed))
+                    if f.get("remove_previous") != g.removal:
+                        raise ValueError(f"{len(removed)} tidigare bevakade adresser eller konton saknas. "
+                                         "Kontrollera listan och bekräfta borttagningen nedan.")
         elif f.get("confirm_keys") or "recheck" in f:
             raise ValueError("Listan ändrades. Kontrollera adresserna igen.")
         watch.configure(db, asset, raw)

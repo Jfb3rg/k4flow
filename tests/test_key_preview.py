@@ -29,7 +29,8 @@ class KeyCheck(TestCase):
             self.assertIn(FIRST[86][0], preview)
             self.assertIn(FIRST[84][0], preview)
             self.assertIn(discovery.first(SECOND), preview)
-            self.assertEqual(preview.count('type="radio"'), 8)
+            self.assertEqual(preview.count('type="radio"'), 11)
+            self.assertEqual(preview.count('value="skip"'), 3)
             self.assertEqual(self.saved(), {test_watch.BTC})
             self.assertEqual(self.send(**CHOICES).status_code, 303)
             self.assertEqual(self.saved(), {"86:" + XPUB86, "84:" + ZPUB84, "84:" + SECOND})
@@ -139,4 +140,38 @@ class KeyCheck(TestCase):
             self.assertEqual(self.probe(addresses=raw, receiving=FIRST[44][0]).json["matches"], [])
             self.assertEqual(self.probe(addresses=raw, receiving=XPUB86).status_code, 400)
             self.assertEqual(self.probe(receiving=FIRST[86][0]).status_code, 409)
+        self.assertEqual(self.saved(), {test_watch.BTC})
+
+    def test_skip_preserves_address_and_only_saves_selected_account(self):
+        raw = "\n".join((test_watch.BTC, XPUB86, ZPUB84, SECOND))
+        self.send(raw)
+        choices = dict(confirm_keys="1", format_1="skip", format_2="84", format_3="skip")
+        with watch.LOCK:
+            page = self.send(raw, **choices).text
+            self.assertEqual(page.count('value="skip" checked'), 2)
+            self.assertIn('value="84" checked', page)
+        self.assertEqual(self.send(raw, **choices).status_code, 303)
+        self.assertEqual(self.saved(), {test_watch.BTC, "84:" + ZPUB84})
+
+    def test_skip_all_cannot_clear_watch(self):
+        self.send()
+        response = self.send(confirm_keys="1", format_0="skip", format_1="skip", format_2="skip")
+        self.assertIn("Välj minst ett konto", response.text)
+        self.assertEqual(self.saved(), {test_watch.BTC})
+
+    def test_skip_requires_confirmation_to_remove_prior_watch(self):
+        from app.imports import digest
+        self.send()
+        fields = dict(confirm_keys="1", format_0="skip", format_1="84", format_2="skip")
+        page = self.send(**fields).text
+        self.assertIn('name="remove_previous"', page)
+        self.assertEqual(self.saved(), {test_watch.BTC})
+        self.assertEqual(self.send(remove_previous=digest([test_watch.BTC]), **fields).status_code, 303)
+        self.assertEqual(self.saved(), {"84:" + ZPUB84})
+
+    def test_changed_list_requires_new_preview_after_skip(self):
+        self.send()
+        result = self.send(raw="\n".join((SECOND, XPUB86, ZPUB84)), confirm_keys="1",
+                           format_0="skip", format_1="84", format_2="skip")
+        self.assertIn("Kontrollera BTC-konton", result.text)
         self.assertEqual(self.saved(), {test_watch.BTC})
