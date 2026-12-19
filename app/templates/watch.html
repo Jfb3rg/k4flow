@@ -18,7 +18,7 @@
 {% if inbox.failed %}<p role="alert" class="loss">Synken misslyckades. Historiken kan vara ofullständig. Nästa försök sker automatiskt.</p>{% endif %}
 {% if inbox.addresses %}
 <form method="post">{{auth()}}<button name="refresh">Synka nu</button>
-<small>{{inbox.addresses|length}} {{ "adress" if inbox.addresses|length==1 else "adresser" }} · Intervall {{inbox.interval}} s · Ladda om sidan för nytt resultat</small></form>
+<small>{{inbox.addresses|length}} {{ "adress" if inbox.addresses|length==1 else "adresser" }} · Intervall {{inbox.interval // 60}} min{% if inbox.interval % 60 %} {{inbox.interval % 60}} s{% endif %} · Ladda om sidan för nytt resultat</small></form>
 {% endif %}
 <details {% if not inbox.addresses %}open{% endif %}>
 <summary>Hantera publika adresser</summary>

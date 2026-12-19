@@ -29,7 +29,7 @@ h1,h2{margin:0;font-size:19px}
 .total,details{border-top:1px solid var(--edge);padding-top:12px}
 .ok{color:var(--ok)}.warn{color:var(--gold)}.loss{color:var(--hot)}
 summary{display:grid;grid-template-columns:1fr 1fr 1.4fr 1.3fr 1.4fr 14px;gap:10px;align-items:center}
-summary::after{content:'＋'}details[open] summary::after{content:'−'}
+summary::after{content:'＋'}details[open]>summary::after{content:'−'}
 details{margin-top:14px}
 details p{color:var(--dim)}
 input{width:140px}
@@ -88,7 +88,7 @@ form{align-items:end}label>*{display:block;color:var(--fg)}.tools{margin:0 0 16p
 <div class="grid">
 <section><h2>Saldoavstämning · {{asset}}</h2>
 {{line('Köpt',d.bought,asset)}}{{line('Sålt',d.sold,asset)}}{{line('Beräknat saldo',d.qty,asset,'total')}}
-<small>Journal · {{inbox.addresses|length}} bevakade adresser · {{inbox.count}} öppna frågor</small></section>
+<small>Journal · Bevakade adresser {{inbox.addresses|length}} · Att granska {{inbox.count}}</small></section>
 <section><div class="line" style="margin-top:0"><h2>K4 · Avsnitt D</h2><strong class="warn">Utkast {{year+1}}</strong></div>
 {{line('Försäljningspris',d.price)}}{{line('Omkostnadsbelopp',d.basis)}}{{line('Vinst',d.gain,'kr','total ok')}}{{line('Förlust',d.loss,'kr','loss' if d.loss else '')}}
 <small class="warn">Preliminärt · Ej klart för inlämning</small></section>
