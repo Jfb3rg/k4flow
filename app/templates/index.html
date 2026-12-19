@@ -6,12 +6,13 @@
 {% include "style.html" %}
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
-<small class="push">Lokal journal · Testversion {{version}}</small><a href="/kopior">Säkerhetskopior</a><button id="theme">Ljust tema</button></header>
+<small class="push"><span>Lokal journal · </span>Testversion {{version}}</small><a href="/kopior">Säkerhetskopior</a>{% include 'theme.html' %}</header>
 <nav aria-label="Urval">
 {% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}">{{coin}}</a>{% endfor %}
 <form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
 <label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label></form></nav>
 <main>
+{% if auto_error %}<p role="alert" class="loss">Automatisk säkerhetskopiering misslyckades. Kontrollera vald mapp under Säkerhetskopior.</p>{% endif %}
 {% macro line(label,x,unit='kr',style='') %}<div class="line {{style}}"><span>{{label}}</span><b>{{x|fmt(2 if unit=='kr' else none)}} {{unit}}</b></div>{% endmacro %}
 {% set d=data %}
 <div class="tiles">
@@ -70,16 +71,5 @@ const currency=document.querySelector('.tools [name=currency]')
 function showActual(){document.getElementById('actual').hidden=currency.value==='SEK'}
 currency.onchange=showActual
 showActual()
-const button=document.getElementById('theme')
-function apply(light){
- document.body.classList.toggle('light',light)
- button.textContent=light?'Mörkt tema':'Ljust tema'
-}
-apply(localStorage.getItem('theme')==='light')
-button.onclick=()=>{
- const light=!document.body.classList.contains('light')
- apply(light)
- localStorage.setItem('theme',light?'light':'dark')
-}
 </script>
 </body></html>

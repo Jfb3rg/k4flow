@@ -390,6 +390,7 @@ def index():
                 item["matches"] = candidates(conn, asset, item)
         return render_template(
             "index.html",
+            auto_error=backups.AUTO_ERROR,
             inbox=inbox,
             asset=asset,
             year=year,
@@ -492,7 +493,13 @@ def copies():
     with closing(connect()) as db:
         if request.method == "POST":
             try:
-                if "create" in request.form:
+                if "destination" in request.form:
+                    try:
+                        backups.select_folder(DB, request.form["destination"])
+                    except OSError:
+                        raise ValueError("Kan inte skriva till vald mapp. Kontrollera sökväg och rättigheter i Unraid. Valet är oförändrat.")
+                    session["notice"] = "Skrivtest godkänt. Nya kopior sparas på vald plats."
+                elif "create" in request.form:
                     backups.create(db, DB)
                     session["notice"] = "Säkerhetskopian är skapad och kontrollerad."
                 elif request.form.get("confirm") == "ÅTERSTÄLL":
@@ -518,7 +525,7 @@ def copies():
             files = backups.listing(DB)
         except OSError:
             files = []
-            error = "Katalogen för säkerhetskopior kan inte läsas."
+            error = error or "Vald backupmapp kan inte läsas. Kontrollera monteringen eller byt plats."
         failed = []
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='alerts'").fetchone():
             failed = [
@@ -527,6 +534,7 @@ def copies():
         return render_template(
             "copies.html",
             files=files,
+            external=backups.external_selected(DB),
             error=error,
             auto_error=backups.AUTO_ERROR,
             token=session.setdefault("token", secrets.token_hex(24)),

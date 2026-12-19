@@ -1,0 +1,26 @@
+<label class="palette">Tema
+<select id="theme">
+<optgroup label="Klassiskt">
+<option value="dark">Original</option><option value="light">Ljust</option><option value="auto">System</option>
+<option value="midnight">Midnatt</option><option value="graphite">Grafit</option>
+</optgroup>
+<optgroup label="Natur">
+<option value="aurora">Norrsken</option><option value="forest">Skog</option><option value="sea">Hav</option>
+<option value="lava">Lava</option><option value="ice">Glaciär</option><option value="paper">Papper</option>
+</optgroup>
+<optgroup label="Retro">
+<option value="synth">Synthwave</option><option value="vapor">Vaporwave</option>
+<option value="matrix">Matrix</option><option value="amber">Bärnsten</option>
+</optgroup>
+</select></label>
+<script>
+{
+ const picker = document.getElementById('theme')
+ picker.value = document.documentElement.dataset.theme || 'dark'
+ if (!picker.value) picker.value = 'dark'
+ picker.onchange = () => {
+   document.documentElement.dataset.theme = picker.value
+   try { localStorage.setItem('theme', picker.value) } catch {}
+ }
+}
+</script>

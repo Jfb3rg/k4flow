@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import threading
 from contextlib import closing
+from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -23,10 +24,48 @@ WORKER = threading.Lock()
 MUTATION = threading.Lock()
 
 
-def folder(path):
+EXTERNAL = Path("/backups")
+
+
+def external_selected(path):
+    try:
+        (path.parent / ".external-backups").lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def destination(path, external):
+    if external:
+        if EXTERNAL.is_symlink() or not EXTERNAL.is_dir():
+            raise OSError("Backupmappen saknas")
+        return EXTERNAL
     directory = path.parent / "backups"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     return directory
+
+
+def folder(path):
+    return destination(path, external_selected(path))
+
+
+def select_folder(path, choice):
+    global AUTO_ERROR
+    if choice not in ("external", "local"):
+        raise ValueError("Välj en giltig backupplats.")
+    with FILES:
+        directory = destination(path, choice == "external")
+        with tempfile.TemporaryFile(dir=directory) as probe:
+            probe.write(b"K4Flow")
+            probe.flush()
+            os.fsync(probe.fileno())
+        marker = path.parent / ".external-backups"
+        if choice == "external":
+            if not external_selected(path):
+                marker.touch(mode=0o600, exist_ok=False)
+        else:
+            marker.unlink(missing_ok=True)
+        AUTO_ERROR = False
 
 
 def checksum(path):
@@ -36,7 +75,7 @@ def checksum(path):
 
 def listing(path):
     entries = []
-    for p in folder(path).glob("k4flow-v1-*.sqlite"):
+    for p in folder(path).iterdir():
         m = NAME.fullmatch(p.name)
         if m and not p.is_symlink() and p.is_file():
             try:
@@ -106,8 +145,6 @@ def create(db, path, kind="manuell"):
             ):
                 return
         with tempfile.TemporaryDirectory(dir=folder(path)) as tmp:
-            from pathlib import Path
-
             part = Path(tmp) / "snapshot"
             with closing(sqlite3.connect(part)) as copy:
                 copy.row_factory = sqlite3.Row

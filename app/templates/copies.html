@@ -2,22 +2,37 @@
 <html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>K4Flow · Säkerhetskopior</title>{% include 'style.html' %}
 <body>
-<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/" class="push">Till journalen</a></header>
+<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/" class="push">Till journalen</a>{% include 'theme.html' %}</header>
 <main>
 <h1 style="margin:22px 0">Säkerhetskopior</h1>
 {% if notice %}<p role="status" class="ok">{{notice}}</p>{% endif %}
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 {% if auto_error %}<p class="loss">Automatisk kopiering misslyckades. Kontrollera lagringsutrymmet.</p>{% endif %}
 {% if session.export_error %}<p class="warn">Excel-kopian kunde inte uppdateras. Hämta nytt utkast från journalen.</p>{% endif %}
+<section style="margin-bottom:16px">
+<h2>Backupplats</h2>
+<p>Aktiv mapp i containern · <b>{{ '/backups' if external else '/data/backups' }}</b></p>
+<form method="post">
+<input type="hidden" name="token" value="{{token}}">
+<label>Spara nya kopior i
+<select name="destination">
+<option value="local" {{'selected' if not external}}>Appdata</option>
+<option value="external" {{'selected' if external}}>Egen mapp i Unraid</option>
+</select></label>
+<button>Testa och spara</button>
+</form>
+<p>Välj en privat mapp i Unraid och koppla den till <code>/backups</code> med läs- och skrivrättighet. Välj sedan Egen mapp i Unraid här.</p>
+<small>Valet gäller alla användare och alla typer av kopior. Tidigare kopior ligger kvar. Byt tillbaka för att se dem igen.</small>
+</section>
 <div class="grid">
 <section><h2>Daglig kopia</h2>
-<p>De senaste 14 automatiska kopiorna sparas lokalt. Manuella kopior och skyddskopior ligger kvar.</p>
+<p>De senaste 14 automatiska kopiorna sparas i den aktiva mappen. Manuella kopior och skyddskopior ligger kvar.</p>
 <form method="post"><input type="hidden" name="token" value="{{token}}"><button class="primary" name="create">Skapa kopia nu</button></form></section>
 <section><h2>Notiser</h2>
 {% for key,label in [('NTFY_URL','ntfy'),('HA_WEBHOOK','Home Assistant')] %}
 <p class="line">{{label}} <b>{{'Av' if key not in channels else 'Leveransfel' if key in failed else 'Aktiverad'}}</b></p>{% endfor %}
 <small>Styrs via miljövariabler. Endast antal öppna frågor och synkfel skickas.</small></section></div>
-<section><h2>Kopior på servern</h2>
+<section><h2>Kopior i vald mapp</h2>
 <p class="warn">Filerna är okrypterade och kan innehålla kontonycklar, adresser och hela journalen. Förvara en kopia på en annan skyddad enhet.</p>
 {% for file in files %}
 <details><summary style="display:flex;justify-content:space-between"><b>{{file.date.strftime('%Y-%m-%d %H:%M:%S')}}</b> {{file.kind|capitalize}}</summary>
@@ -27,5 +42,5 @@
 <label>Skriv ÅTERSTÄLL<input name="confirm" required autocomplete="off"></label>
 <button name="restore" value="{{file.name}}">Återställ denna kopia</button></form>
 </details>
-{% else %}<p>Inga kopior ännu.</p>{% endfor %}</section>
-</main><script>document.body.classList.toggle('light',localStorage.getItem('theme')==='light')</script></body></html>
+{% else %}{% if not error %}<p>Inga kopior ännu.</p>{% endif %}{% endfor %}</section>
+</main></body></html>
