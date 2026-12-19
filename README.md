@@ -12,4 +12,4 @@ Gränssnittet utgår från BTC-Declaration med valutaflikar och årsval, saldo o
 
 ## Ikon för Unraid
 
-Originalfilen finns i `app/static/ikon.png`. GitHub Actions kontrollerar att den finns och är oförändrad. Före första distributionen behöver Unraid en ikonadress som servern kan nå utan GitHub-inloggning. Verifiera hämtning och visning separat.
+Originalfilen finns i `app/static/ikon.png`. GitHub Actions kontrollerar att den finns och är oförändrad. Använd [den publika ikonadressen](https://raw.githubusercontent.com/Jfb3rg/k4flow/main/app/static/ikon.png) i Unraid. Kontrollera även att ikonen visas i Docker-vyn.

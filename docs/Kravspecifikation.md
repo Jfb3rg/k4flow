@@ -15,7 +15,7 @@ En svensk privatperson ska kunna följa BTC och SOL från första köp till årl
 
 ### Beslut om namn, repo och design
 
-K4Flow utvecklas i det egna repot fberg-dev/k4flow. De båda originalprojekten lämnas orörda. Använd BTC-Declaration v0.4.0 som främsta visuella förebild och hämta inspiration från krypto-k4 1.0.7 för teman och automatisering. Behåll originalikonen (K36).
+K4Flow utvecklas i det egna repot Jfb3rg/k4flow. De båda originalprojekten lämnas orörda. Använd BTC-Declaration v0.4.0 som främsta visuella förebild och hämta inspiration från krypto-k4 1.0.7 för teman och automatisering. Behåll originalikonen (K36).
 
 Alla K-krav gäller första utgåvan om de inte uttryckligen är valfria. A-fallen på sista sidan avgör när utgåvan är klar. Senare tillval är fler tillgångar, direktkopplingar till handelsplatser och kvittotolkning.
 
