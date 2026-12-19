@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.6.5](https://github.com/Jfb3rg/k4flow/releases/tag/v0.6.5)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.7.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.7.0)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.7.0
+
+**Identifiera automatiskt** söker efter bekräftade transaktioner och föreslår adressformat för Bitcoin-konton. Du bekräftar innan bevakningen ändras. [Så fungerar sökningen och integritetsskyddet](release-notes/0.7.0.md).
 
 ## Nytt i 0.6.5
 
@@ -54,7 +58,7 @@ Ta en säkerhetskopia före uppdatering. Nya kopior (v2) inkluderar namn, saldon
 
 [Se mobilflödet med tre offentliga testnycklar](docs/kontokontroll.png). Adresserna i bilden används bara för test.
 
-Välj **BTC → Bevakning → Hantera publika adresser**. Behåll tidigare adresser du vill fortsätta bevaka. Ange en fullständig publik kontonyckel per rad i din egen K4Flow-installation. Tryck **Kontrollera och spara**. Varje konto visas i inmatningsordning med en förkortad nyckel. Välj den adress som stämmer exakt med kontots första externa mottagaradress (0/0). Den aktuella mottagaradressen i plånboken kan ha ett annat index. Om ingen adress stämmer, avbryt. Välj annars **Bekräfta och starta bevakning**. En sparad lista ersätter tidigare BTC-bevakning.
+Välj **BTC → Bevakning → Hantera publika adresser**. Behåll tidigare adresser du vill fortsätta bevaka. Ange en fullständig publik kontonyckel per rad i din egen K4Flow-installation. För automatiska förslag, kryssa i **Identifiera kontoformat automatiskt vid kontroll**. Tryck **Kontrollera och spara**. Varje konto visas i inmatningsordning med en förkortad nyckel. Välj den adress som stämmer exakt med kontots första externa mottagaradress (0/0). Den aktuella mottagaradressen i plånboken kan ha ett annat index. Om ingen adress stämmer, avbryt. Välj annars **Bekräfta och starta bevakning**. En sparad lista ersätter tidigare BTC-bevakning.
 
 ## Nytt i 0.5.0
 

@@ -46,10 +46,11 @@
 <details {% if not inbox.addresses or request.form.addresses %}open{% endif %}>
 <summary>Hantera publika adresser</summary>
 <p>Adresserna sparas lokalt och skickas vid synk till {{'din konfigurerade nod' if inbox.custom else 'mempool.space' if asset=='BTC' else 'Solanas publika RPC'}}. Tjänsten kan se vilka adresser du följer. Ange aldrig privata nycklar eller återställningsord. Prisförslag hämtas med tillgång och tid från Binance, Riksbanken eller CoinGecko.</p>
-{% if asset=='BTC' %}<p>Ta med alla egna adresser, inklusive växeladresser. Saknade adresser kan ge fel belopp. Du kan också ange hela publika kontonycklar (xpub, ypub eller zpub), en per rad. I nästa steg väljer du första mottagaradressen för varje konto. Nyckeln sparas i den lokala databasen i klartext. Noden kan koppla samman härledda adresser. Kontrollera alltid första adressen mot plånboken.
+{% if asset=='BTC' %}<p>Ta med alla egna adresser, inklusive växeladresser. Saknade adresser kan ge fel belopp. Du kan också ange hela publika kontonycklar (xpub, ypub eller zpub), en per rad. I nästa steg kan du identifiera adressformat automatiskt för alla konton. Nyckeln sparas i den lokala databasen i klartext. Noden kan koppla samman härledda adresser. Kontrollera alltid första adressen mot plånboken.
 {% for first in inbox.first %}<br>Första adressen · <code>{{first}}</code>{% endfor %}</p>{% endif %}
 <form method="post">{{auth()}}
 <label class="wide">En publik {{asset}}-adress per rad<textarea name="addresses" rows="3" spellcheck="false" autocomplete="off">{{inbox.addresses|join('\n')}}</textarea></label>
+{% if asset=='BTC' %}<label class="wide"><input style="width:auto;display:inline" type="checkbox" name="identify" value="1"> Identifiera kontoformat automatiskt vid kontroll. Noden kan koppla samman adresser från olika format.</label>{% endif %}
 <button name="save_addresses">{{'Kontrollera och spara' if asset=='BTC' else 'Spara och starta bevakning'}}</button>
 <small>Töm fältet och spara för att stoppa. Tidigare poster finns kvar.</small>
 </form></details>

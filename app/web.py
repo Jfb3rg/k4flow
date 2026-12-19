@@ -107,6 +107,11 @@ def secure():
     ):
         abort(403)
     if request.method == "POST":
+        if request.endpoint == "identify":
+            # A node lookup does not change the journal or the watch list.
+            if session.get("generation") != GENERATION or backups.RESETTING.is_set():
+                abort(409)
+            return
         if not backups.MUTATION.acquire(False):
             abort(409)
         g.writing = True
@@ -385,6 +390,35 @@ def inbox_action(db, asset, f):
         )
     else:
         abort(400)
+
+
+PROBE_LIMIT = threading.BoundedSemaphore(2)
+
+
+@app.post("/btc/identifiera")
+def identify():
+    raw = request.form.get("addresses", "")
+    entries = raw.replace(",", " ").split()
+    if not entries or len(raw) > 8192 or session.get("checked") != imports.digest(entries):
+        abort(409)
+    try:
+        index = int(request.form["index"])
+        purpose = int(request.form["purpose"])
+        step = int(request.form["step"])
+        if not 0 <= index < len(entries):
+            abort(400)
+        if not PROBE_LIMIT.acquire(False):
+            abort(429)
+        try:
+            state = watch.discovery.probe(entries[index], purpose, step,
+                                          os.getenv("BTC_API") or "https://mempool.space/api")
+        finally:
+            PROBE_LIMIT.release()
+    except ValueError:
+        abort(400)
+    except watch.discovery.chains.ChainError:
+        return {"error": "BTC-noden kunde inte kontrolleras."}, 503
+    return {"state": state}
 
 
 @app.get("/kurs")

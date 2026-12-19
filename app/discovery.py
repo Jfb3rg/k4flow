@@ -76,9 +76,9 @@ def first(spec: str) -> str:
     return _address(purpose, key.child(0), 0)
 
 
-def _used(base, address, stats=None):
+def _counts(base, address, stats=None, **options):
     try:
-        reply = chains._fetch(f"{base}/address/{quote(address, safe='')}")
+        reply = chains._fetch(f"{base}/address/{quote(address, safe='')}", **options)
         counts = [reply[part]["tx_count"] for part in ("chain_stats", "mempool_stats")]
         if not all(isinstance(c, int) and not isinstance(c, bool) and c >= 0 for c in counts):
             raise ValueError()
@@ -88,7 +88,29 @@ def _used(base, address, stats=None):
         raise chains.ChainError("Ogiltigt svar från BTC-nod") from None
     if stats is not None and sum(counts):
         stats[address] = reply["chain_stats"]
-    return sum(counts) > 0
+    return counts
+
+
+def _used(base, address, stats=None):
+    return sum(_counts(base, address, stats)) > 0
+
+
+def probe(value, purpose, step, base):
+    """Bound each read-only request to one locally derived address."""
+    if not 0 <= step < 40 or purpose not in formats(value):
+        raise ValueError("Ogiltigt söksteg.")
+    if not re.fullmatch(r"https?://[^\s?#]+", base.strip()):
+        raise ValueError("Ogiltig BTC-nod.")
+    _, key = _parse(value)
+    # First two receiving and change addresses, then alternate up to 20 each.
+    address = _address(purpose, key.child(step % 2), step // 2)
+    confirmed, pending = _counts(base.strip().rstrip("/"), address, tries=1)
+    return "confirmed" if confirmed else "pending" if pending else "empty"
+
+
+def formats(value):
+    key = value.split(":")[-1]
+    return (44, 49, 84, 86) if key.startswith("xpub") else (84, 86) if key.startswith("zpub") else (49,)
 
 
 def discover(specs: set[str], base: str, gap: int = 20, stats=None) -> set[str]:
@@ -127,9 +149,9 @@ def preview(raw):
         if not key.startswith(("xpub", "ypub", "zpub")):
             continue
         purpose, _ = _parse(value)
-        formats = (44, 49, 84, 86) if key.startswith("xpub") else (84, 86) if key.startswith("zpub") else (purpose,)
         cards.append(dict(
+            selected=str(purpose) if ":" in value else None,
             index=index, label=key[:10] + "…" + key[-5:],
-            options={str(n): first(f"{n}:{key}") for n in formats},
+            options={str(n): first(f"{n}:{key}") for n in formats(value)},
         ))
     return cards

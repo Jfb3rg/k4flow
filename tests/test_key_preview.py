@@ -68,3 +68,45 @@ class KeyCheck(TestCase):
         self.assertEqual(self.saved(), {"44:"+XPUB44, "84:"+ZPUB84, "86:"+XPUB86})
         self.assertEqual(discovery.first("86:"+taproot), FIRST[86][0])
         self.assertEqual(discovery.normalize(ZPUB84), "84:"+ZPUB84)
+
+    def probe(self, **params):
+        with self.client.session_transaction() as state:
+            data = dict(token=state["token"], addresses=LIST, index=0, purpose=86, step=0)
+        data.update(params)
+        return self.client.post("/btc/identifiera", data=data, auth=self.auth)
+
+    def test_identification_uses_only_public_addresses(self):
+        from tests.test_discovery import stats
+        self.send(identify="1")
+        with patch.dict("os.environ", BTC_API="http://node.invalid/"), patch(
+                "app.chains._fetch", side_effect=[stats(1), stats(0, 1), stats()]) as node:
+            self.assertEqual(self.probe().json, {"state": "confirmed"})
+            self.assertEqual(self.probe(index=1, purpose=84, step=1).json, {"state": "pending"})
+            self.assertEqual(self.probe(index=2, step=39).json, {"state": "empty"})
+        self.assertEqual(node.call_args_list[0].args, ("http://node.invalid/address/" + FIRST[86][0],))
+        self.assertEqual(node.call_args_list[1].args, ("http://node.invalid/address/" + FIRST[84][1],))
+        for key in LIST.split():
+            self.assertNotIn(key, str(node.call_args_list))
+        self.assertEqual(self.saved(), {test_watch.BTC})
+        self.assertEqual(self.send(**CHOICES).status_code, 303)
+
+    def test_probe_rejects_stale_preview_and_invalid_options(self):
+        self.send()
+        with patch("app.chains._fetch") as node:
+            self.assertEqual(self.probe(addresses=SECOND).status_code, 409)
+            self.assertEqual(self.probe(token="-").status_code, 403)
+            for args in (dict(index=-1), dict(index=3), dict(purpose=45), dict(step=-1),
+                         dict(step=40), dict(index=1, purpose=44)):
+                self.assertEqual(self.probe(**args).status_code, 400)
+            node.assert_not_called()
+
+    def test_lookup_failure_never_looks_like_empty_history(self):
+        self.send()
+        with patch("app.chains._fetch", return_value={"chain_stats": {}}):
+            response = self.probe()
+            self.assertEqual(response.status_code, 503)
+            self.assertNotIn(XPUB86, response.text)
+        self.assertEqual(self.saved(), {test_watch.BTC})
+
+    def test_explicit_format_kept_on_preview(self):
+        self.assertIn('value="86" checked', self.send("86:" + XPUB86).text)

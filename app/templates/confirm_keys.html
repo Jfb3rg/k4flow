@@ -11,20 +11,35 @@ legend{padding:0 6px;font-weight:650}
 .choice input{width:20px;height:20px;flex-shrink:0;accent-color:var(--accent)}
 .choice span{min-width:0}
 .choice code{display:block;font:14px/1.6 monospace;overflow-wrap:anywhere}
+.choice:has(input:checked){box-shadow:inset 4px 0 var(--gold)}
+.choice small{display:block}
+.choice span{overflow-wrap:anywhere}
+#scan{margin:18px 0}
+#scan progress:not([hidden]){display:block;width:100%;accent-color:var(--gold);margin:10px 0}
+#scan button{margin:4px 4px 4px 0}
+button:disabled{opacity:.6;cursor:wait}
 </style>
 <body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?asset=BTC#watch" class="push">Avbryt</a>{% include 'theme.html' %}</header>
 <main><h1>Kontrollera BTC-konton · {{cards|length}}</h1>
-<p>Inget har ändrats ännu. Öppna adresshistoriken i din plånbok och jämför med den allra första mottagaradressen för varje konto (0/0). Nästa lediga adress kan vara en annan.</p>
-<p>Markera en adress per konto. För xpub visas fyra alternativ. Exodus kan använda zpub för både SegWit (bc1q) och Taproot (bc1p). Jämför hela adressen. Om ingen stämmer, avbryt och kontrollera kontot och adressformatet.</p>
+<p>Inget har sparats. K4Flow kan föreslå ett format per konto utifrån bekräftade transaktioner.</p>
+<section id="scan" hidden data-url="{{url_for('identify')}}" data-auto="{{ 'yes' if request.form.identify and not error else 'no' }}">
+<b>Automatisk identifiering</b>
+<p>Snabbsökningen testar de två första mottagaradresserna och två växeladresser per format. Utökad sökning testar upp till 20 av varje. BTC-noden kan koppla samman adresserna. Kontonycklarna stannar i K4Flow.</p>
+<button type="button" class="primary" id="quick">Identifiera automatiskt</button>
+<button type="button" id="deep">Utökad sökning</button>
+<button type="button" hidden id="stop">Avbryt sökning</button>
+<progress hidden></progress><div role="status" aria-live="polite"></div>
+</section>
+<p>Jämför hela adressen med kontots första mottagaradress (0/0) i plånboken. Nästa lediga adress kan vara en annan. Om ingen stämmer, avbryt.</p>
 {% if error %}<p class="loss" role="alert">{{error}}</p>{% endif %}
-<form method="post" action="{{url_for('index',asset='BTC',year=request.args.get('year'),_anchor='watch')}}">
+<form id="keys" method="post" action="{{url_for('index',asset='BTC',year=request.args.get('year'),_anchor='watch')}}">
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="inbox" value="1">
 <input type="hidden" name="save_addresses" value="1">
 {% for card in cards %}
-<fieldset><legend>Konto {{loop.index}} · {{card.label}}</legend>
+<fieldset data-index="{{card.index}}"><legend>Konto {{loop.index}} · {{card.label}}</legend><div class="result"></div>
 {% for n,address in card.options.items() %}
-<label class="choice"><input required type="radio" name="format_{{card.index}}" value="{{n}}" {{'checked' if error and request.form.get('format_' ~ card.index)==n}}>
-<span>{{{'44':'Legacy','49':'SegWit i P2SH','84':'Native SegWit','86':'Taproot'}[n]}} · BIP{{n}}<code>{{address}}</code></span></label>
+<label class="choice"><input required type="radio" name="format_{{card.index}}" value="{{n}}" {{'checked' if (request.form.get('format_' ~ card.index) if error else card.selected)==n}}>
+<span>{{{'44':'Legacy','49':'SegWit i P2SH','84':'Native SegWit','86':'Taproot'}[n]}} · BIP{{n}}<code>{{address}}</code><small></small></span></label>
 {% endfor %}
 </fieldset>
 {% endfor %}
@@ -33,4 +48,4 @@ legend{padding:0 6px;font-weight:650}
 <button name="recheck" formnovalidate>Kontrollera listan igen</button></details>
 <p><small>Listan ersätter tidigare BTC-bevakning. Kontonycklar sparas lokalt i klartext. Endast härledda adresser och enskilda adresser skickas till BTC-noden.</small></p>
 <button class="primary" name="confirm_keys" value="1">Bekräfta och starta bevakning</button>
-</form></main></body></html>
+</form></main><script src="{{url_for('static',filename='identify.js')}}"></script></body></html>
