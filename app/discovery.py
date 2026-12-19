@@ -1,0 +1,117 @@
+"""Watch-only BTC-kontonycklar (xpub/ypub/zpub) till publika adresser.
+
+Endast publika mainnet-kontonycklar på djup 3 (m/purpose'/0'/account') accepteras.
+Privata nycklar, testnet och multisig-versioner (Ypub/Zpub) avvisas. Nycklar skickas
+aldrig till nätverket och ingår aldrig i felmeddelanden eller loggar; endast härledda
+adresser skickas till Esplora.
+
+Specifikation: "<purpose>:<nyckel>" där purpose är 44 (P2PKH), 49 (P2SH-P2WPKH),
+84 (P2WPKH) eller 86 (P2TR). Utan prefix väljs typ efter version: xpub=44, ypub=49,
+zpub=84. Taproot kräver alltid "86:xpub...". Kanonisk form använder SLIP-132-version
+efter typ (44/86 xpub, 49 ypub, 84 zpub), så likvärdiga inmatningar blir identiska.
+"""
+import re
+from urllib.parse import quote
+
+from embit import base58, script
+from embit.bip32 import HDKey
+from embit.networks import NETWORKS
+
+from . import chains
+
+NET = NETWORKS["main"]
+VERSIONS = {NET["xpub"]: "xpub", NET["ypub"]: "ypub", NET["zpub"]: "zpub"}
+PRIVATE = {NET["xprv"], NET["yprv"], NET["zprv"]}
+DEFAULT = {"xpub": 44, "ypub": 49, "zpub": 84}
+ALLOWED = {"xpub": {44, 49, 84, 86}, "ypub": {49}, "zpub": {84}}
+CANONICAL = {44: "xpub", 49: "ypub", 84: "zpub", 86: "xpub"}
+SCRIPTS = {
+    44: script.p2pkh,
+    49: lambda key: script.p2sh(script.p2wpkh(key)),
+    84: script.p2wpkh,
+    86: script.p2tr,
+}
+SYNTAX = re.compile(r"(?:(\d{2}):)?([1-9A-HJ-NP-Za-km-z]{100,120})")
+HARDENED = 0x80000000
+MAX_INDEX = 5000
+MESSAGE = ("Ange en publik BTC-kontonyckel (xpub, ypub eller zpub för mainnet), "
+           "eventuellt med typ 44:, 49:, 84: eller 86:. Privata nycklar stöds inte.")
+
+
+def _parse(value):
+    """Returnerar (purpose, publik HDKey). Felmeddelanden innehåller aldrig indata."""
+    try:
+        match = SYNTAX.fullmatch(value.strip()) if isinstance(value, str) and len(value) <= 130 else None
+        if not match:
+            raise ValueError()
+        raw = base58.decode_check(match.group(2))
+        if len(raw) != 78:
+            raise ValueError()
+        version = raw[:4]
+        if version in PRIVATE or version not in VERSIONS:
+            raise ValueError()
+        kind = VERSIONS[version]
+        purpose = int(match.group(1)) if match.group(1) else DEFAULT[kind]
+        if purpose not in ALLOWED[kind]:
+            raise ValueError()
+        key = HDKey.from_base58(match.group(2))
+        if key.is_private or key.depth != 3 or key.child_number < HARDENED:
+            raise ValueError()
+        return purpose, key
+    except Exception:
+        raise ValueError(MESSAGE) from None
+
+
+def normalize(value: str) -> str:
+    purpose, key = _parse(value)
+    return f"{purpose}:{key.to_base58(version=NET[CANONICAL[purpose]])}"
+
+
+def _address(purpose, branch, index):
+    return SCRIPTS[purpose](branch.child(index).key).address(NET)
+
+
+def first(spec: str) -> str:
+    purpose, key = _parse(spec)
+    return _address(purpose, key.child(0), 0)
+
+
+def _used(base, address):
+    try:
+        reply = chains._fetch(f"{base}/address/{quote(address, safe='')}")
+        counts = [reply[part]["tx_count"] for part in ("chain_stats", "mempool_stats")]
+        if not all(isinstance(c, int) and not isinstance(c, bool) and c >= 0 for c in counts):
+            raise ValueError()
+    except chains.ChainError:
+        raise
+    except Exception:
+        raise chains.ChainError("Ogiltigt svar från BTC-nod") from None
+    return sum(counts) > 0
+
+
+def discover(specs: set[str], base: str, gap: int = 20) -> set[str]:
+    """Söker mottagnings- (0) och växelkedjan (1) tills `gap` oanvända adresser i rad.
+
+    Returnerar använda adresser (bekräftade eller i mempool). Endast adresser skickas.
+    """
+    if not isinstance(gap, int) or isinstance(gap, bool) or not 1 <= gap <= 1000:
+        raise ValueError("Ogiltigt gap.")
+    if not isinstance(base, str) or not re.fullmatch(r"https?://[^\s?#]+", base.strip()):
+        raise ValueError("Ogiltig BTC-nod.")
+    base = base.strip().rstrip("/")
+    canonical = sorted({normalize(spec) for spec in specs})
+    found = set()
+    for purpose, key in map(_parse, canonical):
+        for chain in (0, 1):
+            branch, index, unused = key.child(chain), 0, 0
+            while unused < gap:
+                if index >= MAX_INDEX:
+                    raise chains.ChainError("För många adresser i BTC-konto")
+                address = _address(purpose, branch, index)
+                if _used(base, address):
+                    found.add(address)
+                    unused = 0
+                else:
+                    unused += 1
+                index += 1
+    return found

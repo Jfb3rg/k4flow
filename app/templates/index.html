@@ -3,57 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>K4Flow · Journal</title>
-<style>
-*{box-sizing:border-box}
-body{--bg:#0b111c;--fg:#f2f5fc;--panel:#131e30;--edge:#2b3c55;--dim:#aab8cf;--gold:#ffba5d;--ok:#70e1bc;--hot:#ff9999;margin:0 auto;width:min(1110px,93%);font:15px/1.5 system-ui;font-variant-numeric:tabular-nums;background:var(--bg);color:var(--fg)}
-body.light{--bg:#f4f6fb;--fg:#13213c;--panel:white;--edge:#cbd6e6;--dim:#4d6079;--gold:#924400;--ok:#006549;--hot:#ad3030}
-header,nav,.line,form,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-header{padding:18px 0;border-bottom:1px solid var(--edge)}
-header b{font-size:23px;letter-spacing:-1px}
-.push{margin-left:auto}
-small,footer,label{color:var(--dim);font-size:13px}
-button,input,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--edge);border-radius:9px;padding:9px 14px}
-button,summary,select{cursor:pointer}
-button:hover,summary:hover{color:var(--gold)}
-:focus-visible{outline:3px solid #669aff;outline-offset:3px}
-button[aria-pressed=true],.primary{background:#ffb34e;color:#111927;border-color:transparent;font-weight:650}
-nav{margin:24px 0}
-.grid,.tiles{display:grid;grid-template-columns:1fr 1.2fr;gap:16px;margin-bottom:16px}
-.tiles{grid-template-columns:repeat(3,1fr)}
-section{padding:21px;border-radius:16px;background:var(--panel);border:1px solid var(--edge);min-width:0}
-.tiles section:first-child{background:linear-gradient(120deg,#28718942,transparent),var(--panel)}
-.tiles b{display:block;font-size:clamp(21px,2.4vw,30px);letter-spacing:-.7px;margin:6px 0}
-h1,h2{margin:0;font-size:19px}
-.line{justify-content:space-between}
-.grid .line{margin:12px 0}
-.total,details{border-top:1px solid var(--edge);padding-top:12px}
-.ok{color:var(--ok)}.warn{color:var(--gold)}.loss{color:var(--hot)}
-summary{display:grid;grid-template-columns:1fr 1fr 1.4fr 1.3fr 1.4fr 14px;gap:10px;align-items:center}
-summary::after{content:'＋'}details[open]>summary::after{content:'−'}
-details{margin-top:14px}
-details p{color:var(--dim)}
-input{width:140px}
-footer{padding:18px 0 42px}
-@media(max-width:760px){
-.grid,.tiles{grid-template-columns:1fr;gap:8px;margin-bottom:8px}
-section{padding:14px}.tiles section{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.tiles small:last-child{width:100%}summary{grid-template-columns:1fr 1fr auto;font-size:13px}
-summary::after{grid-column:3;grid-row:1}summary span:last-child{grid-column:1/4}
-nav label{display:none}header small{order:4;width:100%}header button{margin-left:auto}
-button,select{padding:9px 11px}.line{gap:5px}
-}
-</style>
-<link rel="icon" href="/static/ikon.png">
-<style>
-a{color:inherit;text-decoration:none;padding:9px 14px;border:1px solid var(--edge);border-radius:9px}
-a[aria-current=true]{background:#ffb34e;color:#111927;font-weight:650}
-input[type=datetime-local]{width:222px}
-form{align-items:end}label>*{display:block;color:var(--fg)}.tools{margin:0 0 16px;padding:0;border:none}
-.tools summary{display:block;width:fit-content;padding:10px 14px;border-radius:10px}
-.tools summary::after{content:none}
-.tools[open] summary{margin-bottom:14px}
-[role=alert]{padding:10px;border:1px solid;border-radius:10px}
-</style>
+{% include "style.html" %}
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <small class="push">Lokal journal · Testversion</small><button id="theme">Ljust tema</button></header>
@@ -70,24 +20,34 @@ form{align-items:end}label>*{display:block;color:var(--fg)}.tools{margin:0 0 16p
 <section><small>Resultat {{year}}</small><b class="{{'loss' if d.result<0 else 'ok'}}">{{'+' if d.result>0}}{{d.result|fmt(2)}} kr</b><small>Före skatt · Utkast</small></section>
 </div>
 {% include "watch.html" %}
+{% if session.export_error %}<p role="alert">Den automatiska Excel-kopian kunde inte uppdateras. Kontrollera datavolymen.</p>{% endif %}
+<div class="bar">
 <details class="tools" {{'open' if error or not d.entries}}>
 <summary class="primary">＋ Ny transaktion · {{asset}}</summary>
 {% if error and not (request.form.inbox or request.form.txid) %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 <form method="post">
 <input type="hidden" name="token" value="{{token}}">
-<label>Typ<select name="kind">{% for k in ['Köp','Sälj','Startsaldo'] %}<option {{'selected' if request.form.kind==k}}>{{k}}</option>{% endfor %}</select></label>
+<label>Typ<select name="kind">{% for k in ['Köp','Sälj','Startsaldo','Egen flytt','Avgift'] %}<option {{'selected' if request.form.kind==k}}>{{k}}</option>{% endfor %}</select></label>
 <label>Tid i Stockholm<input name="stamp" type="datetime-local" required value="{{request.form.get('stamp',now if year==current else year|string+'-01-01T12:00')}}"></label>
-<label>Antal {{asset}}<input name="units" required inputmode="decimal" value="{{request.form.units}}"></label>
-<label>Belopp<input name="original" required inputmode="decimal" value="{{request.form.original}}"></label>
+<label>Antal {{asset}}<input name="units" inputmode="decimal" value="{{request.form.units}}"></label>
+<label>Belopp<input name="original" inputmode="decimal" value="{{request.form.original}}"></label>
 <label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR'] %}<option {{'selected' if request.form.currency==c}}>{{c}}</option>{% endfor %}</select></label>
 <label id="actual">Faktiskt SEK (valfritt)<input name="verified" inputmode="decimal" value="{{request.form.verified}}"></label>
+<label>Avgift i {{asset}}<input name="fee" inputmode="decimal" value="{{request.form.fee}}"></label>
+<label>Avgiftens värde i SEK<input name="fee_value" inputmode="decimal" value="{{request.form.fee_value}}"></label>
 <button class="primary">Spara</button>
 </form>
-<p><small>Ange totalt betalt vid köp, mottaget vid sälj eller kvarvarande omkostnad i SEK för startsaldo. USD och EUR räknas om med Riksbankens dagskurs eller fredagskurs på helgen om faktiskt SEK saknas. Separata kryptoavgifter stöds ännu inte.</small></p>
+<p><small>Ange totalt betalt vid köp, mottaget före separat nätverksavgift vid sälj eller kvarvarande omkostnad i SEK för startsaldo. USD och EUR räknas om med Riksbankens dagskurs eller fredagskurs på helgen om faktiskt SEK saknas. Ange antal exklusive avgift. För egen flytt eller fristående avgift fyller du endast i tid och avgiftsfälten i SEK-läge.</small></p>
 </details>
+<details class="tools"><summary>Importera Excel eller CSV</summary>
+<form method="post" action="/import" enctype="multipart/form-data">
+<input type="hidden" name="token" value="{{token}}">
+<label>Excel, Exodus, MoonPay eller Ramp<input type="file" name="file" required accept=".csv,.xlsx"></label>
+<button>Förhandsgranska</button></form></details>
+<a href="/utkast.xlsx">Ladda ner Excel · Alla år</a></div>
 <div class="grid">
 <section><h2>Saldoavstämning · {{asset}}</h2>
-{{line('Köpt',d.bought,asset)}}{{line('Sålt',d.sold,asset)}}{{line('Beräknat saldo',d.qty,asset,'total')}}
+{{line('Köpt',d.bought,asset)}}{{line('Sålt',d.sold,asset)}}{{line('Avgifter',d.fees,asset)}}{{line('Beräknat saldo',d.qty,asset,'total')}}
 <small>Journal · Bevakade adresser {{inbox.addresses|length}} · Att granska {{inbox.count}}</small></section>
 <section><div class="line" style="margin-top:0"><h2>K4 · Avsnitt D</h2><strong class="warn">Utkast {{year+1}}</strong></div>
 {{line('Försäljningspris',d.price)}}{{line('Omkostnadsbelopp',d.basis)}}{{line('Vinst',d.gain,'kr','total ok')}}{{line('Förlust',d.loss,'kr','loss' if d.loss else '')}}
@@ -95,8 +55,10 @@ form{align-items:end}label>*{display:block;color:var(--fg)}.tools{margin:0 0 16p
 </div>
 <section><h1>Transaktioner · {{year}}</h1>
 {% for r in d.entries %}
-<details><summary><small>{{r.stamp}}</small><b>{{r.kind}}</b><span>{{'−' if r.kind=='Sälj' else '+'}}{{r.units|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else 'Manuellt'}}</span></summary>
-<p>Journalpost {{r.id}} · {{r.original|fmt}} {{r.currency}}{% if r.verified %} · Faktiskt belopp i SEK används{% elif r.currency!='SEK' %} × {{r.rate|fmt}} · Riksbanken SEK{{r.currency}}PMI · {{r.observed}}{% endif %}</p>
+<details><summary><small>{{r.stamp}}</small><b>{{r.kind}}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift'] else '+'}}{{(r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
+<p>{{r.source}} · Journalpost {{r.id}} · {{r.original|fmt}} {{r.currency}}{% if r.verified %} · Faktiskt belopp i SEK används{% elif r.currency!='SEK' %} × {{r.rate|fmt}} · Riksbanken SEK{{r.currency}}PMI · {{r.observed}}{% endif %}</p>
+{% if r.fee %}{{line('Nätverksavgift',r.fee,asset)}}<p>Avgiftsvärde {{r.fee_value|fmt}} kr</p>
+{% for part in r.parts %}{{line(part.label ~ ' · resultat',part.result)}}{% endfor %}{% endif %}
 {% if r.change is not none %}{{line('Resultat',r.change)}}{% endif %}
 <form method="post" onsubmit="return confirm('Ångra posten och räkna om journalen?')"><input type="hidden" name="token" value="{{token}}"><button name="cancel" value="{{r.id}}">Ångra posten</button></form></details>
 {% else %}<p>Inga registrerade poster för {{asset}} under {{year}}.</p>{% endfor %}

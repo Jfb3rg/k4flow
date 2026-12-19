@@ -1,4 +1,5 @@
 """Public address monitoring. No chain observation writes to the ledger."""
+
 import os
 import threading
 import time
@@ -6,14 +7,22 @@ from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
+
 import base58
 from embit.script import address_to_scriptpubkey
 
+from . import discovery, prices
 from .ledger import ASSETS
 
 TZ = ZoneInfo("Europe/Stockholm")
-KINDS = {"in": "Inkommande", "out": "Utgående", "transfer": "Möjlig egen flytt",
-         "unknown": "Oklar transaktion", "fee": "Avgift"}
+KINDS = {
+    "opening": "Startsaldo",
+    "in": "Inkommande",
+    "out": "Utgående",
+    "transfer": "Möjlig egen flytt",
+    "unknown": "Oklar transaktion",
+    "fee": "Avgift",
+}
 LOCK = threading.Lock()
 WAKE = threading.Event()
 INTERVAL = max(60, int(os.getenv("SYNC_SECONDS", "600")))
@@ -28,10 +37,17 @@ def schema(db):
 
 
 def addresses(asset, raw):
-    values = set(raw.replace(',', ' ').split())
+    values = set(raw.replace(",", " ").split())
     if len(values) > 40:
         raise ValueError("Ange högst 40 adresser.")
+    normalized = set()
     for value in values:
+        if asset == "BTC" and (
+            value.startswith(("xpub", "ypub", "zpub")) or ":" in value
+        ):
+            normalized.add(discovery.normalize(value))
+            continue
+        normalized.add(value)
         try:
             if len(value) > 90:
                 raise ValueError()
@@ -42,13 +58,17 @@ def addresses(asset, raw):
             if not valid:
                 raise ValueError()
         except Exception:
-            raise ValueError("Kontrollera adressformat och nätverk. Endast publika adresser stöds.") from None
-    return values
+            raise ValueError(
+                "Kontrollera adressformat och nätverk. Endast publika adresser stöds."
+            ) from None
+    return normalized
 
 
 def configure(db, asset, raw):
     values = addresses(asset, raw)
-    previous = db.execute("SELECT addresses FROM watches WHERE asset=?", (asset,)).fetchone()
+    previous = db.execute(
+        "SELECT addresses FROM watches WHERE asset=?", (asset,)
+    ).fetchone()
     if previous and values == set(previous[0].split()):
         return
     if not LOCK.acquire(False):
@@ -56,34 +76,97 @@ def configure(db, asset, raw):
     try:
         # A new ownership set changes net amounts. Require review of existing links.
         with db:
-            db.execute("INSERT OR REPLACE INTO watches(asset,addresses) VALUES (?,?)",
-                       (asset, " ".join(sorted(values))))
-            db.execute("UPDATE inbox SET stale=1 WHERE asset=?", (asset,))
+            db.execute(
+                "INSERT OR REPLACE INTO watches(asset,addresses) VALUES (?,?)",
+                (asset, " ".join(sorted(values))),
+            )
+            db.execute(
+                """UPDATE inbox SET stale=1 WHERE asset=? AND NOT EXISTS
+                       (SELECT 1 FROM evidence WHERE asset=inbox.asset AND txid=inbox.txid)""",
+                (asset,),
+            )
     finally:
         LOCK.release()
 
 
 def sync(connect):
     from . import chains
+
     if not LOCK.acquire(False):
         return
     try:
         with closing(connect()) as db:
-            for watch in db.execute("SELECT * FROM watches WHERE addresses!=''").fetchall():
+            for watch in db.execute(
+                "SELECT * FROM watches WHERE addresses!=''"
+            ).fetchall():
                 asset = watch["asset"]
                 try:
                     known = set()
                     if watch["success"]:
-                        known = {r[0] for r in db.execute("SELECT txid FROM inbox WHERE asset=?", (asset,))}
+                        known = {
+                            r[0]
+                            for r in db.execute(
+                                "SELECT txid FROM inbox WHERE asset=? AND NOT EXISTS (SELECT 1 FROM evidence WHERE asset=inbox.asset AND txid=inbox.txid)",
+                                (asset,),
+                            )
+                        }
                     fetch = chains.btc if asset == "BTC" else chains.sol
-                    records = list(fetch(set(watch["addresses"].split()), known))
+                    explicit = set(watch["addresses"].split())
+                    if asset == "BTC":
+                        specs = {v for v in explicit if ":" in v}
+                        if specs:
+                            base = os.getenv("BTC_API") or "https://mempool.space/api"
+                            explicit = (explicit - specs) | discovery.discover(
+                                specs, base, int(os.getenv("BTC_GAP", "20"))
+                            )
+                            known.clear()
+                    records = list(fetch(explicit, known))
                     with db:
                         for item in records:
                             if item["kind"] not in KINDS or item["fee"] < 0:
                                 raise ValueError()
                             datetime.fromtimestamp(item["timestamp"], TZ)
-                            db.execute("UPDATE inbox SET stale=0 WHERE asset=? AND txid=?", (asset,item["txid"]))
-                            db.execute("""INSERT INTO inbox(asset,txid,timestamp,atoms,fee,kind)
+                            # Keep independently imported evidence linked if the chain arrives later.
+                            if item["kind"] in ("in", "out"):
+                                matches = db.execute(
+                                    """SELECT txid FROM inbox WHERE asset=? AND txid LIKE 'fil-%'
+                                    AND atoms=? AND fee=? AND kind=? AND abs(timestamp-?)<=259200
+                                    AND NOT EXISTS (SELECT 1 FROM inbox WHERE asset=? AND txid=?)""",
+                                    (
+                                        asset,
+                                        item["atoms"],
+                                        item["fee"],
+                                        item["kind"],
+                                        item["timestamp"],
+                                        asset,
+                                        item["txid"],
+                                    ),
+                                ).fetchall()
+                                if (
+                                    len(matches) == 1
+                                    and sum(
+                                        t["atoms"] == item["atoms"]
+                                        and abs(t["timestamp"] - item["timestamp"])
+                                        <= 259200
+                                        for t in records
+                                    )
+                                    == 1
+                                ):
+                                    for table in ("evidence", "inbox", "receipts"):
+                                        db.execute(
+                                            f"UPDATE {table} SET txid=? WHERE asset=? AND txid=?",
+                                            (item["txid"], asset, matches[0][0]),
+                                        )
+                                    db.execute(
+                                        "UPDATE inbox SET timestamp=? WHERE asset=? AND txid=?",
+                                        (item["timestamp"], asset, item["txid"]),
+                                    )
+                            db.execute(
+                                "UPDATE inbox SET stale=0 WHERE asset=? AND txid=?",
+                                (asset, item["txid"]),
+                            )
+                            db.execute(
+                                """INSERT INTO inbox(asset,txid,timestamp,atoms,fee,kind)
                                 VALUES (:asset,:txid,:timestamp,:atoms,:fee,:kind)
                                 ON CONFLICT(asset,txid) DO UPDATE SET
                                 timestamp=excluded.timestamp, atoms=excluded.atoms,
@@ -91,13 +174,18 @@ def sync(connect):
                                 ignored=0, conflict=(inbox.event IS NOT NULL)
                                 WHERE inbox.atoms!=excluded.atoms OR inbox.fee!=excluded.fee
                                 OR inbox.kind!=excluded.kind OR inbox.timestamp!=excluded.timestamp""",
-                                dict(item, asset=asset))
-                        db.execute("UPDATE watches SET success=?,failed=0 WHERE asset=?",
-                                   (int(time.time()),asset))
+                                dict(item, asset=asset),
+                            )
+                        db.execute(
+                            "UPDATE watches SET success=?,failed=0 WHERE asset=?",
+                            (int(time.time()), asset),
+                        )
                 except Exception:
                     # Do not log request URLs, which may contain personal addresses.
                     with db:
-                        db.execute("UPDATE watches SET failed=1 WHERE asset=?", (asset,))
+                        db.execute(
+                            "UPDATE watches SET failed=1 WHERE asset=?", (asset,)
+                        )
     finally:
         LOCK.release()
 
@@ -108,27 +196,60 @@ def start(connect):
             WAKE.clear()
             try:
                 sync(connect)
+                if os.getenv("MARKET_PRICES", "1") == "1":
+                    with closing(connect()) as db:
+                        prices.fill(db)
             except Exception:
                 print("Synk kunde inte starta. Kontrollera datavolymen.", flush=True)
             WAKE.wait(INTERVAL)
+
     threading.Thread(target=loop, name="chain-watch", daemon=True).start()
 
 
 def view(db, asset):
     config = db.execute("SELECT * FROM watches WHERE asset=?", (asset,)).fetchone()
     items = []
-    for row in db.execute("""SELECT * FROM inbox WHERE asset=?
-        ORDER BY stale,ignored,event IS NOT NULL,timestamp DESC,txid""", (asset,)):
+    for row in db.execute(
+        """SELECT * FROM inbox WHERE asset=?
+        ORDER BY stale,ignored,event IS NOT NULL,timestamp DESC,txid""",
+        (asset,),
+    ):
         item = dict(row)
-        for key in ("atoms","fee"):
-            item[key+"_units"] = Decimal(row[key]).scaleb(-ASSETS[asset])
-        item["time"] = datetime.fromtimestamp(row["timestamp"], TZ).strftime("%Y-%m-%d %H:%M")
+        for key in ("atoms", "fee"):
+            item[key + "_units"] = Decimal(row[key]).scaleb(-ASSETS[asset])
+        item["time"] = datetime.fromtimestamp(row["timestamp"], TZ).strftime(
+            "%Y-%m-%d %H:%M"
+        )
         item["label"] = KINDS[row["kind"]]
+        item["proposal"] = prices.suggest(db, item)
+        item["imported"] = db.execute(
+            "SELECT * FROM evidence WHERE asset=? AND txid=?", (asset, item["txid"])
+        ).fetchone()
         items.append(item)
-    return dict(addresses=config["addresses"].split() if config else [],
-                last=datetime.fromtimestamp(config["success"], TZ).strftime("%Y-%m-%d %H:%M")
-                if config and config["success"] else None,
-                failed=config and config["failed"], busy=LOCK.locked(), items=items,
-                count=sum(i["conflict"] or (i["stale"] and bool(i["event"])) or
-                          (not i["stale"] and not i["ignored"] and not i["event"]) for i in items),
-                interval=INTERVAL, custom=bool(os.getenv(asset+"_API" if asset=="BTC" else "SOL_RPC")))
+    first = (
+        [
+            discovery.first(v)
+            for v in config["addresses"].split()
+            if asset == "BTC" and (":" in v)
+        ]
+        if config
+        else []
+    )
+    return dict(
+        first=first,
+        addresses=config["addresses"].split() if config else [],
+        last=datetime.fromtimestamp(config["success"], TZ).strftime("%Y-%m-%d %H:%M")
+        if config and config["success"]
+        else None,
+        failed=config and config["failed"],
+        busy=LOCK.locked(),
+        items=items,
+        count=sum(
+            i["conflict"]
+            or (i["stale"] and bool(i["event"]))
+            or (not i["stale"] and not i["ignored"] and not i["event"])
+            for i in items
+        ),
+        interval=INTERVAL,
+        custom=bool(os.getenv(asset + "_API" if asset == "BTC" else "SOL_RPC")),
+    )

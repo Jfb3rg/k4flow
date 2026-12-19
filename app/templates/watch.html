@@ -20,12 +20,13 @@
 <form method="post">{{auth()}}<button name="refresh">Synka nu</button>
 <small>{{inbox.addresses|length}} {{ "adress" if inbox.addresses|length==1 else "adresser" }} · Intervall {{inbox.interval // 60}} min{% if inbox.interval % 60 %} {{inbox.interval % 60}} s{% endif %} · Ladda om sidan för nytt resultat</small></form>
 {% endif %}
-<details {% if not inbox.addresses %}open{% endif %}>
+<details {% if not inbox.addresses or request.form.addresses %}open{% endif %}>
 <summary>Hantera publika adresser</summary>
-<p>Adresserna sparas lokalt och skickas vid synk till {{'din konfigurerade nod' if inbox.custom else 'mempool.space' if asset=='BTC' else 'Solanas publika RPC'}}. Tjänsten kan se vilka adresser du följer. Ange aldrig privata nycklar eller återställningsord.</p>
-{% if asset=='BTC' %}<p>Ta med alla egna adresser, inklusive växeladresser. Saknade adresser kan ge fel belopp. Kontonycklar stöds ännu inte.</p>{% endif %}
+<p>Adresserna sparas lokalt och skickas vid synk till {{'din konfigurerade nod' if inbox.custom else 'mempool.space' if asset=='BTC' else 'Solanas publika RPC'}}. Tjänsten kan se vilka adresser du följer. Ange aldrig privata nycklar eller återställningsord. Prisförslag hämtas med tillgång och tid från Binance, Riksbanken eller CoinGecko.</p>
+{% if asset=='BTC' %}<p>Ta med alla egna adresser, inklusive växeladresser. Saknade adresser kan ge fel belopp. Ange även xpub, ypub eller zpub på kontonivå. För xpub kan du välja adressformat med prefix 44:, 49:, 84: eller 86:. Nyckeln sparas i den lokala databasen i klartext. Noden kan koppla samman härledda adresser. Kontrollera alltid första adressen mot plånboken.
+{% for first in inbox.first %}<br>Första adressen · <code>{{first}}</code>{% endfor %}</p>{% endif %}
 <form method="post">{{auth()}}
-<label class="wide">En publik {{asset}}-adress per rad<textarea name="addresses" rows="3" spellcheck="false" autocomplete="off">{{inbox.addresses|join('\n')}}</textarea></label>
+<label class="wide">En publik {{asset}}-adress per rad<textarea name="addresses" rows="3" spellcheck="false" autocomplete="off">{{request.form.addresses if request.form.addresses and error and error.startswith('Kontrollera första') else inbox.addresses|join('\n')}}</textarea></label>
 <button name="save_addresses">Spara och starta bevakning</button>
 <small>Töm fältet och spara för att stoppa. Tidigare poster finns kvar.</small>
 </form></details>
@@ -36,6 +37,8 @@
 <summary><small>{{i.time}}</small><b>{{i.label}}</b><span>{{i.atoms_units|fmt}} {{asset}}</span>
 <span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Ignorerad' if i.ignored else 'Granska'}}</span></summary>
 <p>Netto inklusive avgift · Avgift {{i.fee_units|fmt}} {{asset}}<br><code>{{i.txid}}</code></p>
+{% if i.imported %}<p>Underlag · {{i.imported.source}} · {{i.imported.original or 'Belopp saknas'}} {{i.imported.currency}}</p>{% endif %}
+{% if i.proposal %}<p>Uppskattat marknadsvärde {{i.proposal.total|fmt}} kr · {{i.proposal.source}}</p>{% endif %}
 {% if i.conflict %}<p class="warn">Belopp, tid eller typ har ändrats. Kontrollera journalpost {{i.event}}. Ny bokföring är spärrad tills den gamla posten har ångrats.</p>
 {% elif i.stale %}<p>Tidigare adressurval. Kontrollera journalen om du har ändrat vilka adresser du följer.</p>
 {% elif i.event %}
@@ -48,14 +51,21 @@
 <form method="post">{{auth()}}<input type="hidden" name="txid" value="{{i.txid}}">
 <button name="link" value="{{match.id}}">Koppla till {{match.stamp}} · {{match.sek|fmt}} kr</button></form>
 {% endfor %}
-{% elif i.kind in ('in','out') and not i.fee and i.atoms %}
-{% set kind='Köp' if i.kind=='in' else 'Sälj' %}
+{% elif i.kind in ('in','out','fee','transfer','opening') and i.atoms %}
+{% set kind={'in':'Köp','out':'Sälj','fee':'Avgift','transfer':'Egen flytt','opening':'Startsaldo'}[i.kind] %}
 <form method="post">{{auth(false)}}
 <input type="hidden" name="txid" value="{{i.txid}}"><input type="hidden" name="kind" value="{{kind}}">
-<label>{{'Totalt betalt' if kind=='Köp' else 'Totalt mottaget'}}<input required name="original" inputmode="decimal"></label>
-<label>Valuta<select name="currency"><option>SEK</option><option>USD</option><option>EUR</option></select></label>
+{% if i.kind in ('in','out','opening') %}
+<label>{{'Totalt betalt' if i.kind=='in' else 'Omkostnad SEK' if i.kind=='opening' else 'Mottaget före nätverksavgift'}}<input required name="original" oninput="if(this.form.estimate)this.form.estimate.value=''" value="{{i.imported.original if i.imported else ''}}" inputmode="decimal"></label>
+<label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR'] %}<option {{'selected' if i.imported and i.imported.currency==c}}>{{c}}</option>{% endfor %}</select></label>
+{% if i.kind!="opening" %}<label>Faktiskt SEK vid utländsk valuta<input name="verified" inputmode="decimal" placeholder="Valfritt"></label>{% endif %}
+{% if i.proposal and i.proposal.total and not (i.imported and i.imported.original) and i.kind!='opening' %}
+<button type="button" data-price="{{i.proposal.total}}" onclick="this.form.original.value=this.dataset.price;this.form.currency.value='SEK';this.form.estimate.value='1'">Använd uppskattning</button>
+<input type="hidden" name="estimate" value="">{% endif %}
+{% else %}<input type="hidden" name="currency" value="SEK">{% endif %}
+{% if i.fee %}<label>Avgiftens värde i SEK<input name="fee_value" required inputmode="decimal" value="{{i.imported.original if i.imported and i.kind in ('fee','transfer') and i.imported.currency=='SEK' and i.imported.original else i.proposal.fee|fmt|replace(" ","") if i.proposal else ''}}"></label>{% endif %}
 <button class="primary">Bekräfta {{kind|lower}}</button></form>
-{% else %}<p>Avgift, flytt eller oklar händelse. Lämna öppen för separat granskning.</p>{% endif %}
+{% else %}<p>Oklar händelse eller flytt utan avgift. Kontrollera underlaget.</p>{% endif %}
 {% endif %}
 <form method="post">{{auth()}}<button name="ignore" value="{{i.txid}}">{{'Återöppna' if i.ignored else 'Ignorera i inkorgen'}}</button></form>
 {% endif %}

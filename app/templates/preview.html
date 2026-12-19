@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K4Flow · Import</title>{% include 'style.html' %}
+<body>
+<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a class="push" href="/">Tillbaka</a></header>
+<main><h1 style="margin:22px 0">Granska import</h1>
+{% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
+{% if records %}
+<div class="tiles">
+<section><small>Antal händelser</small><b>{{ records|length }}</b><small>{{(records|map(attribute='source')|unique|list)|join(', ')}}</small></section>
+<section><small>Första datum</small><b>{{(records|min(attribute='timestamp')).when[:10]}}</b><small>Tid i Stockholm</small></section>
+<section><small>Senaste datum</small><b>{{(records|max(attribute='timestamp')).when[:10]}}</b><small>{{records|map(attribute='asset')|unique|join(' · ')}}</small></section>
+</div>
+<section><div class="line">{% for label,group in records|groupby('status') %}<b>{{label}} · {{group|length}}</b>{% endfor %}</div>
+<p>Nya och matchade rader går till inkorgen. Konflikter lämnas utanför. Kontrollera belopp och avgifter mot originalet innan du bokför.</p>
+<div class="scroll"><table><thead><tr>{% for s in ['Status','Källa','Tid i Stockholm','Typ','Antal','Valuta','Avgift','Belopp','Referens'] %}<th>{{s}}</th>{% endfor %}</tr></thead>
+<tbody>{% for r in records %}<tr><td class="{{'warn' if r.status=='Konflikt' else 'ok'}}">{{r.status}}{{" · SEK" if r.eligible}}</td><td>{{r.source}}</td><td>{{r.when}}</td><td>{{ ("Inkommande" if r.kind=="Köp" else "Utgående") if r.source=="Exodus" and r.kind in ("Köp","Sälj") else r.kind}}</td><td>{{r.units|fmt}}</td><td>{{r.asset}}</td><td>{{(r.fee / (10**assets[r.asset]))|fmt}}</td><td>{{r.original|fmt if r.original else "–"}} {{r.currency if r.original else ""}}</td><td>{{r.ref or r.txid or '–'}}</td></tr>{% endfor %}</tbody></table></div>
+{% if not error %}<form method="post" style="margin-top:20px"><input type="hidden" name="token" value="{{token}}">{% set count=records|selectattr('eligible')|list|length %}
+{% if count %}<label><input type="checkbox" name="batch" style="width:auto;display:inline"> Bokför även {{count}} granskade SEK-rader utan separat avgift direkt i journalen</label>{% endif %}
+<button class="primary" name="apply" value="{{key}}">Bekräfta import</button></form>{% endif %}</section>
+{% endif %}</main></body></html>

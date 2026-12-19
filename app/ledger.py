@@ -1,13 +1,18 @@
 """Chronological, pooled average cost for a single asset."""
+
 import re
-from decimal import Decimal as D, ROUND_HALF_UP, localcontext
+from decimal import ROUND_HALF_UP, localcontext
+from decimal import Decimal as D
 
 ASSETS = {"BTC": 8, "SOL": 9}
 
 
 def amount(raw, places):
     raw = raw.strip().replace(",", ".")
-    if not re.fullmatch(r"[0-9]{1,12}([.][0-9]{1," + str(places) + "})?", raw) or D(raw) <= 0:
+    if (
+        not re.fullmatch(r"[0-9]{1,12}([.][0-9]{1," + str(places) + "})?", raw)
+        or D(raw) <= 0
+    ):
         raise ValueError(f"Ange ett positivt tal med högst {places} decimaler.")
     return D(raw)
 
@@ -19,7 +24,9 @@ def money(value):
 def report(rows, year):
     """Rows are ordered by instant, then insertion order. Never round unit cost."""
     zero = D(0)
-    totals = dict.fromkeys(("opening", "bought", "sold", "price", "basis", "gain", "loss"), zero)
+    totals = dict.fromkeys(
+        ("opening", "bought", "sold", "fees", "price", "basis", "gain", "loss"), zero
+    )
     qty = cost = zero
     entries = []
     with localcontext() as ctx:
@@ -31,9 +38,14 @@ def report(rows, year):
             units, sek = D(row["atoms"]).scaleb(-ASSETS[row["asset"]]), D(row["sek"])
             kind = row["kind"]
             change = None
+            fee = D(dict(row).get("fee_atoms") or 0).scaleb(-ASSETS[row["asset"]])
+            fee_value = D(dict(row).get("fee_value") or 0)
+            details = []
             if kind == "Startsaldo":
                 if index:
-                    raise ValueError("Startsaldot måste vara första posten och får bara anges en gång.")
+                    raise ValueError(
+                        "Startsaldot måste vara första posten och får bara anges en gång."
+                    )
                 qty, cost = units, sek
                 totals["opening"] = qty
             elif kind == "Köp":
@@ -41,23 +53,56 @@ def report(rows, year):
                 cost += sek
                 if when == year:
                     totals["bought"] += units
-            elif kind == "Sälj":
-                if units > qty:
-                    raise ValueError(f"Otillräckligt saldo vid försäljningen {row['stamp']}.")
-                basis = cost if units == qty else cost * units / qty
-                qty -= units
-                cost -= basis
-                change = sek - basis
-                if when == year:
-                    totals["sold"] += units
-                    totals["price"] += sek
-                    totals["basis"] += basis
-                    totals["gain" if change >= 0 else "loss"] += abs(change)
-            else:
+            elif kind not in ("Sälj", "Avgift", "Egen flytt"):
                 raise ValueError("Okänd händelse.")
+            if kind == "Sälj":
+                if fee_value > sek:
+                    raise ValueError("Kontrollera avgiften och försäljningspriset.")
+                details.append(("Sälj", units, sek - fee_value))
+            if fee:
+                details.append(("Avgift", fee, fee_value))
+            parts = []
+            for label, volume, proceeds in details:
+                if volume > qty:
+                    raise ValueError(f"Otillräckligt saldo vid {row['stamp']}.")
+                basis = cost if volume == qty else cost * volume / qty
+                qty -= volume
+                cost -= basis
+                value = proceeds - basis
+                change = (change or zero) + value
+                parts.append(
+                    dict(
+                        label=label,
+                        units=volume,
+                        price=proceeds,
+                        basis=basis,
+                        result=value,
+                    )
+                )
+                if when == year:
+                    totals["sold" if label == "Sälj" else "fees"] += volume
+                    totals["price"] += proceeds
+                    totals["basis"] += basis
+                    totals["gain" if value >= 0 else "loss"] += abs(value)
             if when < year:
                 totals["opening"] = qty
             else:
-                entries.append(dict(row, change=change, units=units))
-        return dict(totals, qty=qty, cost=cost, average=cost/qty if qty else zero,
-                    result=totals["gain"]-totals["loss"], entries=entries[::-1])
+                entries.append(
+                    dict(
+                        row,
+                        change=change,
+                        units=units,
+                        fee=fee,
+                        parts=parts,
+                        balance=qty,
+                        remaining=cost,
+                    )
+                )
+        return dict(
+            totals,
+            qty=qty,
+            cost=cost,
+            average=cost / qty if qty else zero,
+            result=totals["gain"] - totals["loss"],
+            entries=entries[::-1],
+        )

@@ -2,7 +2,7 @@
 
 # K4Flow
 
-Svensk kryptojournal för BTC och SOL. Den första testversionen har manuell registrering, årsöversikt, löpande genomsnittsberäkning och preliminärt K4-underlag. Använd syntetiska testdata. Separata kryptoavgifter, import från filer, säkerhetskopiering och slutlig export återstår.
+Svensk kryptojournal för BTC och SOL. Den första testversionen har manuell registrering, årsöversikt, löpande genomsnittsberäkning och preliminärt K4-underlag. Använd syntetiska testdata. Säkerhetskopiering och slutlig deklarationsexport återstår.
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
@@ -32,7 +32,7 @@ GitHub Actions kör `python -m unittest -v`, bygger containern och testar uppsta
 
 [Inkorgen med syntetiska testdata](docs/bevakning.png)
 
-Välj BTC eller SOL, öppna **Bevakning** och spara publika adresser. För BTC krävs även egna växeladresser. Kontonycklar som xpub stöds ännu inte. Ange aldrig en privat nyckel eller återställningsord. Ta bort adresserna och spara för att stoppa bevakning. Historiska händelser och journalposter finns kvar.
+Välj BTC eller SOL, öppna **Bevakning** och spara publika adresser. För BTC krävs även egna växeladresser. Alternativt kan en publik kontonyckel användas enligt nedan. Ange aldrig en privat nyckel eller återställningsord. Ta bort adresserna och spara för att stoppa bevakning. Historiska händelser och journalposter finns kvar.
 
 Synken startar vid uppstart och när urvalet ändras. Den körs sedan var tionde minut. Välj **Synka nu** för en extra körning och ladda om sidan när den är färdig. Ange vid behov miljövariabeln `SYNC_SECONDS` (minst 60). Kör en Gunicorn-worker per databas.
 
@@ -48,3 +48,38 @@ Adresser lagras i den lokala SQLite-databasen och skickas till mempool.space res
 ### Begränsningar i testversionen
 
 En bekräftelse räcker för BTC. Redan sparade transaktioner kontrolleras inte mot kedjeomorganisationer vid ordinarie synk. Synken läser historiksidorna på nytt och kan ta tid. Vid nätfel sparas inte ofullständiga resultat för den berörda valutan. Testerna använder simulerade svar, ingen riktig plånbok. Använd inte inkorgen som enda underlag för deklarationen.
+
+## Publik BTC-kontonyckel
+
+Använd endast en publik mainnet-nyckel på kontonivå (djup 3). Välj rätt adressformat för respektive plånbok. Appen tolkar xpub som BIP44, ypub som BIP49 och zpub som BIP84. Ett uttryckligt prefix, exempelvis `84:xpub…` eller `86:xpub…`, väljer adressformat för en xpub. Kontrollera första mottagaradressen mot plånboken innan andra trycket på Spara. Testa först med offentliga testvektorer. Stödet har inte verifierats mot en verklig Exodus-plånbok.
+
+Sökningen går igenom mottagning och växel till 20 oanvända adresser i följd per gren. Ange `BTC_GAP` mellan 1 och 1000 för att ändra detta. Sökningen avbryts vid 5000 adresser per gren. Kontonyckeln lagras i klartext lokalt och skickas aldrig till Esplora. Noden kan korrelera enskilda adressfrågor. Använd helst en egen nod och skydda data, webbsession och säkerhetskopior.
+
+## Prisförslag och avgifter
+
+Synken hämtar historiska förslag för öppna rader. Binance ger senast avslutade minut i EUR. Riksbankens dagskurs omvandlar till SEK. Reservkällan är CoinGeckos dagsvärde i SEK för UTC-datumet. Tillgång och tid skickas för prisfrågor. Sätt `MARKET_PRICES=0` för att avstå. Förslagen sparas per minut och visas separat. Källorna kan sakna historik. Faktiskt debiterat eller mottaget belopp har företräde. Förslag påverkar inte resultatet förrän de bekräftas.
+
+Beräkningsantaganden i utkastet för nätverksavgift i samma kryptovaluta:
+
+- Ange vid sälj antalet utan avgift och försäljningsbelopp **före** separat nätverksavgift. Den direkta avgiftens värde dras av från försäljningen en gång. Avgiftsmängden redovisas separat till avgiftens värde.
+- Vid egen flytt ändrar bara avgiftsmängden det samlade innehavet. Fristående avgift och flyttavgift behandlas som separat avyttring. Fyll i värdet i SEK eller kontrollera prisförslaget. Bekräfta inte samma avgift igen på mottagarsidan.
+- Vid köp används verklig total utgift och mottagen nettomängd. Komplexa byten, avgifter i annan tillgång, oklara typer och blandade ägare behöver granskas separat.
+
+Kontrollera reglerna för inkomståret innan du använder ett underlag. Se [Skatteverkets information om kryptovalutor](https://www.skatteverket.se/privat/skatter/vardepapper/andratillgangar/kryptovalutor).
+
+## Import och Excel
+
+[Skärmbild av import med exempeldata](docs/import.png)
+
+Välj **Importera Excel eller CSV**. Granska tid, valuta, antal, belopp, avgift och eventuell konflikt. Högst 5 000 händelser och 9 MiB per förfrågan. Förhandsgranskningen lagras lokalt och löper ut efter 30 minuter. Endast en aktuell förhandsgranskning per session. Inga ändringar i journalen innan bekräftelse.
+
+- Bekräftelse placerar nya och matchade underlag i inkorgen. Redan importerade rader och konflikter hoppas över. När ett säkert ID saknas används bland annat riktning, exakt mängd, avgift och tidsavstånd upp till tre dygn. Kontrollera alltid matchningen.
+- Markera det valfria massvalet för att bokföra granskade positiva SEK-belopp utan separat avgift. Vid överlappning eller otillräckligt saldo avbryts hela försöket. Importera då till inkorgen utan massval. Vid omräkning och avgifter kompletteras uppgifterna i inkorgen.
+- Efter journaländring ersätts `/data/K4Flow-utkast.xlsx` automatiskt. Arbetsboken innehåller journalblad, separata avyttringar, årlig sammanställning, resultatgrupper och kontrollformler. Journalen är källan. Manuella ändringar i exportfilen skrivs över. Filen är varken återställningskopia eller färdig deklaration.
+
+### Filformat
+
+- Exodus CSV med insättning, uttag eller växling. Ett ID hjälper vid matchning. En rörelse behöver klassificeras innan den påverkar journalen.
+- MoonPay och Ramp CSV med slutförda köp eller försäljningar i SEK, EUR eller USD. Kontrollera totalsumman mot kvitto. För MoonPay-köp förutsätts att baseCurrencyAmount är exklusive feeAmount, extraFeeAmount och networkFeeAmount. Använd inte massvalet om en avgift redan ingår.
+- Excel från BTC-Declaration med bladet Journal och Excel från krypto-k4 med standardkolumnerna på rad fyra. Använd sparade formelvärden. K4Flows egen utkastfil är avsedd för läsning.
+- Datum utan klockslag tolkas som kl. 12 i Stockholm. Kontrollera ordningen för flera affärer samma dag. Okända format och ofullständiga rader kan kräva komplettering.

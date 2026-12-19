@@ -1,24 +1,50 @@
+import json
 import os
 import secrets
 import sqlite3
+import threading
+from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from flask import Flask, abort, redirect, render_template, request, session, url_for
-from . import watch
+
+from flask import (
+    Flask,
+    abort,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session,
+    url_for,
+)
+
+from . import excel, imports, prices, watch
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
 TZ = ZoneInfo("Europe/Stockholm")
 app = Flask(__name__)
-app.config.update(SECRET_KEY=secrets.token_bytes(32), SESSION_COOKIE_SAMESITE="Strict",
-                  MAX_CONTENT_LENGTH=16384)
+app.config.update(
+    SECRET_KEY=secrets.token_bytes(32),
+    SESSION_COOKIE_SAMESITE="Strict",
+    MAX_CONTENT_LENGTH=9 * 1024 * 1024,
+)
 DB = Path(os.getenv("DATA_DIR", "data")) / "journal.sqlite"
 PASSWORD = os.getenv("K4FLOW_PASSWORD", "")
 
 
+SCHEMA = threading.Lock()
+
+
 def connect():
+    with SCHEMA:
+        return initialize()
+
+
+def initialize():
     DB.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB)
     conn.row_factory = sqlite3.Row
@@ -26,7 +52,17 @@ def connect():
       id INTEGER PRIMARY KEY, token TEXT UNIQUE, asset TEXT, stamp TEXT, kind TEXT,
       instant TEXT, atoms INTEGER, original TEXT, currency TEXT, rate TEXT, observed TEXT, sek TEXT, verified INTEGER,
       cancelled INTEGER DEFAULT 0)""")
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(events)")}
+    for name, spec in [
+        ("fee_atoms", "INTEGER DEFAULT 0"),
+        ("fee_value", "TEXT DEFAULT '0'"),
+        ("source", "TEXT DEFAULT 'Manuellt'"),
+    ]:
+        if name not in columns:
+            conn.execute(f"ALTER TABLE events ADD COLUMN {name} {spec}")
     watch.schema(conn)
+    prices.schema(conn)
+    imports.schema(conn)
     return conn
 
 
@@ -35,18 +71,32 @@ def secure():
     auth = request.authorization
     if not PASSWORD:
         return "Ange K4FLOW_PASSWORD vid start.", 503
-    if not auth or auth.type != "basic" or auth.username != "k4flow" or not secrets.compare_digest(
-            (auth.password or "").encode(), PASSWORD.encode()):
-        return "Logga in", 401, {"WWW-Authenticate": 'Basic realm="K4Flow", charset="UTF-8"'}
-    if request.method == "POST" and (not session.get("token") or
-            session["token"] != request.form.get("token")):
+    if (
+        not auth
+        or auth.type != "basic"
+        or auth.username != "k4flow"
+        or not secrets.compare_digest((auth.password or "").encode(), PASSWORD.encode())
+    ):
+        return (
+            "Logga in",
+            401,
+            {"WWW-Authenticate": 'Basic realm="K4Flow", charset="UTF-8"'},
+        )
+    if request.method == "POST" and (
+        not session.get("token") or session["token"] != request.form.get("token")
+    ):
         abort(403)
 
 
 @app.after_request
 def headers(response):
-    response.headers.update({"Cache-Control": "no-store", "X-Frame-Options": "DENY",
-                             "Referrer-Policy": "no-referrer"})
+    response.headers.update(
+        {
+            "Cache-Control": "no-store",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+        }
+    )
     return response
 
 
@@ -60,41 +110,78 @@ def fmt(x, digits=None):
 
 
 def rows(conn, asset):
-    return conn.execute("SELECT * FROM events WHERE asset=? AND cancelled=0 ORDER BY instant,id",
-                        (asset,)).fetchall()
+    return conn.execute(
+        "SELECT * FROM events WHERE asset=? AND cancelled=0 ORDER BY instant,id",
+        (asset,),
+    ).fetchall()
 
 
 def insert(conn, asset, now):
     f = request.form
     txid = f.get("txid")
+    kind = f["kind"]
+    fee_atoms = 0
+    source = "Manuellt"
     if txid:
         item = pending(conn, asset, txid)
-        expected = {"in": "Köp", "out": "Sälj"}.get(item["kind"])
+        expected = {
+            "in": "Köp",
+            "out": "Sälj",
+            "fee": "Avgift",
+            "transfer": "Egen flytt",
+            "opening": "Startsaldo",
+        }.get(item["kind"])
         if not expected or f["kind"] != expected:
             raise ValueError("Kontrollera typen före registrering.")
-        local = datetime.fromtimestamp(item["timestamp"], TZ)
+        evidence = conn.execute(
+            "SELECT * FROM evidence WHERE asset=? AND txid=?", (asset, txid)
+        ).fetchone()
+        source = evidence["source"] if evidence else "Kedja"
+        local = datetime.fromtimestamp(
+            evidence["timestamp"] if evidence else item["timestamp"], TZ
+        )
         stamp = local.replace(tzinfo=None)
-        units = Decimal(abs(item["atoms"])).scaleb(-ASSETS[asset])
-        if conn.execute("SELECT 1 FROM events WHERE asset=? AND kind='Startsaldo' AND cancelled=0 AND instant>=?",
-                        (asset, local.astimezone(timezone.utc).isoformat())).fetchone():
-            raise ValueError("Händelsen ligger vid eller före startsaldot. Kontrollera historiken.")
-        if not units or item["fee"]:
-            raise ValueError("Granska transaktioner med separat avgift manuellt.")
+        fee_atoms = item["fee"]
+        units = Decimal(abs(item["atoms"] + fee_atoms)).scaleb(-ASSETS[asset])
+        if conn.execute(
+            "SELECT 1 FROM events WHERE asset=? AND kind='Startsaldo' AND cancelled=0 AND instant>=?",
+            (asset, local.astimezone(timezone.utc).isoformat()),
+        ).fetchone():
+            raise ValueError(
+                "Händelsen ligger vid eller före startsaldot. Kontrollera historiken."
+            )
+        if not units and kind not in ("Avgift", "Egen flytt"):
+            raise ValueError("Antal saknas.")
     else:
         stamp = datetime.strptime(f["stamp"], "%Y-%m-%dT%H:%M")
         local = stamp.replace(tzinfo=TZ)
         if local.utcoffset() != local.replace(fold=1).utcoffset():
             raise ValueError("Tiden är tvetydig eller saknas vid sommartidsbyte.")
-        units = amount(f["units"], ASSETS[asset])
+        units = (
+            amount(f["units"], ASSETS[asset])
+            if kind not in ("Avgift", "Egen flytt")
+            else Decimal(0)
+        )
+        if f.get("fee", "").strip():
+            fee_atoms = int(amount(f["fee"], ASSETS[asset]).scaleb(ASSETS[asset]))
     if local > now or stamp.year < 2009:
         raise ValueError("Välj en tid från 2009 fram till nu.")
-    value = amount(f["original"], 2)
-    if f["kind"] not in ("Köp", "Sälj", "Startsaldo"):
+    if kind in ("Avgift", "Egen flytt") and not fee_atoms:
+        raise ValueError(
+            "En flytt utan avgift ändrar inte innehavet. Ignorera den i inkorgen."
+        )
+    if fee_atoms and kind not in ("Sälj", "Avgift", "Egen flytt"):
+        raise ValueError("Ange separat nätverksavgift för sälj, flytt eller avgift.")
+    if fee_atoms and not f.get("fee_value", "").strip():
+        raise ValueError("Bekräfta avgiftens värde i SEK.")
+    fee_value = amount(f["fee_value"], 10) if fee_atoms else Decimal(0)
+    value = fee_value if kind in ("Egen flytt", "Avgift") else amount(f["original"], 2)
+    if f["kind"] not in ("Köp", "Sälj", "Startsaldo", "Avgift", "Egen flytt"):
         abort(400)
-    if f["kind"] == "Startsaldo" and f["currency"] != "SEK":
+    if kind in ("Startsaldo", "Avgift", "Egen flytt") and f["currency"] != "SEK":
         raise ValueError("Ange startsaldots omkostnadsbelopp i SEK.")
     atoms = int(units.scaleb(ASSETS[asset]))
-    if atoms > 2**63 - 1:
+    if atoms + fee_atoms > 2**63 - 1:
         raise ValueError("För stort antal.")
     verified = f.get("verified", "").strip()
     if verified and f["currency"] != "SEK":
@@ -103,62 +190,122 @@ def insert(conn, asset, now):
     else:
         verified = ""
         rate, day = quote(f["currency"], stamp.date())
-        sek = money(rate*value)
+        sek = money(rate * value)
+    if txid and (f.get("estimate") or fee_atoms):
+        suggestion = prices.suggest(conn, dict(item))
+        if suggestion and (
+            f.get("estimate")
+            and sek == suggestion["total"]
+            or fee_atoms
+            and fee_value == suggestion["fee"]
+        ):
+            source += " · uppskattning " + suggestion["source"]
     if txid:
         conn.execute("BEGIN IMMEDIATE")
-        if dict(pending(conn, asset, txid)) != dict(item):
+        latest = conn.execute(
+            "SELECT * FROM evidence WHERE asset=? AND txid=?", (asset, txid)
+        ).fetchone()
+        if latest != evidence or dict(pending(conn, asset, txid)) != dict(item):
             raise ValueError("Transaktionen ändrades. Läs in sidan igen.")
         if candidates(conn, asset, item):
-            raise ValueError("Möjlig dubblett. Kontrollera befintlig journalpost först.")
-    created = conn.execute("""INSERT INTO events
-      (token,asset,stamp,kind,instant,atoms,original,currency,rate,observed,sek,verified)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-      (session["token"], asset, stamp.strftime("%Y-%m-%d %H:%M"), f["kind"], local.astimezone(timezone.utc).isoformat(), atoms,
-       str(value), f["currency"], str(rate) if rate else None, day.isoformat() if day else None, str(sek), bool(verified)))
+            raise ValueError(
+                "Möjlig dubblett. Kontrollera befintlig journalpost först."
+            )
+    created = conn.execute(
+        """INSERT INTO events
+      (token,asset,stamp,kind,instant,atoms,original,currency,rate,observed,sek,verified,fee_atoms,fee_value,source)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            session["token"],
+            asset,
+            stamp.strftime("%Y-%m-%d %H:%M"),
+            f["kind"],
+            local.astimezone(timezone.utc).isoformat(),
+            atoms,
+            str(value),
+            f["currency"],
+            str(rate) if rate else None,
+            day.isoformat() if day else None,
+            str(sek),
+            bool(verified),
+            fee_atoms,
+            str(fee_value),
+            source,
+        ),
+    )
     if txid:
-        conn.execute("UPDATE inbox SET event=? WHERE asset=? AND txid=?", (created.lastrowid, asset, txid))
+        conn.execute(
+            "UPDATE inbox SET event=? WHERE asset=? AND txid=?",
+            (created.lastrowid, asset, txid),
+        )
     return stamp.year
 
 
 def pending(db, asset, txid):
-    item = db.execute("SELECT * FROM inbox WHERE asset=? AND txid=? AND event IS NULL AND ignored=0 AND stale=0",
-                      (asset, txid)).fetchone()
+    item = db.execute(
+        "SELECT * FROM inbox WHERE asset=? AND txid=? AND event IS NULL AND ignored=0 AND stale=0",
+        (asset, txid),
+    ).fetchone()
     if not item:
         raise ValueError("Posten är redan hanterad eller saknas.")
     return item
 
 
 def candidates(db, asset, item):
-    kind = {"in":"Köp","out":"Sälj"}.get(item["kind"])
-    if not kind or item["fee"]:
+    kind = {
+        "in": "Köp",
+        "out": "Sälj",
+        "fee": "Avgift",
+        "transfer": "Egen flytt",
+        "opening": "Startsaldo",
+    }.get(item["kind"])
+    if not kind:
         return []
-    return db.execute("""SELECT id,stamp,sek FROM events WHERE asset=? AND kind=? AND atoms=?
+    return db.execute(
+        """SELECT id,stamp,sek FROM events WHERE asset=? AND kind=? AND atoms=? AND fee_atoms=?
         AND cancelled=0 AND abs(unixepoch(instant)-?)<=259200
         AND NOT EXISTS (SELECT 1 FROM inbox WHERE event=events.id)""",
-        (asset,kind,abs(item["atoms"]),item["timestamp"])).fetchall()
+        (asset, kind, abs(item["atoms"] + item["fee"]), item["fee"], item["timestamp"]),
+    ).fetchall()
 
 
 def inbox_action(db, asset, f):
     if "save_addresses" in f:
+        values = watch.addresses(asset, f["addresses"])
+        specs = sorted(v for v in values if ":" in v)
+        if specs and session.get("checked") != imports.digest(sorted(values)):
+            session["checked"] = imports.digest(sorted(values))
+            raise ValueError(
+                "Kontrollera första adressen mot din plånbok och spara igen för att starta. "
+                + " · ".join(watch.discovery.first(v) for v in specs)
+            )
+        session.pop("checked", None)
         watch.configure(db, asset, f["addresses"])
         watch.WAKE.set()
     elif "refresh" in f:
         if not watch.LOCK.locked():
             watch.WAKE.set()
     elif "ignore" in f:
-        db.execute("UPDATE inbox SET ignored=1-ignored WHERE asset=? AND txid=? AND event IS NULL",
-                   (asset,f["ignore"]))
+        db.execute(
+            "UPDATE inbox SET ignored=1-ignored WHERE asset=? AND txid=? AND event IS NULL",
+            (asset, f["ignore"]),
+        )
     elif "link" in f:
         db.execute("BEGIN IMMEDIATE")
-        item = pending(db,asset,f["txid"])
-        if not any(str(r["id"]) == f["link"] for r in candidates(db,asset,item)):
+        item = pending(db, asset, f["txid"])
+        if not any(str(r["id"]) == f["link"] for r in candidates(db, asset, item)):
             raise ValueError("Kontrollera matchningen igen.")
-        db.execute("UPDATE inbox SET event=? WHERE asset=? AND txid=?",(f["link"],asset,f["txid"]))
+        db.execute(
+            "UPDATE inbox SET event=? WHERE asset=? AND txid=?",
+            (f["link"], asset, f["txid"]),
+        )
     elif "unlink" in f:
-        db.execute("UPDATE inbox SET event=NULL WHERE asset=? AND txid=? AND conflict=0 AND stale=0", (asset,f["unlink"]))
+        db.execute(
+            "UPDATE inbox SET event=NULL WHERE asset=? AND txid=? AND conflict=0 AND stale=0",
+            (asset, f["unlink"]),
+        )
     else:
         abort(400)
-
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -178,17 +325,25 @@ def index():
                         inbox_action(conn, asset, request.form)
                         target = year
                     elif "cancel" in request.form:
-                        conn.execute("UPDATE inbox SET event=NULL,conflict=0 WHERE asset=? AND event=?",
-                                     (asset,request.form["cancel"]))
-                        conn.execute("UPDATE events SET cancelled=1 WHERE asset=? AND id=?",
-                                     (asset, request.form["cancel"]))
+                        conn.execute(
+                            "UPDATE inbox SET event=NULL,conflict=0 WHERE asset=? AND event=?",
+                            (asset, request.form["cancel"]),
+                        )
+                        conn.execute(
+                            "UPDATE events SET cancelled=1 WHERE asset=? AND id=?",
+                            (asset, request.form["cancel"]),
+                        )
                         target = year
                     else:
                         target = insert(conn, asset, now)
                     report(rows(conn, asset), now.year)
+                if "inbox" not in request.form:
+                    session["export_error"] = not excel.refresh(conn, DB)
                 session.pop("token", None)
                 anchor = "watch" if "inbox" in request.form else None
-                return redirect(url_for("index", asset=asset, year=target, _anchor=anchor), 303)
+                return redirect(
+                    url_for("index", asset=asset, year=target, _anchor=anchor), 303
+                )
             except ValueError as exc:
                 error = str(exc)
             except sqlite3.IntegrityError:
@@ -199,8 +354,98 @@ def index():
         for item in inbox["items"]:
             if not item["event"] and not item["ignored"] and not item["stale"]:
                 item["matches"] = candidates(conn, asset, item)
-        return render_template("index.html", inbox=inbox, asset=asset, year=year, current=now.year,
-            now=now.strftime("%Y-%m-%dT%H:%M"), data=report(history, year), error=error,
-            token=session.setdefault("token", secrets.token_hex(24)))
+        return render_template(
+            "index.html",
+            inbox=inbox,
+            asset=asset,
+            year=year,
+            current=now.year,
+            now=now.strftime("%Y-%m-%dT%H:%M"),
+            data=report(history, year),
+            error=error,
+            token=session.setdefault("token", secrets.token_hex(24)),
+        )
     finally:
         conn.close()
+
+
+@app.get("/utkast.xlsx")
+def download():
+    with closing(connect()) as db:
+        db.execute("BEGIN")
+        data = excel.workbook(db)
+    return send_file(
+        BytesIO(data), download_name="K4Flow-utkast.xlsx", as_attachment=True
+    )
+
+
+@app.post("/import")
+def upload():
+    from .readers import parse
+
+    token = session["token"]
+    error = None
+    preview = []
+    try:
+        if "apply" not in request.form:
+            file = request.files["file"]
+            records = parse(file.read(), file.filename)
+        with closing(connect()) as db, db:
+            db.execute("DELETE FROM previews WHERE created < unixepoch()-1800")
+            if "apply" in request.form:
+                key = session.get("preview")
+                saved = db.execute(
+                    "SELECT payload FROM previews WHERE id=?", (key,)
+                ).fetchone()
+                if not saved or key != request.form["apply"]:
+                    raise ValueError(
+                        "Förhandsgranskningen har löpt ut. Läs in filen igen."
+                    )
+                records, signature = json.loads(saved[0])
+                preview = imports.preview(db, records)
+                if imports.digest(preview) != signature:
+                    raise ValueError("Underlaget ändrades. Läs in filen igen.")
+                applied = imports.preview(db, records, True)
+                if request.form.get("batch"):
+                    imports.book_verified(db, applied)
+                    for asset in ASSETS:
+                        report(rows(db, asset), datetime.now(TZ).year)
+                db.execute("DELETE FROM previews WHERE id=?", (key,))
+                session.pop("preview", None)
+                session.pop("token", None)
+                db.commit()
+                if request.form.get("batch"):
+                    session["export_error"] = not excel.refresh(db, DB)
+                watch.WAKE.set()
+                return redirect(
+                    url_for("index", asset=records[0]["asset"], _anchor="watch"), 303
+                )
+            preview = imports.preview(db, records)
+            key = secrets.token_hex(24)
+            db.execute(
+                "INSERT INTO previews(id,payload) VALUES (?,?)",
+                (key, json.dumps([records, imports.digest(preview)], default=str)),
+            )
+            session["preview"] = key
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        OverflowError,
+        OSError,
+        ArithmeticError,
+        sqlite3.IntegrityError,
+    ) as exc:
+        error = (
+            str(exc)
+            if isinstance(exc, ValueError)
+            else "Kontrollera filformat och belopp."
+        )
+    return render_template(
+        "preview.html",
+        records=preview,
+        token=token,
+        error=error,
+        key=session.get("preview"),
+        assets=ASSETS,
+    )
