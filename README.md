@@ -6,9 +6,27 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.5.2](https://github.com/Jfb3rg/k4flow/releases/tag/v0.5.2)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.6.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.6.0)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.6.0
+
+### Namngivna plånböcker
+
+[Se mobilvyn med testdata](docs/planbocker.png). Under **BTC eller SOL → Bevakning → Mina plånböcker** kan du namnge redan bevakade adresser och kontonycklar. Ge alla konton i samma plånbok exakt samma namn, till exempel Exodus. Välj **Spara namn och synka**. Ladda om sidan efter synken. Töm ett namn för att sluta gruppera posten utan att ta bort bevakningen.
+
+K4Flow visar saldon per namn och tillgång i Bevakning samt Översikt för innevarande år. BTC använder bekräftade utgångar minus spenderade belopp i Esploras adressstatistik. SOL använder slutligt bekräftat saldo via Solana RPC. Namnen stannar i den lokala databasen och ingår i säkerhetskopior. Överlappande BTC-adresser räknas en gång inom samma namn. Om två grupper delar en adress visas inget saldo för berörda grupper. Kontrollera även senaste synktid och att rätt adresser ingår. Alla plånböcker delar samma journal och omkostnadsberäkning per tillgång.
+
+### Äldre Excel-filer
+
+[Se ett exempel med okänd dag](docs/import-manad.png). Importera en fil i taget. Om filerna innehåller samma affärer, lämna direktbokföring avstängd och jämför dem innan du bekräftar köp eller försäljningar.
+
+- Krypto-K4 och BTC-Declaration med årsblad tar emot år och månad som `2024-03`. Efter bekräftad import finns dessa rader under **Bevakning → Ofullständiga importrader**. Ingen dag läggs till automatiskt.
+- Jämför med möjliga datum från journalen, andra importer och bevakade transaktioner. Välj en korrekt matchning eller fyll i en känd dag. Om uppgiften är osäker kan raden ligga kvar. **Redan hanterad** avslutar granskningen utan att bokföra. Ofullständiga rader ingår inte i saldo eller K4.
+- På BTC-Declarations årsblad räknas noll som tomt antal i den andra kolumnen. Vid två positiva antal visas båda för kontroll. Bekräfta endast den angivna typen om den är korrekt. Om båda är verkliga registrerar du dem separat och avslutar granskningen.
+
+Ta en säkerhetskopia före uppdatering. Nya kopior (v2) inkluderar namn, saldon och ofullständiga rader. Äldre kopior (v1) går att återställa i 0.6.0 och saknar dessa uppgifter. En återställning ersätter även dina nya uppgifter. Behåll kopian från före uppdateringen om du behöver återgå till äldre version.
 
 ## Nytt i 0.5.2
 

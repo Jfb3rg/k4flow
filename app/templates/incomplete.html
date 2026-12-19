@@ -1,0 +1,22 @@
+{% if inbox.incomplete %}
+<h2>Ofullständiga importrader · {{inbox.incomplete|length}}</h2>
+<p>Raderna ligger kvar här tills du granskar dem. De påverkar inte journalen. Om du saknar dagen kan du invänta en matchning från en bevakad plånbok.</p>
+{% for row in inbox.incomplete %}
+<details {{'open' if request.form.resolve==row.id}}>
+<summary><b>{{row.when}}</b> {{row.kind}} · {{row.units|fmt}} {{asset}} · {{row.original or 'Belopp saknas'}} {{row.currency}}</summary>
+<p>{{row.source}} · {{row.location}}</p>
+{% if row.related %}<p class="warn">Samma typ, antal och avgift under månaden. Kontrollera om affären redan finns innan du går vidare.</p>
+{% for other in row.related %}<p>{{other}}</p>{% endfor %}{% endif %}
+{% if row.both %}<p class="warn">Två positiva antal. Köpt {{(row.both[0]/100000000)|fmt}} BTC för {{row.amounts[0] or '–'}} kr och avyttrat {{(row.both[1]/100000000)|fmt}} BTC för {{row.amounts[1] or '–'}} kr. Om båda är verkliga, registrera dem separat och markera raden som hanterad.</p>{% endif %}
+<form method="post">{{auth()}}<input type="hidden" name="resolve" value="{{row.id}}">
+{% if row.both %}<label class="wide"><input style="display:inline;width:auto" type="checkbox" required name="accept_side"> Endast {{row.kind|lower}} med {{row.units|fmt}} {{asset}} stämmer</label>{% endif %}
+{% if row.month %}
+{% for hit in row.hits %}<button name="hit" value="{{hit.txid}}">Använd matchning · {{hit.when}} · {{hit.txid[:10]}}…</button>{% endfor %}
+<label>Känd dag i {{row.month}}<input type="date" name="day" min="{{row.month}}-01"></label>
+{% endif %}
+<button>Flytta till inkorgen</button></form>
+<form method="post">{{auth()}}<input type="hidden" name="resolve" value="{{row.id}}">
+<button name="handled" value="1">Redan hanterad · ta bort från granskning</button></form>
+</details>
+{% endfor %}
+{% endif %}

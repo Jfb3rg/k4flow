@@ -44,6 +44,8 @@ def notify(db):
         for r in db.execute("""SELECT rowid FROM inbox WHERE conflict=1
         OR (stale=1 AND event IS NOT NULL) OR (stale=0 AND event IS NULL AND ignored=0) ORDER BY rowid""")
     ]
+    open_ids.extend("import-" + r[0] for r in db.execute(
+        "SELECT id FROM incomplete WHERE done=0 ORDER BY id"))
     count = len(open_ids)
     failed = bool(db.execute("SELECT 1 FROM watches WHERE failed=1").fetchone())
     state = json.dumps([open_ids, failed])

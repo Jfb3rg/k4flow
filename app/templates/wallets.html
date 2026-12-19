@@ -1,0 +1,8 @@
+{% macro balances(asset,groups) %}
+{% for group in groups %}
+<div class="line" style="padding:10px 0;border-bottom:1px solid var(--edge)">
+<div><b>{{group.name}}</b> · {{asset}}<br><small>{{group.count}} {{'post' if group.count==1 else 'poster'}} · {{group.observed or 'Inväntar saldo'}}</small></div>
+<strong>{{group.balance|fmt ~ ' ' ~ asset if group.balance is not none else '—'}}</strong>
+</div>
+{% endfor %}
+{% endmacro %}

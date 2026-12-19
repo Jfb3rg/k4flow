@@ -570,6 +570,16 @@ def _btcd_journal(sheet):
 YEAR_HEAD = ["Datum", "Wallet", "Typ", "Köp BTC", "Avyttrat BTC", "Köp SEK", "Brutto SEK"]
 
 
+def partial_month(value):
+    match = re.fullmatch(r"(20[0-9]{2})-(0?[1-9]|1[0-2])", str(value).strip())
+    if not match:
+        return None
+    month = f"{match[1]}-{int(match[2]):02}"
+    if not "2009-01" <= month <= datetime.now(TZ).strftime("%Y-%m"):
+        fail("månaden ligger utanför importperioden")
+    return month
+
+
 def _btcd_years(sheets, years):
     if any("förslag" in s.name.lower() for s in sheets):
         fail("BTC-Declaration: arbetsboken innehåller förslagsblad. Välj kontrollkopian med årsflikar.")
@@ -586,14 +596,17 @@ def _btcd_years(sheets, years):
                 continue
             with place("BTC-Declaration, " + sheet.label(r).lower()):
                 d, kind, buy, sold, cost, gross, charge = (sheet.get(r, c) for c in (0, 2, 3, 4, 5, 6, 7))
-                stamp = when(d)
-                if datetime.fromtimestamp(stamp, TZ).year != int(sheet.name):
+                month = partial_month(d)
+                stamp = None if month else when(d)
+                if (int(month[:4]) if month else datetime.fromtimestamp(stamp, TZ).year) != int(sheet.name):
                     fail(f"datumet hör inte till {sheet.name}")
-                if not empty(buy) and not empty(sold):
-                    fail("både köpt och avyttrat antal")
-                qty = atoms_of(buy if not empty(buy) else sold, "BTC")
-                if not qty or qty < 0:
-                    fail("antal saknas")
+                bought, disposed = (atoms_of(v, "BTC") or 0 for v in (buy, sold))
+                if min(bought, disposed) < 0:
+                    fail("negativt antal")
+                qty = bought if kind == "Köp" else disposed
+                if not qty:
+                    fail("antal saknas i kolumnen för vald typ")
+                before = len(rows)
                 if kind == "Köp":
                     rows.append(entry("BTC-Declaration", "BTC", stamp, "Köp", qty, 0,
                                       text_of(money_of(cost)), "SEK"))
@@ -603,7 +616,7 @@ def _btcd_years(sheets, years):
                     rows[-1]["_charge"] = money_of(charge) or 0
                 elif kind == "Betalningsavgift":
                     last = rows[-1] if rows else {}
-                    if (last.get("kind") != "Sälj" or last["timestamp"] != stamp or last["fee"]
+                    if (last.get("kind") != "Sälj" or last["timestamp"] != stamp or last.get("month") != month or last["fee"]
                             or last["_charge"] != (money_of(gross) or 0)):
                         fail("betalningsavgiften saknar matchande betalning på raden före")
                     last["fee"] = qty
@@ -612,6 +625,14 @@ def _btcd_years(sheets, years):
                                       text_of(money_of(gross)), "SEK"))
                 else:
                     fail(f"typen {clip(kind)} är okänd")
+                if month or (bought and disposed):
+                    item = rows[-1]
+                    item["location"] = sheet.label(r if len(rows) > before else r-1)
+                    if month:
+                        item["month"] = month
+                    if bought and disposed:
+                        item["both"] = [bought, disposed]
+                        item["amounts"] = [text_of(money_of(cost)), text_of(money_of(gross))]
         for row in rows:
             row.pop("_charge", None)
         out += rows
@@ -619,8 +640,12 @@ def _btcd_years(sheets, years):
     for r in range(len(wallet.rows) if wallet else 0):
         if wallet.raw(r, 1) == "Exodus" and str(wallet.raw(r, 2) or "").startswith("Från "):
             with place("BTC-Declaration, " + wallet.label(r).lower()):
-                out.append(entry("BTC-Declaration", "BTC", when(wallet.get(r, 0)), "Egen flytt",
+                value = wallet.get(r, 0)
+                month = partial_month(value)
+                out.append(entry("BTC-Declaration", "BTC", None if month else when(value), "Egen flytt",
                                  atoms_of(wallet.get(r, 3), "BTC")))
+                if month:
+                    out[-1].update(month=month, location=wallet.label(r))
     return out
 
 
@@ -643,7 +668,8 @@ def _krypto(sheets):
                 kind = "" if empty(kind) else str(kind).strip()
                 if not kind:
                     fail("typ saknas i kolumn C")
-                stamp = when(d)
+                month = partial_month(d)
+                stamp = None if month else when(d)
                 e, g, h = (atoms_of(v, asset) or 0 for v in (bought, sold, fee))
                 f, i = money_of(cost), money_of(price)
                 if min(e, g, h) < 0 or (f or 0) < 0 or (i or 0) < 0:
@@ -669,6 +695,8 @@ def _krypto(sheets):
                     fail("justeringar kan inte importeras. Registrera dem manuellt")
                 else:
                     fail(f"typen {clip(kind)} är okänd")
+                if month:
+                    out[-1].update(month=month, location=sheet.label(r))
     return out
 
 

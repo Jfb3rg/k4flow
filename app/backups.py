@@ -14,8 +14,9 @@ from zoneinfo import ZoneInfo
 from .ledger import ASSETS, report
 
 TABLES = ("events", "watches", "inbox", "evidence", "receipts", "quotes", "price_retry")
+NEW_TABLES = ("wallets", "incomplete")
 NAME = re.compile(
-    r"k4flow-v1-(auto|manuell|skydd)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite"
+    r"k4flow-v[12]-(auto|manuell|skydd)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite"
 )
 TZ = ZoneInfo("Europe/Stockholm")
 AUTO_ERROR = False
@@ -99,9 +100,10 @@ def checked(path, name):
 def validate(copy, db):
     if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
         raise ValueError("Kopian är skadad.")
-    if copy.execute("PRAGMA user_version").fetchone()[0] != 1:
+    version = copy.execute("PRAGMA user_version").fetchone()[0]
+    if version not in (1, 2):
         raise ValueError("Kopian har fel formatversion.")
-    for table in TABLES:
+    for table in TABLES + (NEW_TABLES if version == 2 else ()):
 
         def columns(conn):
             return [tuple(r) for r in conn.execute(f"PRAGMA table_info({table})")]
@@ -187,7 +189,7 @@ def create(db, path, kind="manuell"):
                 return
             if not any(
                 db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()
-                for t in ("events", "watches", "inbox")
+                for t in ("events", "watches", "inbox", "incomplete")
             ):
                 return
         with tempfile.TemporaryDirectory(dir=folder(path)) as tmp:
@@ -197,12 +199,12 @@ def create(db, path, kind="manuell"):
                 db.backup(copy)
                 copy.execute("PRAGMA secure_delete=ON")
                 copy.execute("DELETE FROM previews")
-                copy.execute("PRAGMA user_version=1")
+                copy.execute("PRAGMA user_version=2")
                 copy.commit()
                 copy.execute("VACUUM")
                 validate(copy, db)
             part.chmod(0o600)
-            name = f"k4flow-v1-{kind}-{now:%Y%m%d-%H%M%S-%f}-{checksum(part)}.sqlite"
+            name = f"k4flow-v2-{kind}-{now:%Y%m%d-%H%M%S-%f}-{checksum(part)}.sqlite"
             os.replace(part, folder(path) / name)
         if kind == "auto":
             # Keep the pre-0.5 count policy until the user saves a day limit.
@@ -233,8 +235,11 @@ def restore(db, path, name):
                     "SELECT 1 FROM sqlite_master WHERE name='alerts'"
                 ).fetchone():
                     db.execute("DELETE FROM alerts")
-                for table in TABLES:
+                version = copy.execute("PRAGMA user_version").fetchone()[0]
+                for table in TABLES + NEW_TABLES:
                     db.execute(f"DELETE FROM {table}")
+                    if version == 1 and table in NEW_TABLES:
+                        continue
                     rows = copy.execute(f"SELECT * FROM {table}")
                     params = ",".join("?" for _ in rows.description)
                     db.executemany(f"INSERT INTO {table} VALUES ({params})", rows)

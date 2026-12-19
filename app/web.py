@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import dashboard, history, review, excel, imports, prices, watch, backups, alerts
+from . import dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -313,7 +313,13 @@ def candidates(db, asset, item):
 
 
 def inbox_action(db, asset, f):
-    if "save_addresses" in f:
+    if "save_wallets" in f:
+        db.execute("BEGIN IMMEDIATE")
+        wallets.save(db, asset, f)
+        db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=?", (asset,))
+    elif "resolve" in f:
+        imports.resolve(db, asset, f)
+    elif "save_addresses" in f:
         raw = f["addresses"]
         if len(raw) > 8192 or len(raw.replace(",", " ").split()) > 40:
             raise ValueError("Ange högst 40 adresser eller kontonycklar.")
@@ -419,6 +425,9 @@ def index():
                     else:
                         target = insert(conn, asset, now)
                     report(rows(conn, asset), now.year)
+                if "save_wallets" in request.form and "inbox" in request.form:
+                    watch.WAKE.set()
+                    session["watch_saved"] = asset
                 if g.get("key_cards"):
                     return render_template("confirm_keys.html", cards=g.key_cards,
                                            error=None, token=session["token"])
@@ -440,6 +449,10 @@ def index():
         conn.execute("BEGIN")
         portfolio = {coin: report(rows(conn, coin), year) for coin in ASSETS}
         inbox = watch.view(conn, asset)
+        inbox["fields"] = wallets.fields(conn, asset, inbox["addresses"])
+        inbox["groups"] = wallets.groups(conn, asset)
+        inbox["incomplete"] = imports.incomplete(conn, asset)
+        inbox["count"] += len(inbox["incomplete"])
         for item in inbox["items"]:
             if not item["event"] and not item["ignored"] and not item["stale"]:
                 item["matches"] = candidates(conn, asset, item)
@@ -480,10 +493,14 @@ def overview():
             WHERE conflict OR (stale AND event IS NOT NULL)
             OR (NOT stale AND NOT ignored AND event IS NULL) GROUP BY asset"""))
         portfolio = {c: report(history[c], year) for c in ASSETS}
+        groups = {c: wallets.groups(db, c) for c in ASSETS} if year == now.year else {}
         issues = review.checks(db, year, portfolio)
+        for coin, n in db.execute("SELECT asset,count(*) FROM incomplete WHERE done=0 GROUP BY asset"):
+            pending_counts[coin] = pending_counts.get(coin, 0) + n
+            issues.append((coin, f"Ofullständiga importrader · alla år · {n}", True))
     charts = dashboard.series(history, portfolio, year, now.month if year == now.year else 12)
     return render_template("overview.html", charts=charts, year=year, current=now.year,
-                           portfolio=portfolio, pending=pending_counts, issues=issues,
+                           portfolio=portfolio, pending=pending_counts, issues=issues, groups=groups,
                            enabled=dashboard.enabled(), auto_error=backups.AUTO_ERROR)
 
 

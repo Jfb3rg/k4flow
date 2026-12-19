@@ -15,6 +15,12 @@
 {% if enabled %}<div id="market" aria-live="polite">Hämtar marknadsvärde…</div>
 {% else %}<p>Marknadspriser är avstängda i Unraid.</p>{% endif %}
 {% endif %}
+{% if groups.BTC or groups.SOL %}
+{% from 'wallets.html' import balances %}
+<section style="margin-top:16px"><div class="line"><h2>Mina plånböcker</h2><a href="/?asset=BTC#watch">BTC</a><a href="/?asset=SOL#watch">SOL</a></div>
+{% for coin,items in groups.items() %}{{balances(coin,items)}}{% endfor %}
+<p><small>Bekräftade saldon från nätverket vid angiven tid för namngivna adresser. Journalen och K4 bygger på dina bokförda transaktioner.</small></p></section>
+{% endif %}
 <div class="panels">
 <section>
 <div class="line"><h1>Utveckling · {{year}}</h1>

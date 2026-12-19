@@ -20,6 +20,8 @@ KINDS = {
 
 
 def schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS incomplete (
+        id TEXT PRIMARY KEY, asset TEXT, payload TEXT, done INTEGER DEFAULT 0)""")
     db.execute("""CREATE TABLE IF NOT EXISTS evidence (
         asset TEXT, txid TEXT, source TEXT, original TEXT, currency TEXT, timestamp INTEGER,
         PRIMARY KEY(asset,txid))""")
@@ -43,6 +45,18 @@ def preview(db, records, save=False):
     seen = set()
     reserved = set()
     for r in records:
+        if r.get("month") or r.get("both"):
+            key = digest(r)
+            prior = db.execute("SELECT 1 FROM incomplete WHERE id=?", (key,)).fetchone()
+            status = "Redan inläst" if prior or key in seen else "Behöver granskas"
+            seen.add(key)
+            if save and status == "Behöver granskas":
+                db.execute("INSERT INTO incomplete(id,asset,payload) VALUES(?,?,?)",
+                           (key, r["asset"], json.dumps(r)))
+            results.append(dict(r, status=status, eligible=False, ref=r["location"],
+                                units=Decimal(r["atoms"]).scaleb(-ASSETS[r["asset"]]),
+                                when=r.get("month") or datetime.fromtimestamp(r["timestamp"], TZ).strftime("%Y-%m-%d %H:%M")))
+            continue
         asset, stamp, fee = r["asset"], int(r["timestamp"]), int(r["fee"])
         kind = KINDS[r["kind"]]
         qty = int(r["atoms"])
@@ -182,7 +196,7 @@ def book_verified(db, preview):
 
     from .ledger import amount
 
-    for r in sorted(preview, key=lambda x: x["timestamp"]):
+    for r in sorted(preview, key=lambda x: x["timestamp"] or 0):
         if not r["eligible"]:
             continue
         txid = r["target"]
@@ -227,3 +241,80 @@ def book_verified(db, preview):
             != 1
         ):
             raise ValueError("Kopplingen ändrades. Läs in filen igen.")
+
+
+def month_hits(db, row):
+    """Suggest observed transactions, never guess a calendar day from the month."""
+    if not row.get("month") or row["kind"] not in ("Köp", "Sälj"):
+        return []
+    qty = row["atoms"] if row["kind"] == "Köp" else -row["atoms"]-row["fee"]
+    hits = []
+    for hit in db.execute("""SELECT txid,timestamp FROM inbox
+            WHERE asset=? AND atoms=? AND fee=? AND kind=? AND NOT ignored AND NOT stale
+            AND NOT conflict AND event IS NULL AND txid NOT LIKE 'fil-%'""",
+            (row["asset"], qty, row["fee"], KINDS[row["kind"]])):
+        if row["txid"] and hit["txid"] != row["txid"]:
+            continue
+        local = datetime.fromtimestamp(hit["timestamp"], TZ)
+        if local.strftime("%Y-%m") == row["month"]:
+            hits.append(dict(hit, when=local.strftime("%Y-%m-%d %H:%M")))
+    return hits
+
+
+def incomplete(db, asset):
+    result = []
+    for item in db.execute("SELECT id,payload FROM incomplete WHERE asset=? AND done=0", (asset,)):
+        row = json.loads(item["payload"])
+        row.update(id=item["id"], units=Decimal(row["atoms"]).scaleb(-ASSETS[asset]),
+                   when=row.get("month") or datetime.fromtimestamp(row["timestamp"], TZ).strftime("%Y-%m-%d"))
+        row["hits"] = month_hits(db, row)
+        row["related"] = []
+        if row.get("month") and row["kind"] in ("Köp", "Sälj"):
+            for other in db.execute("""SELECT id, stamp, sek FROM events
+                    WHERE asset=? AND NOT cancelled AND kind=? AND atoms=? AND fee_atoms=?
+                    AND substr(stamp,1,7)=?""",
+                    (asset, row["kind"], row["atoms"], row["fee"], row["month"])):
+                row["related"].append(f"Journalpost {other['id']} · {other['stamp']} · {other['sek']} SEK")
+            signed = row["atoms"] if row["kind"] == "Köp" else -row["atoms"]-row["fee"]
+            for other in db.execute("""SELECT e.* FROM evidence e JOIN inbox i
+                    ON i.asset=e.asset AND i.txid=e.txid WHERE i.asset=? AND i.kind=? AND i.atoms=?
+                    AND i.fee=? AND NOT i.ignored AND NOT i.stale AND i.event IS NULL""",
+                    (asset, KINDS[row["kind"]], signed, row["fee"])):
+                local = datetime.fromtimestamp(other["timestamp"], TZ)
+                if local.strftime("%Y-%m") == row["month"]:
+                    row["related"].append(f"{other['source']} · {local:%Y-%m-%d %H:%M} · {other['original']} {other['currency']}")
+        result.append(row)
+    return result
+
+
+def resolve(db, asset, form):
+    from .readers import when
+
+    db.execute("BEGIN IMMEDIATE")
+    saved = db.execute("SELECT payload FROM incomplete WHERE id=? AND asset=? AND done=0",
+                       (form["resolve"], asset)).fetchone()
+    if not saved:
+        raise ValueError("Raden har redan hanterats.")
+    row = json.loads(saved[0])
+    if not form.get("handled"):
+        if row.get("both") and not form.get("accept_side"):
+            raise ValueError("Kontrollera vilket antal som stämmer innan du fortsätter.")
+        if row.get("month"):
+            if form.get("hit"):
+                hit = next((h for h in month_hits(db, row) if h["txid"] == form["hit"]), None)
+                if not hit:
+                    raise ValueError("Matchningen ändrades. Läs in sidan igen.")
+                row.update(timestamp=hit["timestamp"], txid=hit["txid"])
+            else:
+                day = form.get("day", "")
+                if not day.startswith(row["month"] + "-") or len(day) != 10:
+                    raise ValueError("Välj en dag i angiven månad eller lämna raden öppen.")
+                row["timestamp"] = when(day)
+            if row["timestamp"] > datetime.now(TZ).timestamp():
+                raise ValueError("Datumet ligger i framtiden.")
+        for key in ("month", "both", "amounts", "location"):
+            row.pop(key, None)
+        status = preview(db, [row], True)[0]["status"]
+        if status not in ("Ny", "Kopplas"):
+            raise ValueError("Möjlig dubblett eller konflikt. Kontrollera journal och inkorg först.")
+    db.execute("UPDATE incomplete SET done=1 WHERE id=?", (form["resolve"],))

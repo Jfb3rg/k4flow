@@ -18,6 +18,23 @@
 {% if watch_saved %}<p role="status" class="ok">{{'Bevakningen är sparad. Synk har begärts.' if inbox.addresses else 'Bevakningen har stoppats.'}}</p>{% endif %}
 {% if inbox.failed %}<p role="alert" class="loss">Synken misslyckades. Historiken kan vara ofullständig. Nästa försök sker automatiskt.</p>{% endif %}
 {% if inbox.addresses %}
+{% from 'wallets.html' import balances %}
+<section>
+<h2>Mina plånböcker · {{asset}}</h2>
+{{balances(asset, inbox.groups)}}
+<details {{'open' if not inbox.groups or request.form.save_wallets is defined}}>
+<summary>Namnge plånböcker</summary>
+<p>Ge adresser och kontonycklar som hör ihop samma namn, till exempel Exodus. Töm namnet för att ta bort grupperingen. Själva bevakningen ligger kvar.</p>
+<form method="post">{{auth()}}
+{% for field in inbox.fields %}
+<label class="wide">{{field.label}}<br><code>{{field.first}}</code>
+<input name="{{field.key}}" maxlength="40" style="width:100%" value="{{request.form.get(field.key,field.name)}}" placeholder="Plånbokens namn" autocomplete="off"></label>
+{% endfor %}
+<button class="primary" name="save_wallets" value="1">Spara namn och synka</button>
+</form>
+</details>
+<small>Saldo vid senaste lyckade hämtning. Vid saknat saldo, kontrollera synken och att samma adress inte finns i olika grupper. Namn sparas lokalt.</small>
+</section>
 <form method="post">{{auth()}}<button name="refresh">Synka nu</button>
 <small>{{inbox.addresses|length}} {{ "adress" if inbox.addresses|length==1 else "adresser" }} · Intervall {{inbox.interval // 60}} min{% if inbox.interval % 60 %} {{inbox.interval % 60}} s{% endif %} · Ladda om sidan för nytt resultat</small></form>
 {% endif %}
@@ -31,6 +48,7 @@
 <button name="save_addresses">{{'Kontrollera och spara' if asset=='BTC' else 'Spara och starta bevakning'}}</button>
 <small>Töm fältet och spara för att stoppa. Tidigare poster finns kvar.</small>
 </form></details>
+{% include 'incomplete.html' %}
 {% if inbox['items'] %}<h2>Inkorg · Alla år</h2>
 <small>Separat från K4. Kontrollera typ och eventuell överlappning med startsaldo eller journal innan du bokför.</small>{% endif %}
 {% for i in inbox['items'] %}

@@ -76,7 +76,7 @@ def first(spec: str) -> str:
     return _address(purpose, key.child(0), 0)
 
 
-def _used(base, address):
+def _used(base, address, stats=None):
     try:
         reply = chains._fetch(f"{base}/address/{quote(address, safe='')}")
         counts = [reply[part]["tx_count"] for part in ("chain_stats", "mempool_stats")]
@@ -86,10 +86,12 @@ def _used(base, address):
         raise
     except Exception:
         raise chains.ChainError("Ogiltigt svar från BTC-nod") from None
+    if stats is not None and sum(counts):
+        stats[address] = reply["chain_stats"]
     return sum(counts) > 0
 
 
-def discover(specs: set[str], base: str, gap: int = 20) -> set[str]:
+def discover(specs: set[str], base: str, gap: int = 20, stats=None) -> set[str]:
     """Söker mottagnings- (0) och växelkedjan (1) tills `gap` oanvända adresser i rad.
 
     Returnerar använda adresser (bekräftade eller i mempool). Endast adresser skickas.
@@ -108,7 +110,7 @@ def discover(specs: set[str], base: str, gap: int = 20) -> set[str]:
                 if index >= MAX_INDEX:
                     raise chains.ChainError("För många adresser i BTC-konto")
                 address = _address(purpose, branch, index)
-                if _used(base, address):
+                if _used(base, address, stats):
                     found.add(address)
                     unused = 0
                 else:

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import base58
 from embit.script import address_to_scriptpubkey
 
-from . import discovery, prices
+from . import discovery, prices, wallets
 from .ledger import ASSETS
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -29,6 +29,7 @@ INTERVAL = max(60, int(os.getenv("SYNC_SECONDS", "600")))
 
 
 def schema(db):
+    wallets.schema(db)
     db.execute("""CREATE TABLE IF NOT EXISTS watches (
         asset TEXT PRIMARY KEY, addresses TEXT, success INTEGER, failed INTEGER DEFAULT 0)""")
     db.execute("""CREATE TABLE IF NOT EXISTS inbox (
@@ -78,6 +79,9 @@ def configure(db, asset, raw):
     try:
         # A new ownership set changes net amounts. Require review of existing links.
         with db:
+            for spec in set(wallets.labels(db, asset)) - values:
+                db.execute("DELETE FROM wallets WHERE asset=? AND spec=?", (asset, spec))
+            db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=?", (asset,))
             db.execute(
                 "INSERT OR REPLACE INTO watches(asset,addresses) VALUES (?,?)",
                 (asset, " ".join(sorted(values))),
@@ -114,13 +118,20 @@ def sync(connect):
                         }
                     fetch = chains.btc if asset == "BTC" else chains.sol
                     explicit = set(watch["addresses"].split())
+                    named = wallets.labels(db, asset)
+                    members = {s: {s} for s in explicit}
+                    stats = {}
                     if asset == "BTC":
                         specs = {v for v in explicit if ":" in v}
                         if specs:
                             base = os.getenv("BTC_API") or "https://mempool.space/api"
-                            explicit = (explicit - specs) | discovery.discover(
-                                specs, base, int(os.getenv("BTC_GAP", "20"))
-                            )
+                            gap = int(os.getenv("BTC_GAP", "20"))
+                            if named:
+                                for spec in specs:
+                                    members[spec] = discovery.discover({spec}, base, gap, stats)
+                                explicit = set().union(*members.values())
+                            else:
+                                explicit = (explicit - specs) | discovery.discover(specs, base, gap)
                             known.clear()
                     records = list(fetch(explicit, known))
                     with db:
@@ -182,6 +193,13 @@ def sync(connect):
                             "UPDATE watches SET success=?,failed=0 WHERE asset=?",
                             (int(time.time()), asset),
                         )
+                    if named:
+                        try:
+                            with db:
+                                wallets.update(db, asset, members, stats)
+                        except Exception:
+                            with db:
+                                db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=?", (asset,))
                 except Exception:
                     # Do not log request URLs, which may contain personal addresses.
                     with db:
