@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.6.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.6.0)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.6.1](https://github.com/Jfb3rg/k4flow/releases/tag/v0.6.1)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.6.1
+
+Vid import från Krypto-K4 och vanliga Excel-tabeller hamnar BTC-antal och BTC-avgifter med delar av en satoshi under **Bevakning → Ofullständiga importrader**. Du kan kontrollera originalvärdet och rätta det i K4Flow. Övriga giltiga rader kan importeras direkt.
 
 ## Nytt i 0.6.0
 

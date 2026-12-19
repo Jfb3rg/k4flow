@@ -363,7 +363,6 @@ class KryptoK4(Base):
             (dict(A=datetime(2024, 1, 5), C="Köp", E=0.01, I=5), "kolumn G–I"),
             (dict(A=datetime(2024, 1, 5), C="Byte", E=0.01), "typen 'Byte'"),
             (dict(C="Köp", E=0.01, F=100), "datum saknas"),
-            (dict(A=datetime(2024, 1, 5), C="Köp", E=0.012345678, F=1), "decimaler"),
         ]
         for row, text in cases:
             with self.subTest(text):

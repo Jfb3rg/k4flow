@@ -154,3 +154,49 @@ class Migration(TestCase):
             self.assertIn("2024-03-08", item["related"][0])
             self.assertIsNone(item["timestamp"])
             self.assertFalse(web.rows(db, "BTC"))
+
+    def test_fractional_satoshi(self):
+        data = xlsx(lambda book: krypto_sheet(book, "BTC", [
+            dict(A="2024-01-05", C="Köp", E="0,012345678", F=100),
+            dict(A="2024-01-10", C="Köp", E=0.2, F=200),
+        ]))
+        page = self.upload(data, batch=True)
+        self.assertIn("0,012345678", page)
+        with closing(web.connect()) as db:
+            item, = imports.incomplete(db, "BTC")
+            self.assertIsNone(item["atoms"])
+            self.assertEqual(len(web.rows(db, "BTC")), 1)
+            self.assertIn("Redan inläst", self.upload(data))
+            for invalid in ("", "0", "0,012345678", "-0,1"):
+                response = self.send("/", inbox="1", resolve=item["id"], correct_atoms=invalid)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(len(imports.incomplete(db, "BTC")), 1)
+            response = self.send("/", inbox="1", resolve=item["id"], correct_atoms="0,01234567")
+            self.assertEqual(response.status_code, 303)
+            self.assertFalse(imports.incomplete(db, "BTC"))
+            self.assertEqual(db.execute("SELECT atoms FROM inbox WHERE event IS NULL").fetchone()[0], 1234567)
+            self.assertEqual(len(web.rows(db, "BTC")), 1)
+
+    def test_month_and_fractional_fee(self):
+        data = xlsx(lambda book: krypto_sheet(book, "BTC", [
+            dict(A="2024-04", C="Sälj", G=0.123456789, H=0.000000019, I=300),
+        ]))
+        self.assertIn("0,000000019", self.upload(data))
+        with closing(web.connect()) as db:
+            item, = imports.incomplete(db, "BTC")
+            self.assertIsNone(item["fee"])
+            self.assertEqual(self.send("/",inbox="1",resolve=item["id"],
+                                       correct_atoms="0.12345678",correct_fee="0.00000002").status_code,303)
+            corrected, = imports.incomplete(db,"BTC")
+            self.assertIsNone(corrected["timestamp"])
+            self.assertEqual(corrected["fee"],2)
+            self.assertFalse(db.execute("SELECT 1 FROM inbox").fetchone())
+            self.assertEqual(self.send("/",inbox="1",resolve=item["id"],day="2024-04-04").status_code,303)
+            self.assertEqual(db.execute("SELECT atoms FROM inbox").fetchone()[0],-12345680)
+
+    def test_precision_in_regular_workbook(self):
+        def build(book):
+            ws = book.create_sheet("BTC")
+            ws.append(["Datum","Typ","Antal BTC","Belopp SEK"])
+            ws.append(["2024-01-03","Köp",0.000000009,200])
+        self.assertIn("Fler än 8 decimaler", self.upload(xlsx(build)))

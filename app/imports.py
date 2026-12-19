@@ -37,6 +37,12 @@ def digest(value):
     ).hexdigest()
 
 
+def review_units(row):
+    if row["atoms"] is None:
+        return Decimal(row["precision"]["atoms"])
+    return Decimal(row["atoms"]).scaleb(-ASSETS[row["asset"]])
+
+
 def preview(db, records, save=False):
     if not records or len(records) > 5000:
         raise ValueError("Välj en fil med 1–5 000 händelser.")
@@ -45,7 +51,7 @@ def preview(db, records, save=False):
     seen = set()
     reserved = set()
     for r in records:
-        if r.get("month") or r.get("both"):
+        if r.get("month") or r.get("both") or r.get("precision"):
             key = digest(r)
             prior = db.execute("SELECT 1 FROM incomplete WHERE id=?", (key,)).fetchone()
             status = "Redan inläst" if prior or key in seen else "Behöver granskas"
@@ -54,7 +60,7 @@ def preview(db, records, save=False):
                 db.execute("INSERT INTO incomplete(id,asset,payload) VALUES(?,?,?)",
                            (key, r["asset"], json.dumps(r)))
             results.append(dict(r, status=status, eligible=False, ref=r["location"],
-                                units=Decimal(r["atoms"]).scaleb(-ASSETS[r["asset"]]),
+                                units=review_units(r),
                                 when=r.get("month") or datetime.fromtimestamp(r["timestamp"], TZ).strftime("%Y-%m-%d %H:%M")))
             continue
         asset, stamp, fee = r["asset"], int(r["timestamp"]), int(r["fee"])
@@ -265,11 +271,11 @@ def incomplete(db, asset):
     result = []
     for item in db.execute("SELECT id,payload FROM incomplete WHERE asset=? AND done=0", (asset,)):
         row = json.loads(item["payload"])
-        row.update(id=item["id"], units=Decimal(row["atoms"]).scaleb(-ASSETS[asset]),
+        row.update(id=item["id"], units=review_units(row),
                    when=row.get("month") or datetime.fromtimestamp(row["timestamp"], TZ).strftime("%Y-%m-%d"))
-        row["hits"] = month_hits(db, row)
+        row["hits"] = [] if row.get("precision") else month_hits(db, row)
         row["related"] = []
-        if row.get("month") and row["kind"] in ("Köp", "Sälj"):
+        if not row.get("precision") and row.get("month") and row["kind"] in ("Köp", "Sälj"):
             for other in db.execute("""SELECT id, stamp, sek FROM events
                     WHERE asset=? AND NOT cancelled AND kind=? AND atoms=? AND fee_atoms=?
                     AND substr(stamp,1,7)=?""",
@@ -288,7 +294,7 @@ def incomplete(db, asset):
 
 
 def resolve(db, asset, form):
-    from .readers import when
+    from .readers import when, atoms_of
 
     db.execute("BEGIN IMMEDIATE")
     saved = db.execute("SELECT payload FROM incomplete WHERE id=? AND asset=? AND done=0",
@@ -297,6 +303,19 @@ def resolve(db, asset, form):
         raise ValueError("Raden har redan hanterats.")
     row = json.loads(saved[0])
     if not form.get("handled"):
+        if row.get("precision"):
+            for field in row["precision"]:
+                if field not in ("atoms", "fee"):
+                    raise ValueError("Felaktig importrad.")
+                corrected = atoms_of(form.get("correct_" + field, ""), asset)
+                if corrected is None or corrected < 0 or (field == "atoms" and not corrected):
+                    raise ValueError("Kontrollera antalet och avgiften.")
+                row[field] = corrected
+            row["previous_precision"] = row.pop("precision")
+            if row.get("month"):
+                db.execute("UPDATE incomplete SET payload=? WHERE id=?",
+                           (json.dumps(row), form["resolve"]))
+                return
         if row.get("both") and not form.get("accept_side"):
             raise ValueError("Kontrollera vilket antal som stämmer innan du fortsätter.")
         if row.get("month"):
@@ -312,7 +331,7 @@ def resolve(db, asset, form):
                 row["timestamp"] = when(day)
             if row["timestamp"] > datetime.now(TZ).timestamp():
                 raise ValueError("Datumet ligger i framtiden.")
-        for key in ("month", "both", "amounts", "location"):
+        for key in ("month", "both", "amounts", "location", "previous_precision"):
             row.pop(key, None)
         status = preview(db, [row], True)[0]["status"]
         if status not in ("Ny", "Kopplas"):

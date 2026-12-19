@@ -1,7 +1,7 @@
 """Läser importfiler till ett gemensamt radformat. Inga nätanrop.
 
 parse(data, filename) -> list[dict] med nycklarna source, asset, timestamp, kind, atoms, fee,
-original, currency, txid och ref. Allt som inte kan tolkas entydigt ger ValueError med svensk
+original, currency, txid och ref. Excel-rader med bråkdelar av satoshi sparas för granskning. Övriga formatfel ger ValueError med svensk
 förklaring och radnummer. Inga rader hoppas över tyst och inga belopp gissas.
 
 Konventioner
@@ -125,7 +125,7 @@ def number(value, strict=False):
     return result
 
 
-def atoms_of(value, asset, strict=False, places=None, what="antalet"):
+def atoms_of(value, asset, strict=False, places=None, what="antalet", review_excel=False):
     """Heltal i minsta enhet med tecken, eller None om tomt. Avrundar aldrig bort decimaler."""
     amount = number(value, strict)
     if amount is None:
@@ -134,6 +134,8 @@ def atoms_of(value, asset, strict=False, places=None, what="antalet"):
     scaled = amount.scaleb(digits)
     whole = scaled.to_integral_value()
     if scaled != whole and not (isinstance(value, float) and abs(scaled - whole) < Decimal("0.001")):
+        if review_excel and asset == "BTC" and digits == 8 and abs(scaled) <= LIMIT[asset]:
+            return scaled
         fail(f"{what} {clip(value)} har fler än {digits} decimaler")
     if abs(whole) > LIMIT[asset]:
         fail(f"{what} {clip(value)} är orimligt stort för {asset}")
@@ -211,9 +213,14 @@ def when(value, zone_required=False):
 def entry(source, asset, stamp, kind, atoms, fee=0, original="", currency="", txid="", ref=""):
     if kind not in KINDS:
         fail(f"händelsen {kind} är okänd")
-    if not isinstance(atoms, int) or atoms <= 0:
+    precision = {}
+    if isinstance(atoms, Decimal):
+        precision["atoms"] = format(atoms.scaleb(-PLACES[asset]), "f")
+    if isinstance(fee, Decimal):
+        precision["fee"] = format(fee.scaleb(-PLACES[asset]), "f")
+    if not isinstance(atoms, (int, Decimal)) or atoms <= 0:
         fail("antal saknas eller är noll")
-    if not isinstance(fee, int) or fee < 0:
+    if not isinstance(fee, (int, Decimal)) or fee < 0:
         fail("avgiften är ogiltig")
     if original and currency not in FIATS:
         fail("valuta saknas för beloppet")
@@ -227,7 +234,9 @@ def entry(source, asset, stamp, kind, atoms, fee=0, original="", currency="", tx
     ref = "" if empty(ref) else str(ref).strip()
     if len(ref) > 200 or any(unicodedata.category(c)[0] == "C" for c in ref):
         fail("referensen är för lång eller innehåller styrtecken")
-    return dict(source=source, asset=asset, timestamp=stamp, kind=kind, atoms=atoms, fee=fee,
+    return dict(source=source, asset=asset, timestamp=stamp, kind=kind,
+                atoms=None if "atoms" in precision else atoms, fee=None if "fee" in precision else fee,
+                **({"precision": precision} if precision else {}),
                 original=original, currency=currency if currency in FIATS else "SEK", txid=txid, ref=ref)
 
 
@@ -670,7 +679,7 @@ def _krypto(sheets):
                     fail("typ saknas i kolumn C")
                 month = partial_month(d)
                 stamp = None if month else when(d)
-                e, g, h = (atoms_of(v, asset) or 0 for v in (bought, sold, fee))
+                e, g, h = (atoms_of(v, asset, review_excel=True) or 0 for v in (bought, sold, fee))
                 f, i = money_of(cost), money_of(price)
                 if min(e, g, h) < 0 or (f or 0) < 0 or (i or 0) < 0:
                     fail("negativa värden stöds inte")
@@ -695,6 +704,8 @@ def _krypto(sheets):
                     fail("justeringar kan inte importeras. Registrera dem manuellt")
                 else:
                     fail(f"typen {clip(kind)} är okänd")
+                if out[-1].get("precision"):
+                    out[-1]["location"] = sheet.label(r)
                 if month:
                     out[-1].update(month=month, location=sheet.label(r))
     return out
@@ -833,7 +844,7 @@ def _table(sheet, top, cols):
                     return atoms_of(cell(field), "BTC", places=0) or 0
                 if field == "fee" and cols[field][1] is None and number(cell(field)):
                     fail("ange avgiftens valuta i rubriken, t.ex. Avgift BTC eller Avgift SEK")
-                return atoms_of(cell(field), asset, what=LABELS[field]) or 0
+                return atoms_of(cell(field), asset, what=LABELS[field], review_excel=bool(sheet.name)) or 0
             q, into, out_, fee = qty("qty"), qty("into"), qty("out"), qty("fee")
             if q and (into or out_) or (into and out_):
                 fail("raden har både antal och in/ut eller både in och ut")
@@ -877,6 +888,8 @@ def _table(sheet, top, cols):
                 original = text_of(money)
             out.append(entry("Tabell", asset, stamp, kind, amount, fee, original, currency,
                              cell("txid"), cell("ref")))
+            if out[-1].get("precision"):
+                out[-1]["location"] = sheet.label(r)
             if inferred_out:
                 out[-1]["review"] = True
     return out
