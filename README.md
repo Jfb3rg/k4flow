@@ -6,11 +6,21 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.3.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.3.0)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.4.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.4.0)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
 
-## Nytt i 0.3.0
+## Nytt i 0.4.0
+
+[Översikt på mobil](docs/oversikt-mobil.png) · [Översikt på dator](docs/oversikt.png). Bilderna visar påhittade affärer.
+
+- Öppna **Översikt** i journalen. Välj år och växla diagrammet mellan kvarvarande omkostnad, realiserat resultat, BTC och SOL. Tryck på en månad för exakt värde. Saldo och omkostnad förs vidare till nästa månad. Resultatet gäller varje månad för sig.
+- Under innevarande år hämtar översikten BTC och SOL i SEK från CoinGecko var femte minut när sidan visas. Förfrågan innehåller tillgångarna och valutan. Adresser, antal och transaktioner stannar i K4Flow. Sätt `MARKET_PRICES=0` i Unraid för att stänga av både aktuella priser och historiska prisförslag.
+- Orealiserat resultat beräknas som marknadsvärde minus kvarvarande omkostnad. Kurser äldre än 15 minuter förkastas. Vid saknad kurs för ett innehav döljs totalsumman. Diagrammen bygger på journalen och visar ingen historisk marknadskurs.
+- **Hämta Excel** i årsrapporten ger en arbetsbok för valt år med ingående saldo och underlag för beräkningarna. Tidigare affärer påverkar omkostnaden, men endast valt års rader exporteras. Alla år finns fortfarande i journalens export. Granska öppna frågor i båda inkorgarna.
+- **Inställningar** samlar tema, länkar till bevakning, backupplats och status för notiser. Intervall och prishämtning styrs i Unraid.
+
+## Tidigare i 0.3.0
 
 - Unraid-mallen använder `ghcr.io/jfb3rg/k4flow:latest`. Uppdatera från Docker-vyn när du vill byta version.
 - Öppna **BTC + SOL** för att se båda saldona, kvarvarande omkostnader och årets sammanlagda realiserade resultat.
@@ -100,7 +110,7 @@ Välj **Importera Excel eller CSV**. Granska tid, valuta, antal, belopp, avgift 
 
 [Visa sidan med testdata](docs/kopior.png)
 
-Klicka på **Säkerhetskopior** och **Skapa kopia nu**. Vid första synkcykeln varje dag med innehåll i journal, inkorg eller bevakningslista skapas en SQLite-kopia i vald mapp (standard `/data/backups`). De 14 senaste automatiska kopiorna sparas. Manuella kopior och skyddskopior ligger kvar. Bevaka ledigt utrymme. Kopiera regelbundet en fil till en annan skyddad enhet. Lokala kopior på samma volym skyddar inte vid diskfel.
+Klicka på **Inställningar → Säkerhetskopior** och **Skapa kopia nu**. Vid första synkcykeln varje dag med innehåll i journal, inkorg eller bevakningslista skapas en SQLite-kopia i vald mapp (standard `/data/backups`). De 14 senaste automatiska kopiorna sparas. Manuella kopior och skyddskopior ligger kvar. Bevaka ledigt utrymme. Kopiera regelbundet en fil till en annan skyddad enhet. Lokala kopior på samma volym skyddar inte vid diskfel.
 
 Kopior är **okrypterade**. De innehåller journalen för alla år, bevakade adresser och publika kontonycklar, inkorg, importkopplingar och kursdata. Tillfälliga importförhandsvisningar, inloggningslösenord och URL:er för notiser ingår inte. Använd endast egna skyddade kopior. Filnamnets SHA-256 upptäcker skadade filer men bevisar inte vem som skapat dem.
 

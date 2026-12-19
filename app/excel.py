@@ -12,7 +12,7 @@ from .ledger import ASSETS, money, report
 LOCK = threading.Lock()
 
 
-def workbook(db):
+def workbook(db, selected_year=None):
     wb = Workbook()
     summary = wb.active
     summary.title = "K4-utkast"
@@ -58,6 +58,12 @@ def workbook(db):
             "Förlust",
         ]
     )
+    if selected_year:
+        annual = wb.create_sheet("Årsöversikt", 0)
+        wb.active = annual
+        annual.append(["Inkomstår", "Tillgång", "Ingående saldo", "Köpt", "Sålt",
+                       "Avgifter i krypto", "Utgående saldo", "Omkostnad kvar SEK",
+                       "Realiserat SEK", "Status"])
     for asset in ASSETS:
         sheet = wb.create_sheet(asset)
         sheet.append(
@@ -83,8 +89,13 @@ def workbook(db):
             "SELECT * FROM events WHERE asset=? AND cancelled=0 ORDER BY instant,id",
             (asset,),
         ).fetchall()
-        for year in sorted({int(r["stamp"][:4]) for r in rows}):
+        years = [selected_year] if selected_year else sorted({int(r["stamp"][:4]) for r in rows})
+        for year in years:
             d = report(rows, year)
+            if selected_year:
+                annual.append([year, asset, d["opening"], d["bought"], d["sold"],
+                               d["fees"], d["qty"], money(d["cost"]),
+                               money(d["result"]), "Preliminärt utkast"])
             n = summary.max_row + 1
             summary.append(
                 [

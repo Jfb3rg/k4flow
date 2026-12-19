@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K4Flow · Översikt {{year}}</title>
+{% include 'style.html' %}
+<link rel="stylesheet" href="/static/overview.css">
+<body>
+<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
+<a class="push" href="/kopior">Inställningar</a>{% include 'theme.html' %}</header>
+<nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}" aria-current="true">Översikt</a>
+<form class="push"><label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label></form></nav>
+<main>
+{% if auto_error %}<p role="alert" class="loss">Automatisk säkerhetskopiering misslyckades. Kontrollera backupplatsen.</p>{% endif %}
+{% if year==current %}
+{% if enabled %}<div id="market" aria-live="polite">Hämtar marknadsvärde…</div>
+{% else %}<p>Marknadspriser är avstängda i Unraid.</p>{% endif %}
+{% endif %}
+<div class="panels">
+<section>
+<div class="line"><h1>Utveckling · {{year}}</h1>
+<label>Visa <select id="measure">{% for chart in charts %}<option value="{{chart.key}}">{{chart.title}}</option>{% endfor %}</select></label></div>
+{% for chart in charts %}
+<div data-chart="{{chart.key}}" {{'hidden' if not loop.first}}>
+<small>{{'Realiserat per månad' if chart.key=='result' else 'Kvarvarande omkostnad' if chart.key=='cost' else 'Innehav'}} · {{chart.unit}}</small>
+<div class="plot">
+<div class="axis" style="bottom:{{chart.zero}}%"></div>
+{% for b in chart.bars %}
+<button class="column" aria-label="{{b.month}} {{b.value|fmt}} {{chart.unit}}" aria-pressed="{{'true' if loop.last else 'false'}}">
+<span style="bottom:{{b.bottom}}%;height:{{b.height}}%" class="{{'negative' if b.value<0}}"></span>
+<small>{{b.month}}</small></button>
+{% endfor %}
+</div>
+<output>{{chart.bars[-1].month}} {{chart.bars[-1].value|fmt}} {{chart.unit}}</output>
+</div>
+{% endfor %}
+<small>Välj månad för exakt värde. Senaste månaden visar hittills registrerade poster.</small>
+</section>
+<section class="year">
+<h2>Årsrapport · {{year}}</h2>
+<small>Realiserat resultat i SEK</small>
+{% set result=portfolio.values()|sum(attribute='result') %}
+<b class="sum {{'loss' if result<0 else 'ok'}}">{{'+' if result>0}}{{result|fmt(2)}} kr</b>
+{% for coin,d in portfolio.items() %}
+<div class="line"><b>{{coin}}</b><span>{{d.result|fmt(2)}} kr</span></div>
+<small>Saldo {{d.qty|fmt}} {{coin}} · Omkostnad {{d.cost|fmt(2)}} kr</small>
+{% endfor %}
+<a class="primary" href="/utkast.xlsx?year={{year}}">Hämta Excel · {{year}}</a>
+<small>Preliminärt underlag från journalen. Marknadspriser ingår inte.</small>
+</section>
+</div>
+<section class="review"><div class="line"><h2>Att granska · Alla år</h2>
+{% for coin in portfolio %}<a href="/?asset={{coin}}&year={{year}}#watch">{{coin}} · {{pending.get(coin,0)}}</a>{% endfor %}</div>
+<small>Öppna inkorgen för respektive valuta. Obekräftade poster ingår inte i beräkningarna.</small></section>
+</main><footer>K4Flow {{version}} · Testversion</footer>
+<script src="/static/overview.js"></script>
+</body></html>

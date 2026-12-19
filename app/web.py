@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import excel, imports, prices, watch, backups, alerts
+from . import dashboard, excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -429,13 +429,48 @@ def index():
         conn.close()
 
 
-@app.get("/utkast.xlsx")
-def download():
+def selected_year():
+    now = datetime.now(TZ)
+    raw = request.args.get("year", str(now.year))
+    if not raw.isdecimal() or len(raw) != 4 or not 2009 <= int(raw) <= now.year:
+        abort(400)
+    return int(raw)
+
+
+@app.get("/oversikt")
+def overview():
+    year = selected_year()
+    now = datetime.now(TZ)
     with closing(connect()) as db:
         db.execute("BEGIN")
-        data = excel.workbook(db)
+        history = {c: rows(db, c) for c in ASSETS}
+        pending_counts = dict(db.execute("""SELECT asset, count(*) FROM inbox
+            WHERE conflict OR (stale AND event IS NOT NULL)
+            OR (NOT stale AND NOT ignored AND event IS NULL) GROUP BY asset"""))
+    portfolio = {c: report(history[c], year) for c in ASSETS}
+    charts = dashboard.series(history, portfolio, year, now.month if year == now.year else 12)
+    return render_template("overview.html", charts=charts, year=year, current=now.year,
+                           portfolio=portfolio, pending=pending_counts,
+                           enabled=dashboard.enabled(), auto_error=backups.AUTO_ERROR)
+
+
+@app.get("/marknad")
+def market_view():
+    quotes = dashboard.spot()
+    with closing(connect()) as db:
+        db.execute("BEGIN")
+        portfolio = {c: report(rows(db, c), datetime.now(TZ).year) for c in ASSETS}
+    return render_template("market.html", market=dashboard.valuation(portfolio, quotes))
+
+
+@app.get("/utkast.xlsx")
+def download():
+    year = selected_year() if "year" in request.args else None
+    with closing(connect()) as db:
+        db.execute("BEGIN")
+        data = excel.workbook(db, year)
     return send_file(
-        BytesIO(data), download_name="K4Flow-utkast.xlsx", as_attachment=True
+        BytesIO(data), download_name=f"K4Flow-{year or 'utkast'}.xlsx", as_attachment=True
     )
 
 
@@ -559,6 +594,8 @@ def copies():
         return render_template(
             "copies.html",
             files=files,
+            market_enabled=dashboard.enabled(),
+            sync_seconds=watch.INTERVAL,
             external=backups.external_selected(DB),
             error=error,
             auto_error=backups.AUTO_ERROR,

@@ -1,0 +1,16 @@
+{% macro kr(value, signed=false) -%}
+{% if value is none %}—{% else %}{{'+' if signed and value>0}}{{value|fmt(2)}} kr{% endif %}
+{%- endmacro %}
+<div class="tiles" data-ttl="{{market.ttl}}">
+<section><small>Marknadsvärde nu</small><b>{{kr(market.total)}}</b><small>BTC + SOL · journalens saldo</small></section>
+<section><small>Kvarvarande omkostnad</small><b>{{kr(market.cost)}}</b><small>För båda tillgångarna</small></section>
+<section><small>Orealiserat resultat</small><b class="{{'loss' if market.change is not none and market.change<0 else 'ok' if market.change is not none else ''}}">{{kr(market.change,true)}}</b><small>Marknadsvärde minus omkostnad</small></section>
+</div>
+<div class="quotes">
+{% for coin,x in market.coins.items() %}
+<div><strong>{{coin}}</strong> · {{kr(x.price)}} <small>{{'kl. ' ~ x.time if x.time else 'Kurs saknas'}}</small><br>
+<small>{{x.qty|fmt}} {{coin}} · Värde {{kr(x.value)}} · Orealiserat {{kr(x.change,true)}}</small></div>
+{% endfor %}
+</div>
+<small>CoinGecko · Svensk tid · Uppdateras var femte minut. Kurser äldre än 15 minuter visas inte.</small>
+{% if market.total is none %}<p class="warn">En kurs saknas. Totalt marknadsvärde och orealiserat resultat visas när alla innehav har en kurs.</p>{% endif %}
