@@ -115,3 +115,19 @@ def discover(specs: set[str], base: str, gap: int = 20) -> set[str]:
                     unused += 1
                 index += 1
     return found
+
+
+def preview(raw):
+    """Call after validating the entire BTC list. Keep the user's input order."""
+    cards = []
+    for index, value in enumerate(raw.replace(",", " ").split()):
+        key = value.split(":")[-1]
+        if not key.startswith(("xpub", "ypub", "zpub")):
+            continue
+        purpose, _ = _parse(value)
+        formats = (44, 49, 84, 86) if key.startswith("xpub") else (purpose,)
+        cards.append(dict(
+            index=index, label=key[:10] + "…" + key[-5:],
+            options={str(n): first(f"{n}:{key}") for n in formats},
+        ))
+    return cards

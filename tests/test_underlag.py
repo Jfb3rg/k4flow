@@ -21,7 +21,7 @@ class Underlag(TestCase):
         r = self.post(inbox="1", save_addresses="1", addresses=ZPUB84)
         self.assertIn(FIRST[84][0], r.text)
         self.assertEqual(
-            self.post(inbox="1", save_addresses="1", addresses=ZPUB84).status_code, 303
+            self.post(inbox="1", save_addresses="1", addresses=ZPUB84, confirm_keys="1", format_0="84").status_code, 303
         )
         with (
             patch("app.discovery.discover", return_value={BTC}),

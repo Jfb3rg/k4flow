@@ -314,16 +314,31 @@ def candidates(db, asset, item):
 
 def inbox_action(db, asset, f):
     if "save_addresses" in f:
-        values = watch.addresses(asset, f["addresses"])
-        specs = sorted(v for v in values if ":" in v)
-        if specs and session.get("checked") != imports.digest(sorted(values)):
-            session["checked"] = imports.digest(sorted(values))
-            raise ValueError(
-                "Kontrollera första adressen mot din plånbok och spara igen för att starta. "
-                + " · ".join(watch.discovery.first(v) for v in specs)
-            )
+        raw = f["addresses"]
+        if len(raw) > 8192 or len(raw.replace(",", " ").split()) > 40:
+            raise ValueError("Ange högst 40 adresser eller kontonycklar.")
+        watch.addresses(asset, raw)
+        cards = watch.discovery.preview(raw) if asset == "BTC" else []
+        entries = raw.replace(",", " ").split()
+        if cards:
+            signature = imports.digest(entries)
+            g.key_cards = cards
+            if not f.get("confirm_keys") or session.get("checked") != signature:
+                session["checked"] = signature
+                return
+            for card in cards:
+                index = card["index"]
+                choice = f.get(f"format_{index}")
+                if choice not in card["options"]:
+                    raise ValueError("Välj den första mottagaradressen för varje konto.")
+                entries[index] = choice + ":" + entries[index].split(":")[-1]
+            raw = "\n".join(entries)
+        elif f.get("confirm_keys") or "recheck" in f:
+            raise ValueError("Listan ändrades. Kontrollera adresserna igen.")
+        watch.configure(db, asset, raw)
         session.pop("checked", None)
-        watch.configure(db, asset, f["addresses"])
+        session["watch_saved"] = asset
+        g.key_cards = []
         watch.WAKE.set()
     elif "refresh" in f:
         if not watch.LOCK.locked():
@@ -404,6 +419,9 @@ def index():
                     else:
                         target = insert(conn, asset, now)
                     report(rows(conn, asset), now.year)
+                if g.get("key_cards"):
+                    return render_template("confirm_keys.html", cards=g.key_cards,
+                                           error=None, token=session["token"])
                 if "inbox" not in request.form:
                     session["export_error"] = not excel.refresh(conn, DB)
                 session.pop("token", None)
@@ -416,6 +434,9 @@ def index():
             except sqlite3.IntegrityError:
                 error = "Posten är redan registrerad. Ladda om sidan."
                 session.pop("token", None)
+        if g.get("key_cards"):
+            return render_template("confirm_keys.html", cards=g.key_cards,
+                                   error=error, token=session["token"])
         conn.execute("BEGIN")
         portfolio = {coin: report(rows(conn, coin), year) for coin in ASSETS}
         inbox = watch.view(conn, asset)
@@ -426,6 +447,7 @@ def index():
             "index.html",
             auto_error=backups.AUTO_ERROR,
             inbox=inbox,
+            watch_saved=session.pop("watch_saved", None) == asset,
             asset=asset,
             year=year,
             current=now.year,

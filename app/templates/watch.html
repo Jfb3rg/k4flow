@@ -15,6 +15,7 @@
 <details id="watch" {% if request.form.inbox or request.form.txid %}open{% endif %}>
 <summary><b>Bevakning · {{asset}}</b><span class="warn">{{inbox.count}} att granska</span>
 <small>{{'Synkar…' if inbox.busy else 'Synkfel' if inbox.failed else 'Senast ' ~ inbox.last if inbox.last else 'Inväntar synk' if inbox.addresses else 'Lägg till adresser'}}</small></summary>
+{% if watch_saved %}<p role="status" class="ok">{{'Bevakningen är sparad. Synk har begärts.' if inbox.addresses else 'Bevakningen har stoppats.'}}</p>{% endif %}
 {% if inbox.failed %}<p role="alert" class="loss">Synken misslyckades. Historiken kan vara ofullständig. Nästa försök sker automatiskt.</p>{% endif %}
 {% if inbox.addresses %}
 <form method="post">{{auth()}}<button name="refresh">Synka nu</button>
@@ -23,11 +24,11 @@
 <details {% if not inbox.addresses or request.form.addresses %}open{% endif %}>
 <summary>Hantera publika adresser</summary>
 <p>Adresserna sparas lokalt och skickas vid synk till {{'din konfigurerade nod' if inbox.custom else 'mempool.space' if asset=='BTC' else 'Solanas publika RPC'}}. Tjänsten kan se vilka adresser du följer. Ange aldrig privata nycklar eller återställningsord. Prisförslag hämtas med tillgång och tid från Binance, Riksbanken eller CoinGecko.</p>
-{% if asset=='BTC' %}<p>Ta med alla egna adresser, inklusive växeladresser. Saknade adresser kan ge fel belopp. Ange även xpub, ypub eller zpub på kontonivå. För xpub kan du välja adressformat med prefix 44:, 49:, 84: eller 86:. Nyckeln sparas i den lokala databasen i klartext. Noden kan koppla samman härledda adresser. Kontrollera alltid första adressen mot plånboken.
+{% if asset=='BTC' %}<p>Ta med alla egna adresser, inklusive växeladresser. Saknade adresser kan ge fel belopp. Du kan också ange hela publika kontonycklar (xpub, ypub eller zpub), en per rad. I nästa steg väljer du första mottagaradressen för varje konto. Nyckeln sparas i den lokala databasen i klartext. Noden kan koppla samman härledda adresser. Kontrollera alltid första adressen mot plånboken.
 {% for first in inbox.first %}<br>Första adressen · <code>{{first}}</code>{% endfor %}</p>{% endif %}
 <form method="post">{{auth()}}
-<label class="wide">En publik {{asset}}-adress per rad<textarea name="addresses" rows="3" spellcheck="false" autocomplete="off">{{request.form.addresses if request.form.addresses and error and error.startswith('Kontrollera första') else inbox.addresses|join('\n')}}</textarea></label>
-<button name="save_addresses">Spara och starta bevakning</button>
+<label class="wide">En publik {{asset}}-adress per rad<textarea name="addresses" rows="3" spellcheck="false" autocomplete="off">{{inbox.addresses|join('\n')}}</textarea></label>
+<button name="save_addresses">{{'Kontrollera och spara' if asset=='BTC' else 'Spara och starta bevakning'}}</button>
 <small>Töm fältet och spara för att stoppa. Tidigare poster finns kvar.</small>
 </form></details>
 {% if inbox['items'] %}<h2>Inkorg · Alla år</h2>

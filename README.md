@@ -6,9 +6,15 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.5.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.5.0)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.5.1](https://github.com/Jfb3rg/k4flow/releases/tag/v0.5.1)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.5.1
+
+[Se mobilflödet med tre offentliga testnycklar](docs/kontokontroll.png). Adresserna i bilden används bara för test.
+
+Välj **BTC → Bevakning → Hantera publika adresser**. Behåll tidigare adresser du vill fortsätta bevaka. Ange en fullständig publik kontonyckel per rad i din egen K4Flow-installation. Tryck **Kontrollera och spara**. Varje konto visas i inmatningsordning med en förkortad nyckel. Välj den adress som stämmer exakt med kontots första externa mottagaradress (0/0). Den aktuella mottagaradressen i plånboken kan ha ett annat index. Om ingen adress stämmer, avbryt. Välj annars **Bekräfta och starta bevakning**. En sparad lista ersätter tidigare BTC-bevakning.
 
 ## Nytt i 0.5.0
 
@@ -83,7 +89,7 @@ En bekräftelse räcker för BTC. Redan sparade transaktioner kontrolleras inte 
 
 ## Publik BTC-kontonyckel
 
-Använd endast en publik mainnet-nyckel på kontonivå (djup 3). Välj rätt adressformat för respektive plånbok. Appen tolkar xpub som BIP44, ypub som BIP49 och zpub som BIP84. Ett uttryckligt prefix, exempelvis `84:xpub…` eller `86:xpub…`, väljer adressformat för en xpub. Kontrollera första mottagaradressen mot plånboken innan andra trycket på Spara. Testa först med offentliga testvektorer. Stödet har inte verifierats mot en verklig Exodus-plånbok.
+Använd endast en publik mainnet-nyckel på kontonivå (djup 3). Välj rätt adressformat för respektive plånbok. För xpub visas BIP44, BIP49, BIP84 och BIP86. För ypub visas BIP49 och för zpub BIP84. Den sparade nyckeln normaliseras till det valda formatet. Testa först med offentliga testvektorer. Stödet har inte verifierats mot en verklig Exodus-plånbok.
 
 Sökningen går igenom mottagning och växel till 20 oanvända adresser i följd per gren. Ange `BTC_GAP` mellan 1 och 1000 för att ändra detta. Sökningen avbryts vid 5000 adresser per gren. Kontonyckeln lagras i klartext lokalt och skickas aldrig till Esplora. Noden kan korrelera enskilda adressfrågor. Använd helst en egen nod och skydda data, webbsession och säkerhetskopior.
 

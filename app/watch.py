@@ -45,6 +45,8 @@ def addresses(asset, raw):
         if asset == "BTC" and (
             value.startswith(("xpub", "ypub", "zpub")) or ":" in value
         ):
+            if len(value.split(":")[-1]) < 100 and value.split(":")[-1].startswith(("xpub", "ypub", "zpub")):
+                raise ValueError("Kontonyckeln är för kort. Klistra in hela den publika nyckeln i K4Flow.")
             normalized.add(discovery.normalize(value))
             continue
         normalized.add(value)
