@@ -28,6 +28,7 @@ from .rates import quote
 
 TZ = ZoneInfo("Europe/Stockholm")
 app = Flask(__name__)
+app.jinja_env.globals["public_btc_node"] = not os.getenv("BTC_API")
 app.jinja_env.globals["version"] = (Path(__file__).resolve().parent.parent / "VERSION").read_text().strip()
 app.config.update(
     SECRET_KEY=secrets.token_bytes(32),
@@ -402,13 +403,24 @@ def identify():
     if not entries or len(raw) > 8192 or session.get("checked") != imports.digest(entries):
         abort(409)
     try:
+        if "receiving" in request.form:
+            address = request.form["receiving"].strip()
+            if not 14 <= len(address) <= 90 or not address.isalnum():
+                abort(400)
+            watch.addresses("BTC", address)
+            if not PROBE_LIMIT.acquire(False):
+                abort(429)
+            try:
+                return {"matches": watch.discovery.match_receiving(entries, address)}
+            finally:
+                PROBE_LIMIT.release()
         index = int(request.form["index"])
         purpose = int(request.form["purpose"])
         step = int(request.form["step"])
         if not 0 <= index < len(entries):
             abort(400)
         if not PROBE_LIMIT.acquire(False):
-            abort(429)
+            return {"error": "K4Flow är upptaget."}, 429, {"Retry-After": "2"}
         try:
             state = watch.discovery.probe(entries[index], purpose, step,
                                           os.getenv("BTC_API") or "https://mempool.space/api")
@@ -416,8 +428,14 @@ def identify():
             PROBE_LIMIT.release()
     except ValueError:
         abort(400)
-    except watch.discovery.chains.ChainError:
-        return {"error": "BTC-noden kunde inte kontrolleras."}, 503
+    except watch.discovery.chains.ChainError as exc:
+        headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else {}
+        if exc.status == 429:
+            return {"error": "BTC-noden begränsar antalet anrop (HTTP 429)."}, 429, headers
+        if exc.status:
+            return {"error": f"BTC-noden svarade med HTTP {exc.status}.",
+                    "permanent": 400 <= exc.status < 500 and exc.status != 408}, 502, headers
+        return {"error": "Inget giltigt svar från BTC-noden."}, 503, headers
     return {"state": state}
 
 

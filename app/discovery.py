@@ -155,3 +155,22 @@ def preview(raw):
             options={str(n): first(f"{n}:{key}") for n in formats(value)},
         ))
     return cards
+
+
+def match_receiving(entries, address):
+    """Match a public receiving address locally, including unused accounts."""
+    prefix = "bc1q" if address.startswith("bc1q") else "bc1p" if address.startswith("bc1p") else address[:1]
+    purpose = {"1": 44, "3": 49, "bc1q": 84, "bc1p": 86}.get(prefix)
+    matches = []
+    if not purpose:
+        return matches
+    for index, value in enumerate(entries):
+        if not SYNTAX.fullmatch(value) or purpose not in formats(value):
+            continue
+        _, key = _parse(value)
+        branch = key.child(0)
+        for pos in range(20):
+            if _address(purpose, branch, pos) == address:
+                matches.append(dict(index=index, purpose=purpose, position=pos))
+                break
+    return matches

@@ -22,13 +22,20 @@ button:disabled{opacity:.6;cursor:wait}
 <body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?asset=BTC#watch" class="push">Avbryt</a>{% include 'theme.html' %}</header>
 <main><h1>Kontrollera BTC-konton · {{cards|length}}</h1>
 <p>Inget har sparats. K4Flow kan föreslå ett format per konto utifrån bekräftade transaktioner.</p>
-<section id="scan" hidden data-url="{{url_for('identify')}}" data-auto="{{ 'yes' if request.form.identify and not error else 'no' }}">
+<section id="scan" hidden data-spacing="{{500 if public_btc_node else 0}}" data-url="{{url_for('identify')}}" data-auto="{{ 'yes' if request.form.identify and not error else 'no' }}">
 <b>Automatisk identifiering</b>
 <p>Snabbsökningen testar de två första mottagaradresserna och två växeladresser per format. Utökad sökning testar upp till 20 av varje. BTC-noden kan koppla samman adresserna. Kontonycklarna stannar i K4Flow.</p>
 <button type="button" class="primary" id="quick">Identifiera automatiskt</button>
 <button type="button" id="deep">Utökad sökning</button>
-<button type="button" hidden id="stop">Avbryt sökning</button>
+<button type="button" hidden id="stop">Pausa sökning</button>
+<button type="button" hidden id="resume" class="primary">Fortsätt sökningen</button>
 <progress hidden></progress><div role="status" aria-live="polite"></div>
+<hr>
+<b>Matcha utan BTC-nod</b>
+<p>Klistra in en egen publik mottagaradress från Exodus. K4Flow jämför lokalt med de första 20 mottagaradresserna per konto. Det fungerar även utan transaktioner.</p>
+<label>Bitcoin-adress<input id="receiving" style="width:100%" maxlength="90" autocomplete="off" spellcheck="false" placeholder="1…, 3…, bc1q… eller bc1p…"></label>
+<button id="match" type="button">Matcha adress lokalt</button>
+<div id="local-result" role="status"></div>
 </section>
 <p>Jämför hela adressen med kontots första mottagaradress (0/0) i plånboken. Nästa lediga adress kan vara en annan. Om ingen stämmer, avbryt.</p>
 {% if error %}<p class="loss" role="alert">{{error}}</p>{% endif %}

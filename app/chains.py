@@ -7,6 +7,8 @@ loggas aldrig och ingår aldrig i felmeddelanden.
 """
 import json
 import logging
+from email.utils import parsedate_to_datetime
+import time
 import os
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -18,7 +20,22 @@ log = logging.getLogger(__name__)
 
 
 class ChainError(Exception):
-    pass
+    def __init__(self, message, *, status=None, retry_after=None):
+        super().__init__(message)
+        self.status = status
+        self.retry_after = retry_after
+
+
+def _retry_after(headers):
+    value = (headers or {}).get("Retry-After")
+    if not value:
+        return None
+    try:
+        if value.isdecimal():
+            return max(1, int(value))
+        return max(1, int(parsedate_to_datetime(value).timestamp() - time.time()) + 1)
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
 
 
 def _fetch(url, body=None, tries=4):
@@ -27,15 +44,17 @@ def _fetch(url, body=None, tries=4):
     for attempt in range(tries):
         if RESETTING.is_set():
             raise ChainError("Synk pausad för rensning.")
+        status = delay = None
         try:
             with urlopen(req, timeout=20) as response:
                 return json.load(response)
         except HTTPError as exc:
+            status, delay = exc.code, _retry_after(exc.headers)
             reason, retry = f"HTTP {exc.code}", exc.code == 429 or exc.code >= 500
-        except (URLError, TimeoutError, ValueError) as exc:
+        except (URLError, OSError, ValueError) as exc:
             reason, retry = type(exc).__name__, True
         if not retry or attempt == tries - 1:
-            raise ChainError(f"Kedjeanrop misslyckades ({reason})") from None
+            raise ChainError(f"Kedjeanrop misslyckades ({reason})", status=status, retry_after=delay) from None
         log.warning("Kedjeanrop misslyckades (%s), försök %d av %d", reason, attempt + 1, tries)
         RESETTING.wait(2 ** attempt)
 

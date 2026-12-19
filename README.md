@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.7.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.7.0)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.7.1](https://github.com/Jfb3rg/k4flow/releases/tag/v0.7.1)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.7.1
+
+BTC-sökningen försöker igen vid tillfälliga fel. Fortsätt en avbruten sökning på samma sida eller matcha en publik mottagaradress lokalt utan BTC-nod. [Se instruktioner för båda funktionerna](release-notes/0.7.1.md).
 
 ## Nytt i 0.7.0
 

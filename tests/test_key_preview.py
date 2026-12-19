@@ -110,3 +110,33 @@ class KeyCheck(TestCase):
 
     def test_explicit_format_kept_on_preview(self):
         self.assertIn('value="86" checked', self.send("86:" + XPUB86).text)
+
+    def test_rate_limit_is_distinct_from_unavailable_node(self):
+        from urllib.error import HTTPError
+        self.send()
+        for code, expected in [(429, 429), (502, 502), (403, 502)]:
+            err = HTTPError("https://private.invalid", code, "hidden", {"Retry-After": "9"}, None)
+            with patch("app.chains.urlopen", side_effect=err):
+                reply = self.probe()
+            self.assertEqual(reply.status_code, expected)
+            self.assertEqual(reply.headers["Retry-After"], "9")
+            self.assertIn(str(code), reply.json["error"])
+            self.assertNotIn("private", reply.text)
+            self.assertEqual(bool(reply.json.get("permanent")), code == 403)
+
+    def test_receiving_address_local_match(self):
+        from tests.test_discovery import reversion
+        raw = "\n".join((test_watch.BTC, ZPUB84, reversion(XPUB86, NET["zpub"])))
+        self.send(raw)
+        with patch("app.chains._fetch", side_effect=AssertionError):
+            for index, purpose in ((1, 84), (2, 86)):
+                _, key = discovery._parse(raw.split()[index])
+                for pos in (0, 19, 20):
+                    addr = discovery._address(purpose, key.child(0), pos)
+                    result = self.probe(addresses=raw, receiving=addr)
+                    self.assertEqual(result.json["matches"], [] if pos == 20 else [
+                        dict(index=index, purpose=purpose, position=pos)])
+            self.assertEqual(self.probe(addresses=raw, receiving=FIRST[44][0]).json["matches"], [])
+            self.assertEqual(self.probe(addresses=raw, receiving=XPUB86).status_code, 400)
+            self.assertEqual(self.probe(receiving=FIRST[86][0]).status_code, 409)
+        self.assertEqual(self.saved(), {test_watch.BTC})
