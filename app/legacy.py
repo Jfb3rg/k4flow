@@ -3,6 +3,7 @@ import json
 import secrets
 from datetime import datetime, timezone
 
+from . import reconcile
 from .imports import TZ, worksheet_key
 from .ledger import ASSETS, report
 
@@ -45,7 +46,13 @@ def prepare(db, records):
             raise ValueError(f"{r['line']} saknar SEK-belopp.")
         if r["txid"]:
             key = asset, r["txid"]
-            if key in ids or db.execute("SELECT 1 FROM inbox WHERE asset=? AND txid=?", key).fetchone():
+            existing = db.execute("SELECT * FROM inbox WHERE asset=? AND txid=?", key).fetchone()
+            shape = reconcile.movement(dict(kind="Mottaget" if r["kind"] == "Okänd" else r["kind"],
+                                             atoms=r["atoms"], fee_atoms=r["fee"]))
+            if key in ids or (existing and (existing["event"] or existing["conflict"]
+                    or existing["stale"] or existing["ignored"]
+                    or datetime.fromtimestamp(existing["timestamp"], TZ).date() != order.date()
+                    or month or shape != (existing["kind"], existing["atoms"], existing["fee"]))):
                 raise ValueError(f"{r['line']} har ett transaktions-ID som redan förekommer.")
             ids.add(key)
         fingerprint = worksheet_key(r)
@@ -77,3 +84,4 @@ def apply(plan, db, confirm):
                 VALUES(:token,:asset,:stamp,:kind,:instant,:atoms,:sek,'SEK','1','',
                        :sek,0,:fee_atoms,:source,:legacy)""",
                 dict(row, token=secrets.token_hex(24)))
+        reconcile.link_history(db, entries[0]["asset"])

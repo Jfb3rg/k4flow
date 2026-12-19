@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import base58
 from embit.script import address_to_scriptpubkey
 
-from . import discovery, prices, wallets
+from . import discovery, prices, wallets, reconcile
 from .ledger import ASSETS
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -135,7 +135,11 @@ def sync(connect):
                             known.clear()
                     records = list(fetch(explicit, known))
                     with db:
+                        arriving = set()
                         for item in records:
+                            if not db.execute("SELECT 1 FROM inbox WHERE asset=? AND txid=?",
+                                              (asset, item["txid"])).fetchone():
+                                arriving.add(item["txid"])
                             if item["kind"] not in KINDS or item["fee"] < 0:
                                 raise ValueError()
                             datetime.fromtimestamp(item["timestamp"], TZ)
@@ -189,6 +193,8 @@ def sync(connect):
                                 OR inbox.kind!=excluded.kind OR inbox.timestamp!=excluded.timestamp""",
                                 dict(item, asset=asset),
                             )
+                        if arriving:
+                            reconcile.link_history(db, asset, arriving)
                         db.execute(
                             "UPDATE watches SET success=?,failed=0 WHERE asset=?",
                             (int(time.time()), asset),
@@ -235,8 +241,9 @@ def view(db, asset):
     config = db.execute("SELECT * FROM watches WHERE asset=?", (asset,)).fetchone()
     items = []
     for row in db.execute(
-        """SELECT * FROM inbox WHERE asset=?
-        ORDER BY stale,ignored,event IS NOT NULL,timestamp DESC,txid""",
+        """SELECT i.*, e.sek AS booked_sek, e.source AS booked_source FROM inbox i
+        LEFT JOIN events e ON i.event=e.id AND e.cancelled=0 WHERE i.asset=?
+        ORDER BY i.stale,i.ignored,i.event IS NOT NULL,i.timestamp DESC,i.txid""",
         (asset,),
     ):
         item = dict(row)

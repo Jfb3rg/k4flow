@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.6.2](https://github.com/Jfb3rg/k4flow/releases/tag/v0.6.2)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.6.3](https://github.com/Jfb3rg/k4flow/releases/tag/v0.6.3)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.6.3
+
+Inkorgen visar kopplade SEK-belopp. Under **Inställningar** kan du matcha tidigare Krypto-K4-importer eller börja om med en skyddskopia. [Läs om matchning och rensning](release-notes/0.6.3.md).
 
 ## Nytt i 0.6.2
 

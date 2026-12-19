@@ -41,6 +41,15 @@ def worksheet_key(row):
     return digest({k: v for k, v in row.items() if k not in ("line", "location")})
 
 
+def trade_key(row):
+    """Same priced worksheet trade, irrespective of source and sheet position."""
+    if (row["kind"] not in ("Köp", "Sälj") or row.get("both") or row.get("precision")
+            or not row["original"] or row["currency"] != "SEK"):
+        return None
+    return (row["asset"], row["kind"], row.get("month") or row["timestamp"],
+            row["atoms"], row["fee"], Decimal(row["original"]))
+
+
 def review_units(row):
     if row["atoms"] is None:
         return Decimal(row["precision"]["atoms"])
@@ -55,15 +64,25 @@ def preview(db, records, save=False):
     seen = set()
     reserved = set()
     imported = set()
-    if any(r.get("line") for r in records):
-        imported = {worksheet_key(json.loads(row[0])) for row in db.execute(
-            "SELECT legacy FROM events WHERE legacy IS NOT NULL AND cancelled=0")}
+    trades = {}
+    if any(r["source"] in ("Krypto-K4", "BTC-Declaration") for r in records):
+        for saved, booked in db.execute("""SELECT legacy,1 FROM events WHERE legacy IS NOT NULL AND cancelled=0
+                                    UNION ALL SELECT payload,0 FROM incomplete WHERE done=0"""):
+            previous = json.loads(saved)
+            if previous["source"] in ("Krypto-K4", "BTC-Declaration"):
+                if booked:
+                    imported.add(worksheet_key(previous))
+                if trade_key(previous):
+                    trades.setdefault(trade_key(previous), set()).add(previous["source"])
     for raw in records:
         # Keep sheet positions out of existing receipt fingerprints.
         r = raw.copy()
         line = r.pop("line", None)
-        if line and worksheet_key(r) in imported:
-            results.append(dict(r, status="Redan inläst", eligible=False, ref=line,
+        cross = (r["source"] in ("Krypto-K4", "BTC-Declaration") and not r["txid"]
+                 and trades.get(trade_key(r), set()) - {r["source"]})
+        if (line and worksheet_key(r) in imported) or cross:
+            results.append(dict(r, status="Möjlig dubblett" if cross else "Redan inläst",
+                                eligible=False, ref=line or r.get("location") or r["ref"],
                                 units=review_units(r),
                                 when=r.get("month") or datetime.fromtimestamp(r["timestamp"], TZ).strftime("%Y-%m-%d %H:%M")))
             continue
@@ -134,7 +153,14 @@ def preview(db, records, save=False):
                 info = db.execute(
                     "SELECT * FROM evidence WHERE asset=? AND txid=?", (asset, txid)
                 ).fetchone()
-                if (
+                if (info and info["source"] != r["source"] and info["original"] and r["original"]
+                        and info["currency"] == r["currency"]
+                        and Decimal(info["original"]) == Decimal(r["original"])
+                        and info["timestamp"] == stamp and hit["atoms"] == net
+                        and hit["fee"] == fee and hit["kind"] == kind
+                        and not hit["stale"] and not hit["conflict"] and not hit["ignored"]):
+                    status = "Redan inläst"
+                elif (
                     hit["atoms"] != net
                     or hit["fee"] != fee
                     or hit["kind"] != kind

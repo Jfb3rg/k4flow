@@ -59,23 +59,29 @@
 <small>Separat från K4. Kontrollera typ och eventuell överlappning med startsaldo eller journal innan du bokför.</small>{% endif %}
 {% for i in inbox['items'] %}
 <details {% if request.form.txid==i.txid %}open{% endif %}>
-<summary><small>{{i.time}}</small><b>{{i.label}}</b><span>{{i.atoms_units|fmt}} {{asset}}</span>
+<summary><small>{{i.time}}</small><b>{{i.label}}{% if i.booked_sek is not none %} · {{i.booked_sek|fmt}} kr{% elif i.imported and i.imported.original %} · {{i.imported.original|fmt}} {{i.imported.currency}}{% elif i.matches|length==1 %} · Förslag {{i.matches[0].sek|fmt}} kr{% elif i.suggestions|length==1 %} · Förslag {{i.suggestions[0].original|fmt}} {{i.suggestions[0].currency}}{% endif %}</b><span>{{i.atoms_units|fmt}} {{asset}}</span>
 <span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Flytt granskad' if i.ignored and i.kind=='transfer' and not i.atoms and not i.fee else 'Ignorerad' if i.ignored else 'Granska'}}</span></summary>
 <p>Netto inklusive avgift · Avgift {{i.fee_units|fmt}} {{asset}}<br><code>{{i.txid}}</code></p>
+{% if i.booked_sek is not none %}<p>Journalpost {{i.event}} · {{i.booked_source}} · {{i.booked_sek|fmt}} kr</p>{% endif %}
 {% if i.imported %}<p>Underlag · {{i.imported.source}} · {{i.imported.original or 'Belopp saknas'}} {{i.imported.currency}}</p>{% endif %}
-{% if i.proposal %}<p>Uppskattat marknadsvärde {{i.proposal.total|fmt}} kr · {{i.proposal.source}}</p>{% endif %}
+{% if i.proposal and i.booked_sek is none and not (i.imported and i.imported.original) %}<p>Uppskattat marknadsvärde {{i.proposal.total|fmt}} kr · {{i.proposal.source}}</p>{% endif %}
 {% if i.conflict %}<p class="warn">Belopp, tid eller typ har ändrats. Kontrollera journalpost {{i.event}}. Ny bokföring är spärrad tills den gamla posten har ångrats.</p>
 {% elif i.stale %}<p>Tidigare adressurval. Kontrollera journalen om du har ändrat vilka adresser du följer.</p>
 {% elif i.event %}
 <form method="post">{{auth()}}<button name="unlink" value="{{i.txid}}">Ta bort koppling</button> <small>Journalposten finns kvar.</small></form>
 {% else %}
 {% if not i.ignored %}
+{% if i.suggestions and not i.matches and not (i.imported and i.imported.original) %}
+<p class="warn">Samma månad, antal och avgift i importen. Bekräfta bara om det är samma affär.</p>
+{% for row in i.suggestions %}<form method="post">{{auth()}}<input type="hidden" name="resolve" value="{{row.id}}">
+<button name="hit" value="{{i.txid}}">Använd {{row.original|fmt}} {{row.currency}} · {{row.source}} · {{row.location}}</button></form>{% endfor %}
+{% endif %}
 {% if i.matches %}
-<p>Möjlig matchning inom tre dygn från affär eller kedjepost. Samma antal och avgift. Kontrollera affären innan du kopplar.</p>
+<p>Möjlig matchning inom tre dygn eller i samma månad om dag saknas. Samma antal och avgift. Kontrollera affären innan du kopplar.</p>
 {% for match in i.matches %}
 <form method="post">{{auth()}}<input type="hidden" name="txid" value="{{i.txid}}">
 <button name="link" value="{{match.id}}">Koppla till {{match.stamp}} · {{match.sek|fmt}} kr</button>
-<small>Post {{match.id}} · {{match.seconds // 60}} min från {{'underlaget' if i.imported else 'kedjeposten'}}{{' · Samma belopp och valuta' if match.same}}</small></form>
+<small>Post {{match.id}} · {% if match.month %}Dag saknas{% else %}{{match.seconds // 60}} min från {{'underlaget' if i.imported else 'kedjeposten'}}{% endif %}{{' · Samma belopp och valuta' if match.same}}</small></form>
 {% endfor %}
 {% elif i.kind in ('in','out','fee','transfer','opening') and i.atoms %}
 {% set kind={'in':'Köp','out':'Sälj','fee':'Avgift','transfer':'Egen flytt','opening':'Startsaldo'}[i.kind] %}

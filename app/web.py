@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
+from . import reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -300,16 +300,21 @@ def candidates(db, asset, item):
     stamp = evidence["timestamp"] if evidence else item["timestamp"]
     matches = []
     for row in db.execute(
-        """SELECT id,stamp,sek,currency,original,abs(unixepoch(instant)-?) AS seconds
+        """SELECT id,stamp,sek,currency,original,legacy,abs(unixepoch(instant)-?) AS seconds
         FROM events WHERE asset=? AND kind=? AND atoms=? AND fee_atoms=?
-        AND cancelled=0 AND length(stamp)>7 AND (abs(unixepoch(instant)-?)<=259200 OR abs(unixepoch(instant)-?)<=259200)
+        AND cancelled=0 AND ((length(stamp)>7 AND (abs(unixepoch(instant)-?)<=259200 OR abs(unixepoch(instant)-?)<=259200))
+          OR stamp=?)
         AND NOT EXISTS (SELECT 1 FROM inbox WHERE event=events.id)""",
-        (stamp, asset, kind, abs(item["atoms"] + item["fee"]), item["fee"], item["timestamp"], stamp),
+        (stamp, asset, kind, abs(item["atoms"] + item["fee"]), item["fee"], item["timestamp"], stamp,
+         datetime.fromtimestamp(stamp, TZ).strftime("%Y-%m")),
     ):
+        ref = json.loads(row["legacy"]).get("txid") if row["legacy"] else None
+        if ref and ref != item["txid"] and not item["txid"].startswith("fil-"):
+            continue
         same = bool(evidence and evidence["original"] and kind in ("Köp", "Sälj")
                     and evidence["currency"] == row["currency"]
                     and Decimal(evidence["original"]) == Decimal(row["original"]))
-        matches.append(dict(row, same=same))
+        matches.append(dict(row, same=same, month=len(row["stamp"]) == 7))
     return sorted(matches, key=lambda m: (not m["same"], m["seconds"], m["id"]))
 
 
@@ -459,12 +464,19 @@ def index():
         inbox["groups"] = wallets.groups(conn, asset)
         inbox["incomplete"] = imports.incomplete(conn, asset)
         inbox["count"] += len(inbox["incomplete"])
+        all_incomplete = inbox["incomplete"]
         if focus:
             ids = review.groups(conn, asset, year)[focus]
             inbox["items"] = [item for item in inbox["items"] if item["txid"] in ids]
             if focus != "incomplete":
                 inbox["incomplete"] = []
+        suggestions = {}
+        for row in all_incomplete:
+            if row["original"] and not row.get("both"):
+                for hit in row["hits"]:
+                    suggestions.setdefault(hit["txid"], []).append(row)
         for item in inbox["items"]:
+            item["suggestions"] = suggestions.get(item["txid"], [])
             if not item["event"] and not item["ignored"] and not item["stale"]:
                 item["matches"] = candidates(conn, asset, item)
         return render_template(
@@ -650,6 +662,24 @@ def copies():
                 elif "create" in request.form:
                     backups.create(db, DB)
                     session["notice"] = "Säkerhetskopian är skapad och kontrollerad."
+                elif "reconcile" in request.form:
+                    with db:
+                        db.execute("BEGIN IMMEDIATE")
+                        linked = sum(reconcile.link_history(db, coin) for coin in ASSETS)
+                    session["notice"] = f"{linked} nya kopplingar till Krypto-K4. Journalen är oförändrad."
+                elif "reset" in request.form:
+                    if request.form.get("confirm") != "RENSA" or request.form.get("scope") not in ("all", "history"):
+                        raise ValueError("Välj vad du vill rensa och skriv RENSA för att bekräfta.")
+                    keep = request.form["scope"] == "history"
+                    backups.reset(db, DB, keep)
+                    GENERATION = secrets.token_hex(16)
+                    session.clear()
+                    session["generation"] = GENERATION
+                    session["export_error"] = not excel.refresh(db, DB)
+                    session["notice"] = "Journal och importer rensade. En skyddskopia finns nedan. " + (
+                        "Bevakningen hämtar plånbokshändelserna på nytt." if keep else "Även plånböcker och bevakningar är rensade.")
+                    if keep:
+                        watch.WAKE.set()
                 elif request.form.get("confirm") == "ÅTERSTÄLL":
                     backups.restore(db, DB, request.form["restore"])
                     GENERATION = secrets.token_hex(16)

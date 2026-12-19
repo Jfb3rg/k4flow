@@ -15,7 +15,23 @@
 {% if auto_error %}<p class="loss">Automatisk kopiering misslyckades. Kontrollera lagringsutrymmet.</p>{% endif %}
 {% if session.export_error %}<p class="warn">Excel-kopian kunde inte uppdateras. Hämta nytt utkast från journalen.</p>{% endif %}
 <section style="margin-bottom:16px">
-<h2>Backupplats</h2>
+<h2>Importer och dubbletter</h2>
+<p>Koppla tidigare Krypto-K4-köp och försäljningar till plånbokshändelser med samma dag, riktning, antal och avgift. Oklara träffar lämnas för granskning. Inga journalposter ändras eller raderas.</p>
+<form method="post"><input type="hidden" name="token" value="{{token}}">
+<button name="reconcile" value="1">Matcha tidigare importer</button></form>
+<details><summary class="loss">Rensa och börja om</summary>
+<p>Gäller alla år, BTC och SOL. En kontrollerad skyddskopia skapas först. Befintliga säkerhetskopior, backupinställningar och lösenord behålls.</p>
+<form method="post"><input type="hidden" name="token" value="{{token}}">
+<label>Vad vill du rensa?<select name="scope" required>
+<option value="">Välj omfattning</option>
+<option value="history">Journal, inkorg och importer</option>
+<option value="all">Allt inklusive plånböcker och bevakningar</option>
+</select></label>
+<p>Behåller du bevakningen fylls inkorgen igen vid nästa synk. Välj allt om du vill börja med en tom inkorg.</p>
+<label>Skriv RENSA<input name="confirm" required pattern="RENSA" autocomplete="off"></label>
+<button name="reset" value="1" class="loss">Skapa skyddskopia och rensa</button></form>
+</details></section>
+<section style="margin-bottom:16px"><h2>Backupplats</h2>
 <p>Aktiv mapp i containern · <b>{{ '/backups' if external else '/data/backups' }}</b></p>
 <form method="post">
 <input type="hidden" name="token" value="{{token}}">

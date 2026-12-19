@@ -250,3 +250,24 @@ def restore(db, path, name):
                     db.executemany(f"INSERT INTO {table} VALUES ({params})", rows)
     finally:
         WORKER.release()
+
+
+def reset(db, path, keep_wallets):
+    """Snapshot first. The web mutation lock also excludes concurrent form posts."""
+    if not WORKER.acquire(False):
+        raise ValueError("Bakgrundsarbete pågår. Försök igen om en stund.")
+    try:
+        create(db, path, "skydd")
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            for table in TABLES + NEW_TABLES + ("previews",):
+                if keep_wallets and table in ("wallets", "watches"):
+                    continue
+                db.execute(f"DELETE FROM {table}")
+            if keep_wallets:
+                db.execute("UPDATE watches SET success=NULL,failed=0")
+                db.execute("UPDATE wallets SET atoms=NULL,observed=NULL")
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='alerts'").fetchone():
+                db.execute("DELETE FROM alerts")
+    finally:
+        WORKER.release()
