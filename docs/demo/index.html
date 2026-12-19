@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K4Flow · Förhandsvisning</title>
+<style>
+*{box-sizing:border-box}
+body{--bg:#0b111c;--fg:#f2f5fc;--panel:#131e30;--edge:#2b3c55;--dim:#aab8cf;--gold:#ffba5d;--ok:#70e1bc;--hot:#ff9999;margin:0 auto;width:min(1110px,93%);font:15px/1.5 system-ui;font-variant-numeric:tabular-nums;background:var(--bg);color:var(--fg)}
+body.light{--bg:#f4f6fb;--fg:#13213c;--panel:white;--edge:#cbd6e6;--dim:#4d6079;--gold:#924400;--ok:#006549;--hot:#ad3030}
+header,nav,.line,form,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:18px 0;border-bottom:1px solid var(--edge)}
+header b{font-size:23px;letter-spacing:-1px}
+.push{margin-left:auto}
+small,footer,label{color:var(--dim);font-size:13px}
+button,input,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--edge);border-radius:9px;padding:9px 14px}
+button,summary,select{cursor:pointer}
+button:hover,summary:hover{color:var(--gold)}
+:focus-visible{outline:3px solid #669aff;outline-offset:3px}
+button[aria-pressed=true],.primary{background:#ffb34e;color:#111927;border-color:transparent;font-weight:650}
+nav{margin:24px 0}
+.grid,.tiles{display:grid;grid-template-columns:1fr 1.2fr;gap:16px;margin-bottom:16px}
+.tiles{grid-template-columns:repeat(3,1fr)}
+section{padding:21px;border-radius:16px;background:var(--panel);border:1px solid var(--edge);min-width:0}
+.tiles section:first-child{background:linear-gradient(120deg,#28718942,transparent),var(--panel)}
+.tiles b{display:block;font-size:clamp(21px,2.4vw,30px);letter-spacing:-.7px;margin:6px 0}
+h1,h2{margin:0;font-size:19px}
+.line{justify-content:space-between}
+.grid .line{margin:12px 0}
+.total,details{border-top:1px solid var(--edge);padding-top:12px}
+.ok{color:var(--ok)}.warn{color:var(--gold)}.loss{color:var(--hot)}
+summary{display:grid;grid-template-columns:1fr 1fr 1.4fr 1.3fr 1.4fr 14px;gap:10px;align-items:center}
+summary::after{content:'＋'}details[open] summary::after{content:'−'}
+details{margin-top:14px}
+details p{color:var(--dim)}
+input{width:140px}
+footer{padding:18px 0 42px}
+@media(max-width:760px){
+.grid,.tiles{grid-template-columns:1fr;gap:8px;margin-bottom:8px}
+section{padding:14px}.tiles section{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.tiles small:last-child{width:100%}summary{grid-template-columns:1fr 1fr auto;font-size:13px}
+summary::after{grid-column:3;grid-row:1}summary span:last-child{grid-column:1/4}
+nav label{display:none}header small{order:4;width:100%}header button{margin-left:auto}
+button,select{padding:9px 11px}.line{gap:5px}
+}
+</style>
+<header><img src="../../app/static/ikon.png" width="44" alt=""><b>K4Flow</b>
+<small class="push">Förhandsvisning · Endast exempeldata</small><button id="theme">Ljust tema</button></header>
+<nav aria-label="Urval"><button id="btc">BTC</button><button id="sol">SOL</button>
+<label class="push" for="year">Inkomstår</label><select id="year" aria-label="Inkomstår"><option>2026</option><option>2025</option></select></nav>
+<main id="dashboard"></main>
+<footer>Demoläge · Inga plånböcker anslutna. Ändringar försvinner vid omladdning.</footer>
+<script>
+const $=id=>document.getElementById(id)
+const num=x=>x.toLocaleString('sv-SE',{maximumFractionDigits:4})
+const kr=x=>num(Math.round(x*100)/100)+' kr'
+const rates={SEK:1,USD:10.35,EUR:11.2}
+const edits=new Map()
+let asset='BTC',only=false
+function render(){
+  const year=$('year').value, key=asset+year, edit=edits.get(key)
+  const n=asset==='BTC'?1:10, cost=asset==='BTC'?100000:10000
+  const factor=year==='2026'?1:0.8
+  const basis=cost*factor*0.75
+  const sale=edit?edit.amount*rates[edit.currency]:cost*factor*0.9
+  const profit=sale-basis
+  const line=(label,val,cls='')=>`<div class="line ${cls}"><span>${label}</span><b>${val}</b></div>`
+  const tile=(title,value,note,cls='')=>`<section><small>${title}</small><b class="${cls}">${value}</b><small>${note}</small></section>`
+  const status=edit?'✓ Bekräftat belopp':'◷ Uppskattat'
+  const source=!edit?'Marknadspris i exemplet. Ange faktisk utbetalning för att ersätta uppskattningen.':
+    edit.currency==='SEK'?'Bekräftat SEK-belopp. Ingen omräkning.':
+    `Omräknat · ${num(edit.amount)} ${edit.currency} × ${num(rates[edit.currency])} = ${kr(sale)}. Exempelkurs 12 juni ${year} · SEK${edit.currency}PMI.`
+  $('btc').setAttribute('aria-pressed',asset==='BTC')
+  $('sol').setAttribute('aria-pressed',asset==='SOL')
+  $('dashboard').innerHTML=`
+    <div class="tiles">
+    ${tile('Utgående saldo',num(n*1.5)+' '+asset,'Ingående saldo 0 '+asset)}
+    ${tile('Genomsnitt per '+asset,kr(cost*factor*1.5/n),'Kvarvarande omkostnad '+kr(basis*3))}
+    ${tile('Resultat '+year,(profit>0?'+':'')+kr(profit),'Före skatt · Utkast',profit<0?'loss':'ok')}
+    </div>
+    <div class="grid"><section><h2>Saldoavstämning · ${asset}</h2>
+    ${line('Köpt',num(n*2)+' '+asset)}${line('Sålt',num(n/2)+' '+asset)}
+    ${line('Beräknat saldo',num(n*1.5)+' '+asset,'total')}
+    ${line('Exempelplånbok',num(n*1.5)+' '+asset)}
+    <small class="ok">✓ Saldot stämmer</small></section>
+    <section><div class="line" style="margin-top:0"><h2>K4 · Avsnitt D</h2><strong class="warn">Utkast ${Number(year)+1}</strong></div>
+    ${line('Försäljningspris',kr(sale))}${line('Omkostnadsbelopp',kr(basis))}
+    ${line('Vinst',kr(Math.max(0,profit)),'total ok')}${line('Förlust',kr(Math.max(0,-profit)),profit<0?'loss':'')}
+    <small class="warn" role="status">${edit?'Belopp sparat i demon · Ingen slutlig export':'1 öppen fråga · Kontrollera försäljningsbeloppet'}</small></section></div>
+    <section><div class="line"><h1>Transaktioner · ${year}</h1><button id="filter" aria-pressed="${only}">${only?'Visa alla':'Öppna frågor ('+(edit?0:1)+')'}</button></div>
+    ${only&&edit?'<p>Inga öppna frågor i exemplet.</p>':`
+    <details id="sale"><summary><small>12 juni</small><b>Sälj</b><span>−${num(n/2)} ${asset}</span><strong>${kr(sale)}</strong><span class="${edit?'ok':'warn'}">${status}</span></summary>
+    <p>${source}</p>
+    <form id="change"><label>Totalt mottaget<br><input name="amount" required inputmode="decimal" maxlength="15" pattern="[0-9]+([.,][0-9]{1,2})?" placeholder="Belopp" value="${edit?String(edit.amount).replace('.',','):''}"></label>
+    <label>Valuta<br><select name="currency">${Object.keys(rates).map(c=>'<option '+(edit?.currency===c?'selected':'')+'>'+c+'</option>').join('')}</select></label>
+    <button class="primary">Bekräfta i demon</button>${edit?'<button id="undo" type="button">Återställ</button>':''}</form>
+    <small>Exempel utan avgifter. Fiktiva kurser. Ange inga personliga uppgifter.</small></details>`}
+    ${only?'': [2,1].map(i=>`<details><summary><small>${i===2?'5 maj':'9 jan'}</small><b>Köp</b><span>+${n} ${asset}</span><strong>${kr(cost*factor*i)}</strong><span class="ok">✓ Verifierad</span></summary><p>Matchat exempelkvitto · Totalt betalt ${kr(cost*factor*i)} · Inga avgifter.</p></details>`).join('')}
+    </section>`
+  $('filter').onclick=()=>{only=!only;render();$('filter').focus()}
+  function update(value){
+    value?edits.set(key,value):edits.delete(key)
+    only=false;render();$('sale').open=true;$('sale').querySelector('summary').focus()
+  }
+  if($('change')) $('change').onsubmit=e=>{
+    e.preventDefault()
+    const f=new FormData(e.target)
+    update({amount:Number(f.get('amount').replace(',','.')),currency:f.get('currency')})
+  }
+  if($('undo')) $('undo').onclick=()=>update(null)
+}
+for(const coin of ['BTC','SOL']) $(coin.toLowerCase()).onclick=()=>{asset=coin;only=false;render()}
+$('year').onchange=()=>{only=false;render()}
+$('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('light')?'Mörkt tema':'Ljust tema'}
+render()
+</script>
+</html>
