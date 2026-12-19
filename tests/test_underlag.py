@@ -276,3 +276,12 @@ demo-2,buy,SEK,32000,2024-06-13T10:00:00Z,BTC,0.06,0,0,0,completed
             get.assert_called_once()
             self.assertIsNone(prices.suggest(db, dict(TX, asset="BTC")))
             self.assertEqual(web.rows(db, "BTC"), [])
+
+    def test_withdrawal_is_not_mass_booked(self):
+        from app.readers import parse
+
+        data = "Datum;Typ;Antal BTC;Belopp SEK\n2024-06-07;Uttag;0,2;1234".encode()
+        with closing(web.connect()) as db:
+            row = imports.preview(db, parse(data, "test.csv"))[0]
+            self.assertFalse(row["eligible"])
+            self.assertTrue(row["review"])

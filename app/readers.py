@@ -112,10 +112,10 @@ def number(value, strict=False):
     elif isinstance(value, float):
         result = Decimal(repr(value))
     elif isinstance(value, str):
-        text = re.sub(r"\s", "", value).replace("−", "-")
+        text = value.strip() if strict else re.sub(r"\s", "", value).replace("−", "-")
         if not strict:
             text = _european(text, value)
-        if not NUMBER.fullmatch(text):
+        if not NUMBER.fullmatch(text) or (not strict and "e" in text.lower()):
             fail(f"{clip(value)} är inget giltigt tal")
         result = Decimal(text)
     else:
@@ -465,9 +465,15 @@ def _workbook(data):
             books.append(openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=data_only,
                                                 keep_links=False))
         sheets = []
+        cells = 0
         for ws in books[0].worksheets:
+            if (ws.max_column or 0) > 512 or (ws.max_row or 0)>MAX_ROWS:
+                fail("För många kolumner eller rader. Exportera endast transaktionstabellen.")
             rows = []
             for row in ws.iter_rows(min_row=1, min_col=1, values_only=True):
+                cells += len(row)
+                if cells > 2000000:
+                    fail("För många celler. Dela upp arbetsboken.")
                 rows.append(list(row))
                 if len(rows) > MAX_ROWS:
                     fail(f"Bladet {ws.title} har fler än {MAX_ROWS} rader.")
@@ -552,6 +558,7 @@ def _btcd_journal(sheet):
                 out.append(entry("BTC-Declaration", asset, stamp, "Okänd", qty, 0, money, "SEK", **row))
             elif kind == "" and qty < 0:
                 out.append(entry("BTC-Declaration", asset, stamp, "Sälj", -qty, fee, money, "SEK", **row))
+                out[-1]["review"] = True
             elif kind in ("Mottaget", "Ignorera", "Justering", ""):
                 fail(f"typen {clip(kind or 'tom')} med detta antal och denna avgift kan inte importeras. "
                      "Registrera den manuellt")
@@ -811,7 +818,8 @@ def _table(sheet, top, cols):
                 fail("sälj med inkommande antal")
             if code in INCOMING and (q < 0 or out_) or code in OUTGOING and into:
                 fail("typen stämmer inte med riktningen")
-            if kind == "Okänd" and (q < 0 or out_ or code in OUTGOING):
+            inferred_out = kind == "Okänd" and (q < 0 or out_ or code in OUTGOING)
+            if inferred_out:
                 kind = "Sälj"
             if kind == "Avgift" or (not amount and fee and kind in ("Egen flytt", "Okänd")):
                 if amount and fee:
@@ -841,6 +849,8 @@ def _table(sheet, top, cols):
                 original = text_of(money)
             out.append(entry("Tabell", asset, stamp, kind, amount, fee, original, currency,
                              cell("txid"), cell("ref")))
+            if inferred_out:
+                out[-1]["review"] = True
     return out
 
 

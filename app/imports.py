@@ -44,7 +44,7 @@ def preview(db, records, save=False):
     reserved = set()
     for r in records:
         asset, stamp, fee = r["asset"], int(r["timestamp"]), int(r["fee"])
-        kind = r.get("direction") or KINDS[r["kind"]]
+        kind = KINDS[r["kind"]]
         qty = int(r["atoms"])
         if asset not in ASSETS or not 0 <= qty < 2**63 or not 0 <= fee < 2**63 - qty:
             raise ValueError("Kontrollera valuta, antal och avgifter.")
@@ -108,6 +108,8 @@ def preview(db, records, save=False):
         seen.add(key)
         eligible = bool(
             status in ("Ny", "Kopplas")
+            and not r.get("review")
+            and r["source"] != "Exodus"
             and r["currency"] == "SEK"
             and r["original"]
             and Decimal(r["original"]) > 0
