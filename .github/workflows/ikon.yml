@@ -6,6 +6,6 @@ jobs:
   ikon:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Kontrollera att PNG-filen är identisk med originalet
         run: echo '27adebedcb42f4263bb2efedbffae22dbc4e9e9afe55f89a438c342b12149f2f  app/static/ikon.png' | sha256sum --check

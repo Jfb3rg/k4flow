@@ -2,14 +2,28 @@
 
 # K4Flow
 
-Svensk kryptojournal för BTC och SOL med automatiserad avstämning och K4-underlag.
+Svensk kryptojournal för BTC och SOL. Den första testversionen har manuell registrering, årsöversikt, löpande genomsnittsberäkning och preliminärt K4-underlag. Använd syntetiska testdata. Separata kryptoavgifter, import, kedjesynk, säkerhetskopiering och slutlig export återstår.
 
-**Status** · Planering. Det finns ännu ingen körbar utgåva.
+[Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Designförslag](docs/demo/dator.png)
 
-[Öppna kravspecifikationen](docs/Kravspecifikation.md)
+## Testa lokalt med Docker
 
-Gränssnittet utgår från BTC-Declaration med valutaflikar och årsval, saldo och K4 bredvid varandra samt transaktioner som kan öppnas direkt i listan. Teman och automatisk kurshämtning hämtar inspiration från krypto-k4.
+Kör i repots rot med Bash. Spara lösenordet i en lösenordshanterare. Logga in som `k4flow` på [localhost](http://127.0.0.1:8080). Bind bara till localhost. HTTP Basic kräver HTTPS vid användning över nätverk.
 
-## Ikon för Unraid
+```bash
+docker build -t k4flow:test .
+read -rs -p "Välj lösenord: " K4FLOW_PASSWORD
+export K4FLOW_PASSWORD
+docker run --name k4flow-test -d -p 127.0.0.1:8080:8080 -v k4flow-test:/data -e K4FLOW_PASSWORD k4flow:test
+unset K4FLOW_PASSWORD
+```
 
-Originalfilen finns i `app/static/ikon.png`. GitHub Actions kontrollerar att den finns och är oförändrad. Använd [den publika ikonadressen](https://raw.githubusercontent.com/Jfb3rg/k4flow/main/app/static/ikon.png) i Unraid. Kontrollera även att ikonen visas i Docker-vyn.
+Journalen finns i Docker-volymen. Ett startsaldo ersätter tidigare historik. Ange antal och kvarvarande omkostnadsbelopp i SEK. Registrera aldrig samma innehav två gånger. Ångrade poster utesluts från beräkningen men sparas i databasen.
+
+USD och EUR omräknas med Riksbankens kurs för lokalt affärsdatum i Stockholm, på helg används fredagens kurs. Endast serie och datumintervall skickas. Vid saknad kurs, även på helgdag, avbryts registreringen. Försök igen eller använd faktiskt SEK-belopp. Ett angivet faktiskt SEK-belopp har företräde. Tvetydiga klockslag vid tidsomställning avvisas.
+
+## Test och distribution
+
+GitHub Actions kör `python -m unittest -v`, bygger containern och testar uppstart. Ingen stabil version är publicerad.
+
+[Ikon för Unraid](https://raw.githubusercontent.com/Jfb3rg/k4flow/main/app/static/ikon.png) · Kontrollera även visningen i Docker-vyn före distribution.

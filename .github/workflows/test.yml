@@ -1,0 +1,21 @@
+name: Journal och Docker
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python -m unittest -v
+      - run: docker build -t k4flow:test .
+      - name: Kontrollera inloggning och beständig lagring
+        run: |
+          export K4FLOW_PASSWORD="$(openssl rand -hex 24)"
+          docker run -d --name journal -v journaldata:/data -p 127.0.0.1:8080:8080 -e K4FLOW_PASSWORD k4flow:test
+          curl --retry 8 --retry-connrefused -fsS -u "k4flow:$K4FLOW_PASSWORD" http://127.0.0.1:8080/ | grep 'Saldoavstämning'
+          docker exec journal test -f /data/journal.sqlite
