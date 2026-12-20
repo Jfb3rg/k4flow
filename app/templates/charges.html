@@ -1,0 +1,11 @@
+<section style="margin-bottom:16px"><h2>Avgifter · {{year}}</h2>
+{% for category,currency,value in charges.totals %}
+<div class="line"><span>{{category}}</span><b>{{value|fmt}} {{currency}}</b></div>
+{% else %}<p>Inga särredovisade avgifter i journalen för året.</p>{% endfor %}
+<small>Beloppen visas i respektive valuta. Avgifter som saknas i underlaget kan inte summeras. Historiska justeringar visas separat.</small>
+{% if charges.lines %}
+<details><summary style="display:flex;justify-content:space-between">Visa händelser och påverkan på resultatet</summary>
+{% for item in charges.lines %}
+<div class="line" style="margin-top:14px"><b>{{item.date}} · {{item.asset}} · {{item.label}}</b><span>{{item.amount|fmt}} {{item.currency}}</span></div>
+<small>{{item.effect}}{% if item.result is defined %} Resultat före skatt {{item.result|fmt(2)}} kr.{% endif %}</small>
+{% endfor %}</details>{% endif %}</section>

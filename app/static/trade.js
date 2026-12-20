@@ -36,6 +36,10 @@ for (const form of document.querySelectorAll('form.trade')) {
     const kind = fields.kind.value
     const trade = kind === 'Köp' || kind === 'Sälj'
     const feeOnly = kind === 'Avgift' || kind === 'Egen flytt'
+    if (fields.cash_charge) {
+      fields.cash_charge.closest('details').hidden = !trade
+      fields.cash_charge.disabled = !trade
+    }
     if (fields.stamp) {
       for (const field of [fields.original, fields.units]) {
         field.closest('label').hidden = field.disabled = feeOnly

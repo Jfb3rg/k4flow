@@ -7,7 +7,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from . import tax
+from . import charges, tax
 from .ledger import ASSETS, money, report
 
 LOCK = threading.Lock()
@@ -65,6 +65,8 @@ def workbook(db, selected_year=None):
         annual.append(["Inkomstår", "Tillgång", "Ingående saldo", "Köpt", "Sålt",
                        "Avgifter i krypto", "Utgående saldo", "Omkostnad kvar SEK",
                        "Realiserat SEK", "Status"])
+    fee_sheet = wb.create_sheet("Avgifter")
+    fee_sheet.append(["Inkomstår", "Datum", "Tillgång", "Typ", "Belopp", "Valuta", "Resultat i SEK", "Förklaring"])
     portfolios = {}
     for asset in ASSETS:
         sheet = wb.create_sheet(asset)
@@ -94,6 +96,9 @@ def workbook(db, selected_year=None):
         years = [selected_year] if selected_year else sorted({int(r["stamp"][:4]) for r in rows})
         for year in years:
             d = report(rows, year)
+            for fee in charges.annual(db, {asset: d})["lines"]:
+                fee_sheet.append([year, fee["date"], asset, fee["label"], fee["amount"], fee["currency"],
+                                  money(fee["result"]) if "result" in fee else None, fee["effect"]])
             portfolios.setdefault(year, {})[asset] = dict(gain=d["gain"], loss=d["loss"])
             if selected_year:
                 annual.append([year, asset, d["opening"], d["bought"], d["sold"],
@@ -209,6 +214,7 @@ def workbook(db, selected_year=None):
             ws.row_dimensions[row[0].row].height = 65
             for cell in row[2:10]:
                 cell.number_format = '#,##0.00'
+    fee_sheet.column_dimensions["H"].width = 95
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()

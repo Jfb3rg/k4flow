@@ -1,0 +1,5 @@
+<details class="wide charge-input"><summary style="display:flex;justify-content:space-between">Specificera avgift i pengar (valfritt)</summary>
+<label>Avgiftstyp<select name="charge_category">{% for name in ['Handelsavgift','Växlingsavgift','Uttagsavgift','Nätverksavgift'] %}<option {{'selected' if request.form.charge_category==name}}>{{name}}</option>{% endfor %}</select></label>
+<label>Avgift i affärens valuta<input inputmode="decimal" name="cash_charge" value="{{request.form.cash_charge if request.form.get('txid')==charge_txid else ''}}"></label>
+<p>Fyll bara i avgifter som redan ingår i vad du betalade eller fick ut. Beloppet används i avgiftsöversikten och räknas inte av igen.</p>
+</details>

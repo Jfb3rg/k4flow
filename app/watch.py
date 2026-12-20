@@ -70,18 +70,32 @@ def addresses(asset, raw):
     return normalized
 
 
-def configure(db, asset, raw):
+def configure(db, asset, raw, names=None):
     values = addresses(asset, raw)
     previous = db.execute(
         "SELECT addresses FROM watches WHERE asset=?", (asset,)
     ).fetchone()
-    if previous and values == set(previous[0].split()):
+    unchanged = previous and values == set(previous[0].split())
+    if unchanged and names is None:
         return
     if not LOCK.acquire(False):
         raise ValueError("Synk pågår. Försök igen om en stund.")
     try:
         # A new ownership set changes net amounts. Require review of existing links.
         with db:
+            if names is not None:
+                if set(names) != values:
+                    raise ValueError("Kontrollera kontolistan.")
+                before = wallets.labels(db, asset)
+                db.executemany("""INSERT INTO wallets(asset,spec,name) VALUES(?,?,?)
+                                 ON CONFLICT(asset,spec) DO UPDATE SET name=excluded.name""",
+                               [(asset, spec, name) for spec, name in names.items() if name])
+                if unchanged:
+                    # A split/merge can change whether addresses overlap across groups.
+                    if any((before.get(a) == before.get(b)) != (names[a] == names[b])
+                           for a in values for b in values) or set(before) != {s for s in names if names[s]}:
+                        db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=?", (asset,))
+                    return
             for spec in set(wallets.labels(db, asset)) - values:
                 db.execute("DELETE FROM wallets WHERE asset=? AND spec=?", (asset, spec))
             db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=?", (asset,))

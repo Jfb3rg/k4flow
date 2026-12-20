@@ -100,8 +100,8 @@ def checked(path, name):
 
 
 def optional_tables(copy):
-    return ("year_marks",) if copy.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='year_marks'").fetchone() else ()
+    return tuple(name for name in ("year_marks", "cash_charges") if copy.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
 
 
 def validate(copy, db):
@@ -120,6 +120,14 @@ def validate(copy, db):
             continue
         if not columns(copy) or columns(copy) != columns(db):
             raise ValueError("Kopians tabeller passar inte denna version.")
+    if "cash_charges" in optional_tables(copy):
+        from .charges import CATEGORIES
+        from .ledger import amount
+        for row in copy.execute("""SELECT c.*,e.kind FROM cash_charges c LEFT JOIN events e ON e.id=c.event"""):
+            if (row["kind"] not in ("Köp", "Sälj") or row["category"] not in CATEGORIES
+                    or row["currency"] not in ("SEK", "EUR", "USD")):
+                raise ValueError("Kontrollera avgifterna i säkerhetskopian.")
+            amount(str(row["amount"]), 2)
     if copy.execute("""SELECT 1 FROM inbox i LEFT JOIN events e ON i.event=e.id
                        WHERE i.event IS NOT NULL AND (e.id IS NULL OR e.cancelled OR i.asset!=e.asset)""").fetchone():
         raise ValueError("Kopian har en bruten koppling till journalen.")
@@ -249,6 +257,7 @@ def restore(db, path, name):
                     db.execute("DELETE FROM alerts")
                 version = copy.execute("PRAGMA user_version").fetchone()[0]
                 dropfolder.reset(db)
+                db.execute("DELETE FROM cash_charges")
                 db.execute("DELETE FROM year_marks")
                 for table in TABLES + NEW_TABLES + optional_tables(copy):
                     db.execute(f"DELETE FROM {table}")
@@ -278,7 +287,7 @@ def reset(db, path, keep_wallets):
         with db:
             db.execute("BEGIN IMMEDIATE")
             dropfolder.reset(db)
-            for table in TABLES + NEW_TABLES + ("previews", "year_marks"):
+            for table in TABLES + NEW_TABLES + ("previews", "year_marks", "cash_charges"):
                 if keep_wallets and table in ("wallets", "watches"):
                     continue
                 db.execute(f"DELETE FROM {table}")

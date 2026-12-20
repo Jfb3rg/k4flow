@@ -1,0 +1,24 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K4Flow · Granska dokument</title>{% include 'style.html' %}
+<style>main{max-width:920px;margin:auto}main form,main section{display:block}main section{margin:16px 0}.doc-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px}.doc-fields input,.doc-fields select{display:block;width:100%;margin-top:5px;min-width:0}main input[type=checkbox]{width:auto}</style>
+<body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/" class="push">Avbryt</a>{% include 'theme.html' %}</header>
+<main><h1>Kontrollera tolkningen · {{rows|length}} förslag</h1>
+<p class="warn">Jämför med originalet. Texttolkningen kan missa rader och läsa siffror fel. Kontrollera även klockslag. Datum utan tid kan visas som kl. 12. Inget har sparats.</p>
+{% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
+<form method="post" action="/import">
+<input type="hidden" name="token" value="{{token}}"><input type="hidden" name="count" value="{{rows|length}}">
+<label>Källa <select name="provider">{% for name in ['Revolut','Kvitto'] %}<option {{'selected' if name==provider}}>{{name}}</option>{% endfor %}</select></label>
+{% for row in rows %}{% set i=loop.index0 %}
+<section><div class="line"><h2>Händelse {{loop.index}}</h2><label><input type="checkbox" name="skip_{{i}}" {{'checked' if row.skip}}> Hoppa över</label></div>
+<div class="doc-fields">
+{% for key,label,options in [('asset','Tillgång',['BTC','SOL']),('kind','Händelse',['Köp','Sälj','Inkommande','Utgående']),('currency','Valuta',['SEK','EUR','USD'])] %}
+<label>{{label}}<select name="{{key}}_{{i}}"><option value="">Välj…</option>{% for s in options %}<option {{'selected' if s==row[key]}}>{{s}}</option>{% endfor %}</select></label>
+{% endfor %}
+<label>Svensk tid<input type="datetime-local" step="1" name="stamp_{{i}}" value="{{row.stamp}}"></label>
+{% for key,label in [('units','Antal BTC eller SOL'),('value','Belopp vid köp eller sälj'),('fee','Avgift i betalvalutan')] %}
+<label>{{label}}<input name="{{key}}_{{i}}" inputmode="decimal" value="{{row[key]}}"></label>
+{% endfor %}
+</div></section>{% endfor %}
+<p>Ange faktiskt betalt eller mottaget belopp. Avgiften visas separat och läggs inte på en gång till. Vid överföring ska beloppet vara tomt.</p>
+<p><label><input type="checkbox" name="reviewed" value="yes" required> Jag har jämfört med originalet.</label></p>
+<button name="document_review" class="primary">Förhandsgranska import</button></form></main></body></html>

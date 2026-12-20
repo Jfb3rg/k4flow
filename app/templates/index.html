@@ -10,7 +10,7 @@
 <nav aria-label="Urval">
 <a href="/oversikt?year={{year}}">Översikt</a>
 {% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}">{{coin}}</a>{% endfor %}
-<form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
+<a href="/planbocker?asset={{asset}}">Mina plånböcker</a><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
 <label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
 <main>
 {% if auto_error %}<p role="alert" class="loss">Automatisk säkerhetskopiering misslyckades. Kontrollera vald mapp under Säkerhetskopior.</p>{% endif %}
@@ -47,10 +47,18 @@
 <label class="actual">Faktiskt SEK (valfritt)<input name="verified" inputmode="decimal" value="{{request.form.verified}}"></label>
 <label>Avgift i {{asset}}<input name="fee" inputmode="decimal" value="{{request.form.fee}}"></label>
 <label>Avgiftens värde i SEK<input name="fee_value" inputmode="decimal" value="{{request.form.fee_value}}"></label>
+{% set charge_txid = none %}{% include 'charge_input.html' %}
+{% if g.check_fee and not request.form.txid %}<label><input type="checkbox" name="distinct_fee" value="1" required> Jag har kontrollerat att avgiften är separat.</label>{% endif %}
 <button class="primary">Spara</button><output class="wide" hidden></output>
 </form>
 <p><small>Ange totalt betalt vid köp, mottaget före separat nätverksavgift vid sälj eller kvarvarande omkostnad i SEK för startsaldo. USD och EUR räknas om med Riksbankens dagskurs eller fredagskurs på helgen om faktiskt SEK saknas. Ange antal exklusive avgift. För egen flytt eller fristående avgift fyller du endast i tid och avgiftsfälten i SEK-läge.</small></p>
 </details>
+<details class="tools"><summary>Importera PDF eller bild</summary>
+<form method="post" action="/dokument" enctype="multipart/form-data">
+<input type="hidden" name="token" value="{{token}}">
+<label>Kvitto eller kontoutdrag<input name="file" type="file" required accept=".pdf,.png,.jpg,.jpeg"></label>
+<button class="primary">Läs dokument</button></form>
+<p><small>PDF upp till sex sidor, PNG eller JPEG · högst 8 MB. Lokal texttolkning för Revolut och enkla kvitton. Dela upp större skanningar om läsningen tar för lång tid. Kontrollera alltid förslagen mot originalet.</small></p></details>
 <details class="tools"><summary>Importera Excel eller CSV</summary>
 <form method="post" action="/import" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{token}}">

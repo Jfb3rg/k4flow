@@ -22,6 +22,7 @@ ready() {
     curl -fsS -u "k4flow:$K4FLOW_PASSWORD" "$url/" | grep "Saldoavstämning" >/dev/null
 }
 ready
+docker exec "$name" python -c 'import shutil; assert all(shutil.which(x) for x in ("tesseract", "pdfinfo", "pdftotext", "pdftoppm", "prlimit"))'
 docker exec "$name" python -c 'import sqlite3; db=sqlite3.connect("/data/journal.sqlite"); db.execute("CREATE TABLE smoke (id INTEGER)")'
 docker restart "$name"
 ready

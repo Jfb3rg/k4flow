@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
+from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -67,6 +67,7 @@ def initialize():
             conn.execute(f"ALTER TABLE events ADD COLUMN {name} {spec}")
     conn.execute("CREATE TABLE IF NOT EXISTS last_reset (stamp TEXT, kept INTEGER)")
     conn.execute("CREATE TABLE IF NOT EXISTS year_marks (year INTEGER PRIMARY KEY, fingerprint TEXT, marked TEXT)")
+    charges.schema(conn)
     dropfolder.schema(conn)
     watch.schema(conn)
     prices.schema(conn)
@@ -110,7 +111,7 @@ def secure():
     ):
         abort(403)
     if request.method == "POST":
-        if request.endpoint == "identify":
+        if request.endpoint in ("identify", "document_upload"):
             # A node lookup does not change the journal or the watch list.
             if session.get("generation") != GENERATION or backups.RESETTING.is_set():
                 abort(409)
@@ -275,6 +276,15 @@ def insert(conn, asset, now):
             raise ValueError(
                 "Möjlig dubblett. Kontrollera befintlig journalpost först."
             )
+    if fee_atoms and f.get("distinct_fee") != "1":
+        adjusted = conn.execute("""SELECT 1 FROM events WHERE asset=? AND NOT cancelled
+             AND kind='Justering' AND substr(stamp,1,4)=? LIMIT 1""", (asset, str(stamp.year))).fetchone()
+        repeated = conn.execute("""SELECT 1 FROM events WHERE asset=? AND NOT cancelled
+             AND fee_atoms=? AND kind=? AND atoms=? AND abs(unixepoch(instant)-?)<60 LIMIT 1""",
+             (asset, fee_atoms, kind, atoms, int(local.timestamp()))).fetchone()
+        if adjusted or repeated:
+            g.check_fee = True
+            raise ValueError("Kontrollera att avgiften inte redan ingår i årets justering eller en tidigare avgift.")
     created = conn.execute(
         """INSERT INTO events
       (token,asset,stamp,kind,instant,atoms,original,currency,rate,observed,sek,verified,fee_atoms,fee_value,source)
@@ -297,6 +307,7 @@ def insert(conn, asset, now):
             source,
         ),
     )
+    charges.save(conn, created.lastrowid, f, kind, value, source)
     if txid:
         conn.execute(
             "UPDATE inbox SET event=? WHERE asset=? AND txid=?",
@@ -500,6 +511,33 @@ def exchange_rate():
     return {"rate": format(rate, "f"), "observed": observed.isoformat()}
 
 
+@app.route("/planbocker", methods=["GET", "POST"])
+def manage_wallets():
+    asset = request.args.get("asset", "BTC")
+    if asset not in ASSETS:
+        abort(400)
+    error = None
+    with closing(connect()) as db:
+        if request.method == "POST":
+            try:
+                cards = manage.change(db, asset, request.form, session)
+                if cards:
+                    return render_template("confirm_keys.html", cards=cards, managed=True,
+                                           token=session["token"])
+                session.pop("token", None)
+                session["wallet_notice"] = "Bevakningen har uppdaterats. Journalen finns kvar."
+                return redirect(url_for("manage_wallets", asset=asset), 303)
+            except ValueError as exc:
+                error = str(exc)
+        data = manage.current(db, asset)
+        groups = {}
+        for field in wallets.fields(db, asset, data):
+            groups.setdefault(field["name"], []).append(field)
+        return render_template("manage.html", asset=asset, groups=groups, error=error,
+                               notice=session.pop("wallet_notice", None), revision=imports.digest(data),
+                               token=session.setdefault("token", secrets.token_hex(24)))
+
+
 @app.route("/", methods=["GET", "POST"])
 def index():
     now = datetime.now(TZ)
@@ -637,13 +675,14 @@ def overview():
         groups = {c: wallets.groups(db, c) for c in ASSETS} if year == now.year else {}
         comparisons = {c: balances.watched(db, c, groups[c], portfolio[c]["qty"], watch.INTERVAL) for c in groups}
         year_states = years.states(db, now.year)
+        annual_charges = charges.annual(db, portfolio)
         issues = review.checks(db, year, portfolio)
         for coin, n in db.execute("SELECT asset,count(*) FROM incomplete WHERE done=0 GROUP BY asset"):
             pending_counts[coin] = pending_counts.get(coin, 0) + n
             issues.append((coin, f"Ofullständiga importrader · alla år · {n}", "incomplete"))
     charts = dashboard.series(history, portfolio, year, now.month if year == now.year else 12)
     return render_template("overview.html", estimates=tax.overview(portfolio), charts=charts, year=year, current=now.year,
-                           year_states=year_states, token=session.setdefault("token", secrets.token_hex(24)),
+                           charges=annual_charges, year_states=year_states, token=session.setdefault("token", secrets.token_hex(24)),
                            portfolio=portfolio, pending=pending_counts, issues=issues, groups=groups, comparisons=comparisons,
                            enabled=dashboard.enabled(), auto_error=backups.AUTO_ERROR)
 
@@ -683,6 +722,17 @@ def download():
     )
 
 
+@app.post("/dokument")
+def document_upload():
+    try:
+        text = documents.extract(request.files["file"].read())
+        proposals = documents.suggestions(text)
+    except ValueError as exc:
+        return render_template("preview.html", error=str(exc))
+    return render_template("documents.html", rows=proposals, token=session["token"],
+                           provider="Revolut" if "revolut" in text.lower() else "Kvitto")
+
+
 @app.post("/kolumner")
 def column_names():
     try:
@@ -700,7 +750,17 @@ def upload():
     preview = []
     migration = None
     try:
-        if "apply" not in request.form:
+        if "document_review" in request.form and "apply" not in request.form:
+            try:
+                records = documents.confirmed(request.form)
+            except ValueError as exc:
+                count = request.form.get("count", 0, type=int)
+                fields = ("asset", "kind", "stamp", "units", "value", "fee", "currency", "skip")
+                proposals = [{k: request.form.get(f"{k}_{i}", "") for k in fields}
+                             for i in range(min(count, 100))]
+                return render_template("documents.html", rows=proposals, error=str(exc),
+                                       provider=request.form.get("provider"), token=token)
+        elif "apply" not in request.form:
             file = request.files["file"]
             data = file.read()
             records = columns.parse(data, request.form) if "mapped" in request.form else parse(data, file.filename)

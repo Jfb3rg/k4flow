@@ -28,7 +28,7 @@
 {% if inbox.addresses %}
 {% from 'wallets.html' import balances %}
 <section>
-<h2>Mina plånböcker · {{asset}}</h2>
+<div class="line"><h2>Mina plånböcker · {{asset}}</h2><a href="/planbocker?asset={{asset}}">Lägg till eller ändra</a></div>
 {{balances(asset, inbox.groups)}}
 <details {{'open' if not inbox.groups or request.form.save_wallets is defined}}>
 <summary>Namnge plånböcker</summary>
@@ -138,7 +138,8 @@ Kontrollera att båda kontona är dina innan du väljer överföring.</p>
 <input type="hidden" name="estimate" value="{{request.form.estimate if retry else ''}}">{% endif %}
 {% else %}<input type="hidden" name="currency" value="SEK">{% endif %}
 {% if i.fee %}<label>Avgiftens värde i SEK<input name="fee_value" required inputmode="decimal" value="{{request.form.fee_value if retry else i.imported.original if i.imported and i.kind=='fee' and i.imported.currency=='SEK' and i.imported.original else i.proposal.fee|fmt|replace(" ","") if i.proposal else ''}}"></label>{% endif %}
-{% if retry and g.check_fee and i.kind=='transfer' %}<label><input type="checkbox" required name="distinct_fee" value="1"> Jag har kontrollerat att avgiften inte redan är bokförd.</label>{% endif %}
+{% if i.kind in ('in','out') and not (i.imported and 'Avgift enligt utdrag' in i.imported.source) %}{% set charge_txid=i.txid %}{% include 'charge_input.html' %}{% endif %}
+{% if retry and g.check_fee %}<label><input type="checkbox" required name="distinct_fee" value="1"> Jag har kontrollerat att avgiften inte redan är bokförd.</label>{% endif %}
 <button class="primary">Bekräfta {{kind|lower}}</button><output class="wide" hidden></output></form>
 {% elif i.kind=='transfer' and not i.atoms and not i.fee %}<p>Flytt utan avgift mellan egna adresser. Om båda är dina kan du avsluta granskningen utan att ändra saldot.</p>
 {% else %}<p>Oklar händelse. Kontrollera underlaget.</p>{% endif %}

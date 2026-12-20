@@ -23,6 +23,9 @@ def states(db, current):
         row = json.loads(payload)
         year = int(row["month"][:4]) if row.get("month") else datetime.fromtimestamp(row["timestamp"], TZ).year
         changes[year].append((key, payload))
+    for row in db.execute("""SELECT e.stamp,c.* FROM cash_charges c JOIN events e ON e.id=c.event
+                             WHERE NOT e.cancelled ORDER BY c.event"""):
+        changes[int(row["stamp"][:4])].append(tuple(row))
     saved = {r["year"]: r for r in db.execute("SELECT * FROM year_marks")}
     result = {}
     fingerprint = RULES

@@ -15,9 +15,9 @@
 {% if enabled %}<div id="market" aria-live="polite">Hämtar marknadsvärde…</div>
 {% else %}<p>Marknadspriser är avstängda i Unraid.</p>{% endif %}
 {% endif %}
-{% if groups.BTC or groups.SOL %}
+{% if year==current %}
 {% from 'wallets.html' import balances %}
-<section style="margin-top:16px"><div class="line"><h2>Mina plånböcker</h2><a href="/?asset=BTC#watch">BTC</a><a href="/?asset=SOL#watch">SOL</a></div>
+<section style="margin-top:16px"><div class="line"><h2>Mina plånböcker</h2><a class="primary" href="/planbocker">Lägg till eller ändra</a><a href="/?asset=BTC#watch">BTC</a><a href="/?asset=SOL#watch">SOL</a></div>
 {% from 'balance.html' import compare %}
 {% for coin,items in groups.items() %}
 {% if comparisons[coin] %}<h3>Saldoavstämning · {{coin}}</h3>
@@ -60,6 +60,7 @@
 <small>Preliminärt underlag från journalen. Marknadspriser ingår inte.</small>
 </section>
 </div>
+{% include "charges.html" %}
 {% include "tax.html" %}
 {% include "year.html" %}
 <section style="margin-bottom:16px">

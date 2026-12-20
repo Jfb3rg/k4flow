@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 ARG REVISION=local
-ARG VERSION=0.11.0
+ARG VERSION=0.12.0
 LABEL org.opencontainers.image.source="https://github.com/Jfb3rg/k4flow" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION" \
@@ -10,6 +10,7 @@ LABEL net.unraid.docker.icon="https://raw.githubusercontent.com/Jfb3rg/k4flow/ma
 WORKDIR /srv
 ENV DATA_DIR=/data PYTHONDONTWRITEBYTECODE=1
 COPY requirements.txt VERSION .
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng util-linux && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir -r requirements.txt && mkdir /data && chown 99:100 /data
 COPY app app
 USER 99:100
