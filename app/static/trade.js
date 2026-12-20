@@ -92,3 +92,15 @@ for (const select of document.querySelectorAll('select[data-classify]')) {
   select.addEventListener('change', showAction)
   showAction()
 }
+
+// A review link opens the exact inbox item, including its collapsed parent.
+function openInboxItem() {
+  if (!/^#post-[a-f0-9]{64}$/.test(location.hash)) return
+  const item = document.getElementById(location.hash.slice(1))
+  if (!item) return
+  document.getElementById('watch').open = true
+  item.open = true
+  item.scrollIntoView()
+}
+window.addEventListener('hashchange', openInboxItem)
+openInboxItem()

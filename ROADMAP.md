@@ -25,6 +25,8 @@ Versionsordningen är ett förslag. Uppdatera planen vid varje utgåva. Leverera
 
 ## 0.13.0 – smartare automatisk matchning
 
+[Användarguide och begränsningar](release-notes/0.13.0.md)
+
 - Analysera befintlig historik utan rensning eller ny import. Matcha bevakning mot journal och underlag från Excel, CSV och granskade dokument.
 - Identifiera möjliga dubbletter och visa varför två poster hör ihop eller behöver granskas. Beakta tidsskillnader, transaktions-ID, valuta, antal och avgifter.
 - Föreslå egna överföringar efter nätverksavgift. En överföring mellan egna plånböcker ska inte skapa ett nytt köp.

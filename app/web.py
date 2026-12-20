@@ -23,11 +23,13 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
+from . import matching
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
 TZ = ZoneInfo("Europe/Stockholm")
 app = Flask(__name__)
+app.jinja_env.filters["postref"] = imports.digest
 app.jinja_env.globals["public_btc_node"] = not os.getenv("BTC_API")
 app.jinja_env.globals["version"] = (Path(__file__).resolve().parent.parent / "VERSION").read_text().strip()
 app.config.update(
@@ -951,3 +953,31 @@ def download_copy(name):
     return send_file(
         file.resolve(), as_attachment=True, download_name=name, conditional=False
     )
+
+
+@app.route("/matchning", methods=["GET", "POST"])
+def match_history():
+    asset = request.args.get("asset", "BTC")
+    if asset not in ASSETS:
+        abort(400)
+    error = None
+    with closing(connect()) as db:
+        if request.method == "POST":
+            keys = request.form.getlist("pair")
+            try:
+                with db:
+                    matching.apply(db, asset, keys)
+                session.pop("token", None)
+                session["matched"] = len(keys)
+                return redirect(url_for("match_history", asset=asset), 303)
+            except ValueError as exc:
+                error = str(exc)
+            except (sqlite3.IntegrityError, sqlite3.OperationalError):
+                return render_template("matching.html", asset=asset, ready=[], review=[],
+                                       duplicates=[], notice=None,
+                                       error="Databasen kunde inte uppdateras. Inget sparades. Öppna Matchning igen om en stund."), 409
+        db.execute("BEGIN")
+        return render_template("matching.html", asset=asset, error=error,
+                               notice=session.pop("matched", None),
+                               token=session.setdefault("token", secrets.token_hex(24)),
+                               **matching.scan(db, asset))

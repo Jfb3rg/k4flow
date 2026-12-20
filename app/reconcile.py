@@ -54,27 +54,58 @@ def link_history(db, asset, only=None):
     return count
 
 
+HINT_WINDOW = 86400  # the receipt may arrive up to a day after the send
+HINT_SKEW = 900  # tolerate a receipt stamped slightly before the send
+
+
+def _sent(item):
+    """Amount that left or reached a wallet, net of the sender's fee. None if unusable."""
+    atoms, fee = item.get("atoms"), item.get("fee")
+    if not isinstance(atoms, int) or not isinstance(fee, int) or fee < 0:
+        return None
+    if item["kind"] == "in":
+        return atoms if atoms > 0 else None
+    if item["kind"] == "out":
+        # Outgoing rows carry the signed net change, fee included.
+        amount = -atoms - fee
+        return amount if atoms < 0 and amount > 0 else None
+    return None
+
+
+def _in_window(outgoing, incoming):
+    delay = incoming["timestamp"] - outgoing["timestamp"]
+    return -HINT_SKEW <= delay <= HINT_WINDOW
+
+
 def transfer_hints(items):
     """Suggest only. Matching quantities do not prove common ownership."""
-    pending = defaultdict(list)
+    seen = defaultdict(list)  # every live lookalike, booked or not, can make a pair ambiguous
     for item in items:
+        if item["stale"] or item["kind"] not in ("in", "out"):
+            continue
         info = item["imported"]
-        if (item["event"] or item["ignored"] or item["stale"] or item["conflict"]
-                or item["kind"] not in ("in", "out") or (info and info["original"])):
-            continue
-        if info and info["source"].startswith("Exodus · Från "):
+        eligible = not (item["event"] or item["ignored"] or item["conflict"]
+                        or (info and info["original"]))
+        if eligible and info and (info["source"] or "").startswith("Exodus · Från "):
             item["origin"] = info["source"].split("Från ", 1)[1]
-        amount = item["atoms"] if item["kind"] == "in" else -item["atoms"] - item["fee"]
-        if amount > 0:
-            pending[amount].append(item)
-    for group in pending.values():
-        # Require a unique counterpart both ways. Different chain IDs cannot be one transfer.
-        if len(group) != 2 or {r["kind"] for r in group} != {"in", "out"}:
-            continue
-        if not any(r["txid"].startswith("fil-") for r in group):
-            continue
-        outgoing, incoming = sorted(group, key=lambda r: r["kind"], reverse=True)
-        delay = incoming["timestamp"] - outgoing["timestamp"]
-        if 0 <= delay <= 86400:
+        amount = _sent(item)
+        if amount is not None and isinstance(item.get("timestamp"), int):
+            seen[amount].append((item, eligible))
+    for group in seen.values():
+        outs = [r for r in group if r[0]["kind"] == "out"]
+        ins = [r for r in group if r[0]["kind"] == "in"]
+        for outgoing, out_ok in outs:
+            near = [r for r in ins if _in_window(outgoing, r[0])]
+            # Require a unique counterpart both ways within the window.
+            if len(near) != 1 or not out_ok:
+                continue
+            incoming, in_ok = near[0]
+            if not in_ok or incoming is outgoing:
+                continue
+            if sum(_in_window(r[0], incoming) for r in outs) != 1:
+                continue
+            # Different chain IDs cannot be one transfer.
+            if not any(r["txid"].startswith("fil-") for r in (incoming, outgoing)):
+                continue
             for a, b in ((incoming, outgoing), (outgoing, incoming)):
                 a["other_time"] = b["time"]

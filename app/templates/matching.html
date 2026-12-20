@@ -1,0 +1,36 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matchning · K4Flow</title>{% include 'style.html' %}
+<style>
+main{max-width:820px;margin:auto}section{margin-bottom:16px;overflow-wrap:anywhere}
+main form{display:block}main label,main article{display:block;border-top:1px solid var(--edge);padding:14px 0}
+main label{cursor:pointer;width:100%}main input[type=checkbox]{width:auto;margin-right:8px}main small{display:block;margin-top:5px}
+</style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?asset={{asset}}" class="push">Journal</a>{% include 'theme.html' %}</header>
+<nav><h1>Matchning</h1>{% for c in ['BTC','SOL'] %}<a aria-current="{{'true' if c==asset else 'false'}}" href="?asset={{c}}">{{c}}</a>{% endfor %}<a class="push" href="/?asset={{asset}}#watch">Inkorg</a></nav>
+{% macro trade(e) %}{{'Köp' if e.kind=='in' else 'Sälj'}} · {{e.units|fmt}} {{asset}} · {{e.original|fmt}} {{e.currency}}{% endmacro %}
+<main>
+{% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
+{% if notice %}<p role="status" class="ok">Sparade {{notice}} kopplingar. Journalens belopp är oförändrade.</p>{% endif %}
+<p>Alla år · Jämför inkorgen med bokförda köp och försäljningar inom tre dygn. Öppna sidan igen för en ny kontroll.</p>
+<section><h2>Föreslagna kopplingar · {{ready|length}}</h2>
+{% if ready %}
+<p>Välj endast händelser som gäller samma affär. Antal, riktning och nätverksavgift stämmer. Ingen ny affär bokförs. Kontrollera tidigare klarmarkerade år efteråt.</p>
+<form method="post" action="/matchning?asset={{asset}}"><input type="hidden" name="token" value="{{token}}">
+{% for key,i,e,why in ready %}
+<label><input type="checkbox" name="pair" value="{{key}}"><b>{{trade(e)}}</b>
+<small>Journal · {{e.time}} · {{e.source}}</small>
+<small>Inkorg · {{i.time}} · {{i.source or 'Bevakning'}}{% if i.original %} · {{i.original|fmt}} {{i.currency}}{% endif %}</small>
+<small class="ok">{{why}}</small></label>
+{% endfor %}
+<button class="primary">Koppla valda</button></form>
+{% else %}<p>Inga entydiga kopplingar att godkänna.</p>{% endif %}</section>
+<section><h2>Granska separat · {{review|length}}</h2>
+{% for i,why in review %}<article><b class="warn">{{why}}</b>
+<small>{{i.time}} · {{i.source or 'Bevakning'}} · {{'In' if i.kind=='in' else 'Ut'}} {{i.units|fmt}} {{asset}}</small>
+{% if i.other_time %}<small>Samma antal efter avgift · {{i.other_time}}</small>{% endif %}
+<a href="/?asset={{asset}}#post-{{i.txid|postref}}">Visa i inkorgen</a></article>
+{% else %}<p>Inga fler träffar. Övriga händelser finns i inkorgen.</p>{% endfor %}</section>
+<section><h2>Möjliga dubbletter i journalen · {{duplicates|length}}</h2>
+<p>Likadana affärer inom tre dygn kan vara separata köp eller försäljningar. Kontrollera originalen. Ingenting tas bort automatiskt.</p>
+{% for a,b in duplicates %}<article><b>{{trade(a)}}</b>
+{% for e in [a,b] %}<small><a href="/?asset={{asset}}&year={{e.time[:4]}}">{{e.time}}</a> · {{e.source}}</small>{% endfor %}</article>{% endfor %}</section>
+</main></body></html>

@@ -62,7 +62,7 @@
 {% if inbox['items'] %}{% if not focus %}<h2>Inkorg · Alla år</h2>{% endif %}
 <small>Separat från K4. Kontrollera typ och eventuell överlappning med startsaldo eller journal innan du bokför.</small>{% endif %}
 {% for i in inbox['items'] %}
-<details {% if request.form.txid==i.txid %}open{% endif %}>
+<details id="post-{{i.txid|postref}}" {% if request.form.txid==i.txid %}open{% endif %}>
 <summary><small>{{i.time}}</small><b>{{i.label}}{% if i.own %}{{' · avgift ' ~ (i.booked_sek|fmt) ~ ' kr' if i.booked_sek is not none}}{% elif i.booked_sek is not none %} · {{i.booked_sek|fmt}} kr{% elif i.imported and i.imported.original %} · {{i.imported.original|fmt}} {{i.imported.currency}}{% elif i.matches|length==1 %} · Förslag {{i.matches[0].sek|fmt}} kr{% elif i.suggestions|length==1 %} · Förslag {{i.suggestions[0].original|fmt}} {{i.suggestions[0].currency}}{% endif %}</b><span>{{i.atoms_units|fmt}} {{asset}}</span>
 <span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Flytt granskad' if i.own or i.ignored and i.kind=='transfer' and not i.atoms and not i.fee else 'Ignorerad' if i.ignored else 'Möjlig egen flytt' if i.origin or i.other_time else 'Granska'}}</span></summary>
 {% if i.own and not i.event %}<p>Egen överföring bekräftad. Journal, saldo och K4 är oförändrade.</p>{% endif %}
