@@ -70,6 +70,7 @@
 {{line('Försäljningspris',d.price)}}{{line('Omkostnadsbelopp',d.basis)}}{{line('Vinst',d.gain,'kr','total ok')}}{{line('Förlust',d.loss,'kr','loss' if d.loss else '')}}
 <small class="warn">Preliminärt · Ej klart för inlämning</small></section>
 </div>
+{% include "tax.html" %}
 <section id="journal"><h1>Transaktioner · {{year}}</h1>
 {% for r in d.entries %}
 <details><summary><small>{{r.stamp}}</small><b>{{r.kind}}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>

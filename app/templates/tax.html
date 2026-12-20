@@ -1,0 +1,37 @@
+{% macro breakdown(label, t) %}
+<div class="tax-card">
+<h3>{{label}}</h3>
+{% for title, amount in [('Vinster', t.gain), ('Förluster', -t.loss), ('Resultat före skatt', t.result),
+                          ('Avdrag för förlust (70 %)', -t.deductible), ('Skatteunderlag', t.base),
+                          ('Beräknad skatt (30 %)', t.tax)] %}
+<div class="line"><span>{{title}}</span><b>{{amount|fmt(2)}} kr</b></div>
+{% endfor %}
+{% if t.base < 0 %}<div class="line"><span>Möjlig skattereduktion</span><b>{{t.reduction|fmt(2)}} kr</b></div>{% endif %}
+<div class="line total"><span>Resultat efter skatt</span>
+<b class="{{'loss' if t.after < 0 else 'ok'}}">{{t.after|fmt(2)}} kr</b></div>
+</div>
+{% endmacro %}
+<section id="tax" style="margin-bottom:16px">
+<div class="line"><h2>Skatteöversikt · {{year}}</h2><strong class="warn">Uppskattning</strong></div>
+{% if (asset is defined and inbox.count) or (asset is not defined and pending) %}
+<p class="warn">Det finns öppna frågor i inkorgen. Kontrollera om de påverkar {{year}} innan du använder beloppen.</p>
+{% endif %}
+{% if asset is defined %}
+<p>Det här exemplet räknar bara med {{asset}}. Använd totalen om du har flera valutor.</p>
+{{breakdown(asset, estimates[asset])}}
+<a href="{{url_for('overview', year=year, _anchor='tax')}}">Jämför BTC och SOL och se totalen</a>
+{% else %}
+<div class="tax-cards">
+{{breakdown('BTC + SOL', estimates['BTC + SOL'])}}
+{% for coin in portfolio %}{{breakdown(coin, estimates[coin])}}{% endfor %}
+</div>
+<p>Varje valuta visas för sig. Använd BTC + SOL för helheten. Skatten för de enskilda valutorna ska inte summeras.</p>
+{% endif %}
+<small>Beräkningen gäller bokförda affärer och förutsätter att du saknar andra kapitalinkomster och kapitalutgifter.
+Hela vinsten minus 70 % av förlusten ger skatteunderlaget. K4-utkastet visar hela beloppen. Avrundning till ören görs sist.</small>
+{% if (asset is defined and estimates[asset].base < 0) or (asset is not defined and estimates.values()|selectattr('base', 'lt', 0)|list) %}
+<p><small>Vid underskott beräknas en möjlig skattereduktion på 30 % upp till 100 000 kr och 21 % på resten.
+Resultatet efter skatt förutsätter att du kan använda hela reduktionen. Ditt totala kapitalresultat avgör utfallet.</small></p>
+{% endif %}
+<p><small>Skatteverket · <a href="https://www.skatteverket.se/privat/skatter/vardepapper/andratillgangar/kryptovalutor" rel="noreferrer">Kryptovalutor</a> · <a href="https://www.skatteverket.se/privat/skatter/arbeteochinkomst/skattereduktioner" rel="noreferrer">Skattereduktioner</a></small></p>
+</section>

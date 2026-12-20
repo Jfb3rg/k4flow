@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
+from . import tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -581,7 +581,7 @@ def index():
             if not item["event"] and not item["ignored"] and not item["stale"]:
                 item["matches"] = candidates(conn, asset, item)
         return render_template(
-            "index.html", year_states=years.states(conn, now.year),
+            "index.html", estimates=tax.overview(portfolio), year_states=years.states(conn, now.year),
             auto_error=backups.AUTO_ERROR,
             inbox=inbox, focus=focus, focus_label=review.LABELS.get(focus),
             watch_saved=session.pop("watch_saved", None) == asset,
@@ -641,7 +641,7 @@ def overview():
             pending_counts[coin] = pending_counts.get(coin, 0) + n
             issues.append((coin, f"Ofullständiga importrader · alla år · {n}", "incomplete"))
     charts = dashboard.series(history, portfolio, year, now.month if year == now.year else 12)
-    return render_template("overview.html", charts=charts, year=year, current=now.year,
+    return render_template("overview.html", estimates=tax.overview(portfolio), charts=charts, year=year, current=now.year,
                            year_states=year_states, token=session.setdefault("token", secrets.token_hex(24)),
                            portfolio=portfolio, pending=pending_counts, issues=issues, groups=groups, comparisons=comparisons,
                            enabled=dashboard.enabled(), auto_error=backups.AUTO_ERROR)

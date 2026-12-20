@@ -40,6 +40,15 @@ summary::after{grid-column:3;grid-row:1}summary span:last-child{grid-column:1/4}
 nav label{font-size:0}nav label select{font-size:15px}header small{order:4;width:100%}header button{margin-left:auto}
 button,select{padding:9px 11px}.line{gap:5px}
 }
+.tax-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px}
+.tax-card{min-width:0;margin:12px 0;overflow-wrap:anywhere}
+.tax-card h3{margin:0;color:var(--gold);font-size:16px}
+.tax-card .line{margin:8px 0;gap:4px 10px}
+.tax-card b{margin-left:auto}
+.tax-cards .tax-card{padding:14px;border:1px solid var(--edge);border-radius:12px}
+.tax-cards .tax-card:first-child{border-color:var(--gold)}
+#tax a{display:inline-block;max-width:100%;margin:4px 0 8px;padding:0;border:none;text-decoration:underline;text-underline-offset:3px;color:var(--gold)}
+#tax p{margin:9px 0 0}
 </style>
 <link rel="icon" href="/static/ikon.png">
 <style>

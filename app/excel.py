@@ -4,9 +4,10 @@ from io import BytesIO
 from pathlib import Path
 
 from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from . import tax
 from .ledger import ASSETS, money, report
 
 LOCK = threading.Lock()
@@ -64,6 +65,7 @@ def workbook(db, selected_year=None):
         annual.append(["Inkomstår", "Tillgång", "Ingående saldo", "Köpt", "Sålt",
                        "Avgifter i krypto", "Utgående saldo", "Omkostnad kvar SEK",
                        "Realiserat SEK", "Status"])
+    portfolios = {}
     for asset in ASSETS:
         sheet = wb.create_sheet(asset)
         sheet.append(
@@ -92,6 +94,7 @@ def workbook(db, selected_year=None):
         years = [selected_year] if selected_year else sorted({int(r["stamp"][:4]) for r in rows})
         for year in years:
             d = report(rows, year)
+            portfolios.setdefault(year, {})[asset] = dict(gain=d["gain"], loss=d["loss"])
             if selected_year:
                 annual.append([year, asset, d["opening"], d["bought"], d["sold"],
                                d["fees"], d["qty"], money(d["cost"]),
@@ -171,6 +174,19 @@ def workbook(db, selected_year=None):
                         r["id"],
                     ]
                 )
+    estimates = wb.create_sheet("Skatteöversikt")
+    individual = wb.create_sheet("Skatt per valuta")
+    for ws in (estimates, individual):
+        ws.append(["Inkomstår", "Tillgång", "Vinster", "Förluster", "Resultat före skatt",
+                   "Avdrag för förlust (70 %)", "Skatteunderlag", "Beräknad skatt (30 %)",
+                   "Möjlig skattereduktion", "Resultat efter skatt", "Antaganden"])
+    for year, portfolio in sorted(portfolios.items()):
+        for coin, t in tax.overview(portfolio).items():
+            ws = estimates if coin == tax.TOTAL else individual
+            ws.append([year, coin, t["gain"], -t["loss"], t["result"], -t["deductible"],
+                       t["base"], t["tax"], t["reduction"], t["after"],
+                       "Uppskattning i SEK utan andra kapitalposter. Tillräcklig skatt antas. "
+                       "Underskott ger 30 % upp till 100 000 kr och 21 % över. Se Skatteöversikt för totalen."])
     for ws in wb:
         for row in ws:
             for cell in row:
@@ -184,6 +200,15 @@ def workbook(db, selected_year=None):
             c.font = Font(color="FFFFFF", bold=True)
             c.fill = PatternFill("solid", fgColor="172B48")
             ws.column_dimensions[get_column_letter(c.column)].width = 22
+    for ws in (estimates, individual):
+        for col in ("F", "H", "I", "J"):
+            ws.column_dimensions[col].width = 29
+        ws.column_dimensions["K"].width = 55
+        for row in ws.iter_rows(min_row=2):
+            row[-1].alignment = Alignment(wrap_text=True, vertical="top")
+            ws.row_dimensions[row[0].row].height = 65
+            for cell in row[2:10]:
+                cell.number_format = '#,##0.00'
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()

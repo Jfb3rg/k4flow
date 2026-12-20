@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.10.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.10.0)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.10.1](https://github.com/Jfb3rg/k4flow/releases/tag/v0.10.1)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.10.1
+
+Årets skatteöversikt visar uppskattad skatt och resultat efter skatt för BTC, SOL och båda tillsammans. [Se ett exempel](docs/skatteoversikt.png) · [Läs om beräkningen](release-notes/0.10.1.md).
 
 ## Nytt i 0.10.0
 
