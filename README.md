@@ -4,7 +4,7 @@
 
 Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, årsöversikt, löpande genomsnittsberäkning och preliminärt K4-underlag. Använd syntetiska testdata. Slutlig deklarationsexport återstår.
 
-[Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
+[Utvecklingsplan](ROADMAP.md) · [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
 [Installera på Unraid](unraid/README.md) · [Hämta testversion 0.12.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.12.0)
 

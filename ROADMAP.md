@@ -1,0 +1,104 @@
+# K4Flow – utvecklingsplan mot 1.0
+
+Målet är att du normalt bara ska behöva ange verkligt köp- eller säljbelopp när underlag saknas. K4Flow ska bevaka BTC och SOL, matcha underlag, räkna om till SEK, följa omkostnadsbelopp och skapa årsrapporter. Osäkra händelser kräver ett beslut. Arbetet sker på GitHub och Unraid kör den färdiga containern.
+
+[42 krav och sju acceptansprov](docs/Kravspecifikation.md) · [Versioner](https://github.com/Jfb3rg/k4flow/releases) · [Installation](unraid/README.md)
+
+Versionsordningen är ett förslag. Uppdatera planen vid varje utgåva. Levererade testfunktioner behöver fortfarande verifieras inför deklarationsanvändning.
+
+## Levererade testversioner
+
+| Version | Innehåll |
+|---|---|
+| 0.1 | BTC, SOL, journal och K4-utkast |
+| 0.2 | 15 teman, mobilanpassning och valfri backupmapp |
+| 0.3 | Årsöversikt och automatisk omräkning av USD och EUR |
+| 0.4 | Marknadsvärden, diagram och orealiserat resultat |
+| 0.5–0.5.2 | Historiska värden, deklarationskontroll och BTC-konton |
+| 0.6–0.6.5 | Namngivna plånböcker, äldre Excel-format, dubbletter och rensning |
+| 0.7–0.7.2 | Kontoidentifiering och möjlighet att hoppa över oanvända konton |
+| 0.8 | Klassificering och egna överföringar |
+| 0.9 | Saldoavstämning |
+| 0.10–0.10.1 | Klarmarkering per år och uppskattad skatt |
+| 0.11 | Revolut, flexibel import och importmapp |
+| 0.12 | Plånbokshantering, avgifter och lokal PDF- och bildtolkning. Fortsatt användartest av dokument återstår. |
+
+## 0.13.0 – smartare automatisk matchning
+
+- Analysera befintlig historik utan rensning eller ny import. Matcha bevakning mot journal och underlag från Excel, CSV och granskade dokument.
+- Identifiera möjliga dubbletter och visa varför två poster hör ihop eller behöver granskas. Beakta tidsskillnader, transaktions-ID, valuta, antal och avgifter.
+- Föreslå egna överföringar efter nätverksavgift. En överföring mellan egna plånböcker ska inte skapa ett nytt köp.
+- Låt användaren godkänna flera entydiga kopplingar samtidigt. Bevara korrigeringar och befintliga kopplingar. Radera aldrig dubbletter automatiskt.
+- Kontrollfall med syntetiska data för köp hos Revolut, överföring till Exodus och överlappande Excel-historik. Ett köp ska påverka journalen en gång.
+
+## Föreslagna etapper
+
+### 0.14.0 – saldoavstämning
+
+Jämför journal, kontoutdrag och plånböcker per år och sammanlagt. Hitta första avvikelsedatum, saknade transaktioner, dubbla avgifter och avrundningsfel. Visa differensen i BTC eller SOL med förklaring och länk till berörd händelse.
+
+### 0.15.0 – transaktionshantering
+
+Redigera tid, belopp, plånbok och typ. Koppla underlag, dela poster, sammanfoga bekräftade dubbletter och ändra flera poster. Visa ändringshistorik, ångra och förhandsgranska följder för senare år. Hantera köp, försäljningar, egna flyttar, betalningar, avgifter, gåvor, ingående saldo, rättelser och okända typer. Granska specialfall separat.
+
+### 0.16.0 – översikt och design
+
+Valfri startsida och flyttbara kort som kan döljas. Mobilnavigation, helskärmsdiagram, historiskt innehav, investerat belopp mot marknadsvärde, realiserat och orealiserat resultat samt fördelning per plånbok och tillgång. Integritetsläge, accentfärger, befintliga teman och originalikon.
+
+### 0.17.0 – priser och valuta
+
+Prioritera verifierade SEK, därefter verkliga USD- eller EUR-belopp, historisk kurs och reservkälla. Bevara bekräftade värden. Visa källor, kurshistorik, jämförelse med marknadspris, avvikelsevarningar och handels- och växlingsavgifter. Mellanlagra kurser och komplettera äldre luckor efter avbrott.
+
+### 0.18.0 – dokumentarkiv och import
+
+Frivilligt lokalt arkiv med valfri sökväg, länkade original och markering av saknade kvitton. Identifiera dokumenttyp, förbättra svensk och engelsk texttolkning, läs flera dokument, bevaka mapp och känn igen tidigare filer. Prioritera Exodus, Revolut, MoonPay, Ramp, båda äldre projekten, sparade Excel-mallar, bankutdrag och kvitton.
+
+### 0.19.0 – plånbokssynkronisering
+
+Hämta nya händelser och återuppta avbrott. Kontrollera tidigare bekräftelser, visa väntande händelser och förbättra upptäckt av oanvända konton. Visa framsteg och fel, pausa eller synka en plånbok, stöd egna noder och hantera misslyckade SOL-transaktioner.
+
+### 0.20.0 – deklarationscentral
+
+Samla årsstatus och checklistor för saldo, omkostnadsbelopp, överföringar och avgifter. Separera vinster, förluster, K4-belopp och uppskattad skatt. Visa ifyllnadshjälp, regelversion och ändringshistorik. Varna om äldre år påverkas. Skilj användarens klarmarkering från inlämnad deklaration.
+
+### 0.21.0 – rapportering och export
+
+Utskriftsvänlig PDF och Excel per valuta och samlat. Exportera journal, avgifter, överföringar, kurser, saldo och saknade underlag. Samla årsrapport, K4 avsnitt D, beräkningar, CSV och valda underlag i ZIP. Jämför webb, Excel och PDF.
+
+### 0.22.0 – säkerhetskopior
+
+Daglig, veckovis och månadsvis lagring med valbart antal kopior. Kopiera före större ändringar och databasmigrering. Validera och provåterställ separat. Valfri kryptering, separat dokumentbackup, komplett nedladdning och guide för återgång.
+
+### 0.23.0 – aviseringar
+
+Valbara ntfy- och Home Assistant-meddelanden om nya transaktioner, saknade belopp, dubbletter, saldofel, synk, backup och deklaration. Daglig eller veckovis sammanfattning. Dölj adresser och belopp som standard.
+
+### 0.24.0 – säkerhet och integritet
+
+Granska inloggning, sessioner, externa anslutningar, adressmaskering, avvisning av privata nycklar och återställningsord, filhantering, diagnostik, container och beroenden. Kontrollera att privata data aldrig hamnar i publicerade filer.
+
+### 0.25.0 – övergång från äldre projekt
+
+Läs databaskopior från båda apparna. Jämför beräkningar, omkostnadsbelopp och samtliga år. Bevara korrigeringar, verifierade belopp och övriga tillgångars historik separat. Lämna originalen orörda.
+
+## Slutprov
+
+| Version | Prov |
+|---|---|
+| 0.90 | Gå igenom K01–K42 och dokumentera kvarstående avvikelser |
+| 0.91 | Oberoende kontroll av genomsnittsmetod och beräkningsmotor |
+| 0.92 | Verifiera avgifter och deklarationsregler per inkomstår |
+| 0.93 | Stora importer, dubbletter och flerårig historik |
+| 0.94 | Prestanda och stabilitet |
+| 0.95 | Mobil, dator och samtliga teman |
+| 0.96 | Säkerhetsgranskning |
+| 0.97 | Backup, återställning och uppdateringar |
+| 0.98 | Fullständigt deklarationsprov |
+| 0.99 | Slutkandidat |
+| 1.0 | Första stabila utgåvan efter godkända prov |
+
+För 1.0 ska A01–A07 vara dokumenterade. Kontrollera historiska kurser, verkliga belopp, årsövergångar, avgifter, egna flyttar och upprepade importer. Förklara saldodifferenser. Verifiera K4 mot aktuell vägledning, jämför alla rapportformat och testa återställning, dataskydd och stabil Unraid-drift. Använd syntetiska testdata och oberoende granskning av kritiska beräkningar.
+
+## Möjliga tillval efter 1.0
+
+Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade kopplingar där det går till Coinbase, Kraken, Binance, Safello, Trijo och Revolut. Utvärdera staking, kryptobyten, portföljanalys, försäljningssimulering, kvittoidentifiering, installerbar webbapp, utökad Home Assistant-integration och SRU-export.
