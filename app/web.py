@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
+from . import balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -558,6 +558,8 @@ def index():
         inbox = watch.view(conn, asset)
         inbox["fields"] = wallets.fields(conn, asset, inbox["addresses"])
         inbox["groups"] = wallets.groups(conn, asset)
+        if year == now.year:
+            inbox["comparison"] = balances.watched(conn, asset, inbox["groups"], portfolio[asset]["qty"], watch.INTERVAL)
         inbox["incomplete"] = imports.incomplete(conn, asset)
         inbox["count"] += len(inbox["incomplete"])
         all_incomplete = inbox["incomplete"]
@@ -614,13 +616,14 @@ def overview():
             OR (NOT stale AND NOT ignored AND event IS NULL) GROUP BY asset"""))
         portfolio = {c: report(history[c], year) for c in ASSETS}
         groups = {c: wallets.groups(db, c) for c in ASSETS} if year == now.year else {}
+        comparisons = {c: balances.watched(db, c, groups[c], portfolio[c]["qty"], watch.INTERVAL) for c in groups}
         issues = review.checks(db, year, portfolio)
         for coin, n in db.execute("SELECT asset,count(*) FROM incomplete WHERE done=0 GROUP BY asset"):
             pending_counts[coin] = pending_counts.get(coin, 0) + n
             issues.append((coin, f"Ofullständiga importrader · alla år · {n}", "incomplete"))
     charts = dashboard.series(history, portfolio, year, now.month if year == now.year else 12)
     return render_template("overview.html", charts=charts, year=year, current=now.year,
-                           portfolio=portfolio, pending=pending_counts, issues=issues, groups=groups,
+                           portfolio=portfolio, pending=pending_counts, issues=issues, groups=groups, comparisons=comparisons,
                            enabled=dashboard.enabled(), auto_error=backups.AUTO_ERROR)
 
 
@@ -672,6 +675,14 @@ def upload():
             file = request.files["file"]
             records = parse(file.read(), file.filename)
         with closing(connect()) as db, db:
+            if "check_balance" in request.form and "apply" not in request.form:
+                checks = balances.exodus(records)
+                db.execute("BEGIN")
+                for coin, check in checks.items():
+                    if "error" not in check:
+                        journal = report(rows(db, coin), datetime.now(TZ).year)["qty"]
+                        check.update(journal=journal, diff=check["total"] - journal)
+                return render_template("preview.html", checks=checks)
             db.execute("DELETE FROM previews WHERE created < unixepoch()-1800")
             if "apply" in request.form:
                 key = session.get("preview")

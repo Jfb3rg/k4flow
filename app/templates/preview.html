@@ -3,7 +3,20 @@
 <title>K4Flow · Import</title>{% include 'style.html' %}
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a class="push" href="/">Tillbaka</a>{% include 'theme.html' %}</header>
-<main><h1 style="margin:22px 0">Granska import</h1>
+<main><h1 style="margin:22px 0">{{'Saldoavstämning · Exodus' if checks else 'Granska import'}}</h1>
+{% if checks %}
+{% from 'balance.html' import compare %}
+<p>Inget har importerats. Jämförelsen gäller hela filen från noll och dagens journal för alla plånböcker.</p>
+{% for coin, check in checks.items() %}
+<section><h2>{{coin}}</h2>
+{% if not check.error %}
+{% for label, amount in [('Mottaget', check.received), ('Skickat', check.sent), ('Avgifter', check.fees)] %}
+<div class="line"><span>{{label}}</span><b>{{amount|fmt}} {{coin}}</b></div>
+{% endfor %}
+{% endif %}
+{{compare(coin, check, 'Exodus-filen')}}</section>
+{% endfor %}
+{% endif %}
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 {% if records %}
 <div class="tiles">

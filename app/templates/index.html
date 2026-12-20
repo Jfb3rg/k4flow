@@ -54,12 +54,17 @@
 <form method="post" action="/import" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{token}}">
 <label>Excel, Exodus, MoonPay eller Ramp<input type="file" name="file" required accept=".csv,.xlsx"></label>
-<button>Förhandsgranska</button></form></details>
+<button>Förhandsgranska</button>
+<button name="check_balance" value="1">Kontrollera Exodus-saldo utan import</button></form>
+<small>Välj hela historiken från Exodus för att jämföra med dagens journal.</small></details>
 <a href="/utkast.xlsx">Ladda ner Excel · Alla år</a></div>
 <div class="grid">
 <section><h2>Saldoavstämning · {{asset}}</h2>
 {{line('Köpt',d.bought,asset)}}{{line('Sålt',d.sold,asset)}}{{line('Avgifter',d.fees,asset)}}{% if d.adjusted %}{{line('Justeringar',d.adjusted,asset)}}{% endif %}{{line('Beräknat saldo',d.qty,asset,'total')}}
-<small>Journal · Bevakade adresser {{inbox.addresses|length}} · Att granska {{inbox.count}}</small></section>
+<small>Journal · Bevakade adresser {{inbox.addresses|length}} · Att granska {{inbox.count}}</small>
+{% from 'balance.html' import compare %}
+{{compare(asset, inbox.comparison, 'Bevakade plånböcker')}}
+</section>
 <section><div class="line" style="margin-top:0"><h2>K4 · Avsnitt D</h2><strong class="warn">Utkast {{year+1}}</strong></div>
 {{line('Försäljningspris',d.price)}}{{line('Omkostnadsbelopp',d.basis)}}{{line('Vinst',d.gain,'kr','total ok')}}{{line('Förlust',d.loss,'kr','loss' if d.loss else '')}}
 <small class="warn">Preliminärt · Ej klart för inlämning</small></section>

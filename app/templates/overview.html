@@ -18,7 +18,12 @@
 {% if groups.BTC or groups.SOL %}
 {% from 'wallets.html' import balances %}
 <section style="margin-top:16px"><div class="line"><h2>Mina plånböcker</h2><a href="/?asset=BTC#watch">BTC</a><a href="/?asset=SOL#watch">SOL</a></div>
-{% for coin,items in groups.items() %}{{balances(coin,items)}}{% endfor %}
+{% from 'balance.html' import compare %}
+{% for coin,items in groups.items() %}
+{% if comparisons[coin] %}<h3>Saldoavstämning · {{coin}}</h3>
+{{balances(coin,items)}}
+{{compare(coin, comparisons[coin], 'Bevakade plånböcker')}}
+{% endif %}{% endfor %}
 <p><small>Bekräftade saldon från nätverket vid angiven tid för namngivna adresser. Journalen och K4 bygger på dina bokförda transaktioner.</small></p></section>
 {% endif %}
 <div class="panels">

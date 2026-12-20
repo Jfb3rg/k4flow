@@ -1,0 +1,16 @@
+{% macro compare(asset, check, source) %}
+{% if check %}
+{% if check.error %}<p class="warn">{{check.error}}</p>
+{% else %}
+<div class="line"><span>{{source}}</span><strong>{{check.total|fmt}} {{asset}}</strong></div>
+<div class="line"><span>Journalen</span><strong>{{check.journal|fmt}} {{asset}}</strong></div>
+{% if check.diff %}
+<p class="warn"><b>{{source}} visar {{check.diff|abs|fmt}} {{asset}} {{'mer' if check.diff>0 else 'mindre'}} än journalen.</b></p>
+<small>Kontrollera att samma plånböcker och period ingår. Granska öppna händelser och avgifter innan du ändrar något.</small>
+{% else %}
+<p class="ok"><b>Saldona stämmer för {{asset}}.</b></p>
+<small>Beloppen är lika. Enskilda köp och överföringar kan fortfarande behöva granskas.</small>
+{% endif %}
+{% endif %}
+{% endif %}
+{% endmacro %}
