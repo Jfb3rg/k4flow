@@ -7,11 +7,12 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/Jfb3rg/k4flow/issues</Support>
   <Project>https://github.com/Jfb3rg/k4flow</Project>
-  <Overview>Svensk BTC- och SOL-journal. Testversion 0.10.1 för exempeldata. Användarnamn k4flow. Använd endast på betrott nät. Skydda appdata och mallen.</Overview>
+  <Overview>Svensk BTC- och SOL-journal. Testversion 0.11.0 för exempeldata. Användarnamn k4flow. Använd endast på betrott nät. Skydda appdata och mallen.</Overview>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Icon>https://raw.githubusercontent.com/Jfb3rg/k4flow/main/app/static/ikon.png</Icon>
   <Config Name="Webbport" Target="8080" Default="8787" Mode="tcp" Description="Välj en ledig port." Type="Port" Display="always" Required="true" Mask="false">8787</Config>
   <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/k4flow" Mode="rw" Description="Egen katalog, skrivbar för UID 99 och GID 100." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/k4flow</Config>
+  <Config Name="Egen importmapp" Target="/imports" Default="" Mode="ro" Description="Valfri privat mapp med CSV och XLSX. Aktivera under Inställningar." Type="Path" Display="always" Required="false" Mask="false"></Config>
   <Config Name="Egen backupmapp" Target="/backups" Default="" Mode="rw" Description="Valfri privat katalog för UID 99. Aktivera under Säkerhetskopior i K4Flow." Type="Path" Display="always" Required="false" Mask="false"></Config>
   <Config Name="Lösenord" Target="K4FLOW_PASSWORD" Default="" Mode="" Description="Välj ett unikt lösenord för användaren k4flow. Sparas i Unraids mall." Type="Variable" Display="always" Required="true" Mask="true"></Config>
   <Config Name="Synkintervall (sekunder)" Target="SYNC_SECONDS" Default="600" Mode="" Description="Minst 60 sekunder." Type="Variable" Display="advanced" Required="true" Mask="false">600</Config>

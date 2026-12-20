@@ -227,6 +227,7 @@ def create(db, path, kind="manuell"):
 
 
 def restore(db, path, name):
+    from . import dropfolder
     if not WORKER.acquire(False):
         raise ValueError("Bakgrundsarbete pågår. Försök igen om en stund.")
     try:
@@ -247,6 +248,7 @@ def restore(db, path, name):
                 ).fetchone():
                     db.execute("DELETE FROM alerts")
                 version = copy.execute("PRAGMA user_version").fetchone()[0]
+                dropfolder.reset(db)
                 db.execute("DELETE FROM year_marks")
                 for table in TABLES + NEW_TABLES + optional_tables(copy):
                     db.execute(f"DELETE FROM {table}")
@@ -263,6 +265,7 @@ def restore(db, path, name):
 
 def reset(db, path, keep_wallets):
     """Snapshot first. The web mutation lock also excludes concurrent form posts."""
+    from . import dropfolder
     # Signal before waiting so network workers yield between requests.
     # MUTATION serializes all reset requests, including during this wait.
     RESETTING.set()
@@ -274,6 +277,7 @@ def reset(db, path, keep_wallets):
         create(db, path, "skydd")
         with db:
             db.execute("BEGIN IMMEDIATE")
+            dropfolder.reset(db)
             for table in TABLES + NEW_TABLES + ("previews", "year_marks"):
                 if keep_wallets and table in ("wallets", "watches"):
                     continue

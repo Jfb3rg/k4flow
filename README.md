@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.10.1](https://github.com/Jfb3rg/k4flow/releases/tag/v0.10.1)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.11.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.11.0)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.11.0
+
+Importera Revoluts kryptoutdrag, välj kolumner för egna filer och låt en valfri mapp mata inkorgen. [Så fungerar importen](release-notes/0.11.0.md).
 
 ## Nytt i 0.10.1
 

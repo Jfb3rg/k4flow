@@ -1,0 +1,23 @@
+<div class="wide" id="column-options" hidden>
+<p>Välj blad och rubrikrad. Kontrollera förslagen innan du går vidare. K4Flow läser ett blad i taget.</p>
+<div class="bar">
+<label>Källa<select name="provider">{% for source in ['Tabell','QuickBit','Proton Wallet','Revolut'] %}<option>{{source}}</option>{% endfor %}</select></label>
+<label>Blad<select name="sheet"><option value="0">Första bladet</option></select></label>
+<label>Rubrikrad<input name="header" value="1" type="number" min="1" max="100"></label>
+<button type="button" id="load-cols">Läs rubriker</button>
+</div>
+<output id="col-status" class="warn"></output>
+<div id="fields" hidden>
+<div class="bar">
+<label>Tillgång<select name="fixed_asset"><option value="">Från filen</option><option>BTC</option><option>SOL</option></select></label>
+<label>Valuta<select name="fixed_currency"><option value="">Från filen</option><option>SEK</option><option>EUR</option><option>USD</option></select></label>
+</div>
+<div class="mapping">
+{% for key,label in [('date','Datum och tid'),('type','Typ av händelse'),('asset','Tillgång'),('qty','Antal (+/−)'),('into','Inkommande antal'),('out','Utgående antal'),('fee','Avgift i BTC eller SOL'),('value','Faktiskt belopp i pengar'),('currency','Betalvaluta'),('txid','Transaktions-ID på nätverket'),('ref','Ordernummer eller referens')] %}
+<label>{{label}}<select name="col_{{key}}" data-column="{{key}}"></select></label>
+{% endfor %}
+</div>
+<p><small>Ange antal i BTC eller SOL före separat avgift. Välj antingen antal eller två kolumner för in och ut. Använd genomförda affärer. Kontrollera belopp, avgifter och riktning i förhandsgranskningen.</small></p>
+<button class="primary" name="mapped" value="1">Förhandsgranska valda kolumner</button>
+</div></div>
+<style>.mapping{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px}.mapping select{width:100%;margin-top:4px}#column-options select{max-width:100%}#column-options label{min-width:0}#column-options [hidden]{display:none}</style>

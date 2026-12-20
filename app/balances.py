@@ -57,3 +57,27 @@ def exodus(records):
                               dict(received=received, sent=sent, fees=fees,
                                    total=received-sent-fees).items()}
     return results
+
+
+def exodus_history(db, asset, records):
+    """Compare by network identity, including already reviewed or ignored rows."""
+    counts = dict(booked=0, own=0, open=0, different=0, missing=0)
+    known = {row["txid"]: row for row in db.execute("SELECT * FROM inbox WHERE asset=?", (asset,))}
+    for row in records:
+        if row["asset"] != asset:
+            continue
+        item = known.get(row["txid"])
+        fee = row["atoms"] if row["kind"] == "Avgift" else row["fee"]
+        net = {"Köp": row["atoms"], "Sälj": -row["atoms"] - fee, "Avgift": -fee}[row["kind"]]
+        if not item:
+            status = "missing"
+        elif item["stale"] or item["conflict"] or item["atoms"] != net or item["fee"] != fee:
+            status = "different"
+        elif item["ignored"] == 2:
+            status = "own"
+        elif item["event"]:
+            status = "booked"
+        else:
+            status = "open"
+        counts[status] += 1
+    return counts

@@ -67,11 +67,17 @@ def preview(db, records, save=False):
     reserved = set()
     imported = set()
     trades = {}
+    booked = defaultdict(list)
+    if any(row.get("review") or row["source"] in ("Revolut", "Proton Wallet", "QuickBit") for row in records):
+        for e in db.execute("""SELECT e.asset,e.stamp,e.kind,e.atoms,e.currency,e.original,i.txid
+            FROM events e LEFT JOIN inbox i ON e.id=i.event
+            WHERE NOT e.cancelled AND e.kind IN ('Köp','Sälj')"""):
+            booked[e["asset"], e["kind"], e["stamp"][:7]].append(e)
     # A fallback match must be unique from the file's side too.
     times = defaultdict(list)
     for raw in records:
-        if raw.get("timestamp") and raw["kind"] in ("Köp", "Sälj"):
-            times[raw["asset"], raw["kind"], raw["atoms"], raw["fee"]].append(raw["timestamp"])
+        if raw.get("timestamp") and (raw["kind"] in ("Köp", "Sälj") or raw.get("direction")):
+            times[raw["asset"], raw.get("direction") or KINDS[raw["kind"]], raw["atoms"], raw["fee"]].append(raw["timestamp"])
     for stamps in times.values():
         stamps.sort()
     if any(r["source"] in ("Krypto-K4", "BTC-Declaration") for r in records):
@@ -109,7 +115,7 @@ def preview(db, records, save=False):
                                 when=r.get("month") or datetime.fromtimestamp(r["timestamp"], TZ).strftime("%Y-%m-%d %H:%M")))
             continue
         asset, stamp, fee = r["asset"], int(r["timestamp"]), int(r["fee"])
-        kind = KINDS[r["kind"]]
+        kind = r.get("direction") or KINDS[r["kind"]]
         qty = int(r["atoms"])
         if asset not in ASSETS or not 0 <= qty < 2**63 or not 0 <= fee < 2**63 - qty:
             raise ValueError("Kontrollera valuta, antal och avgifter.")
@@ -150,7 +156,7 @@ def preview(db, records, save=False):
                     matches = []
                 if len(matches) == 1:
                     candidate = matches[0]
-                    stamps = times[asset, r["kind"], qty, fee]
+                    stamps = times[asset, kind, qty, fee]
                     center = candidate["timestamp"]
                     if bisect_right(stamps, center+259200) - bisect_left(stamps, center-259200) == 1:
                         hit = candidate
@@ -194,6 +200,15 @@ def preview(db, records, save=False):
             if reserved & targets:
                 status = "Konflikt"
             reserved.update(targets)
+        if status in ("Ny", "Kopplas") and r.get("review") and r["original"]:
+            for event in booked[asset, r["kind"], when.strftime("%Y-%m")]:
+                if r["txid"] and event["txid"] and not event["txid"].startswith("fil-") and event["txid"] != r["txid"]:
+                    continue
+                if (event["currency"] == r["currency"] and Decimal(event["original"]) == Decimal(r["original"])
+                        and (len(event["stamp"]) == 7 or (event["stamp"][:10] == when.date().isoformat()
+                             and event["atoms"] == qty))):
+                    status = "Möjlig dubblett"
+                    break
         seen.add(key)
         eligible = bool(
             status in ("Ny", "Kopplas")
@@ -241,6 +256,9 @@ def preview(db, records, save=False):
                 (asset, txid, stamp, net, fee, kind),
             )
         db.execute("INSERT INTO receipts VALUES(?,?,?,?)", (key, checksum, asset, txid))
+        source = "Exodus · Från " + result["origin"] if result["origin"] else r["source"]
+        if r.get("fiat_charge"):
+            source += " · Avgift enligt utdrag " + r["fiat_charge"].replace(".", ",") + " " + r["currency"]
         db.execute(
             """INSERT INTO evidence VALUES(?,?,?,?,?,?)
                 ON CONFLICT(asset,txid) DO UPDATE SET original=excluded.original,
@@ -249,7 +267,7 @@ def preview(db, records, save=False):
             (
                 asset,
                 txid,
-                "Exodus · Från " + result["origin"] if result["origin"] else r["source"],
+                source,
                 str(r["original"] or ""),
                 r["currency"],
                 stamp,

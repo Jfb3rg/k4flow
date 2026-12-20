@@ -524,7 +524,9 @@ def _excel(data):
               and re.fullmatch(r"Köpt/mottaget \w+", str(s.raw(3, 4) or ""))]
     if krypto:
         return _krypto(krypto)
-    return _generic(sheets)
+    from .statement import find
+    found = find(sheets)
+    return found if found is not None else _generic(sheets)
 
 
 def _btcd_journal(sheet):
@@ -746,11 +748,11 @@ KIND_NAMES = {
     "Startsaldo": {"startsaldo", "ingaendesaldo", "ingaendebalans", "openingbalance"},
     "Avgift": {"avgift", "fee", "natverksavgift", "networkfee", "flyttavgift"},
     "Egen flytt": {"egenflytt", "egenoverforing", "internflytt", "internaltransfer"},
-    "Okänd": {"okand", "unknown", "mottaget", "received", "deposit", "insattning", "gava", "gift",
-              "overforing", "transfer", "withdrawal", "uttag"},
+    "Okänd": {"okand", "unknown", "mottaget", "receive", "received", "deposit", "insattning", "gava", "gift",
+              "overforing", "transfer", "send", "sent", "withdrawal", "uttag"},
 }
-INCOMING = {"mottaget", "received", "deposit", "insattning", "gava", "gift"}
-OUTGOING = {"withdrawal", "uttag"}
+INCOMING = {"mottaget", "receive", "received", "deposit", "insattning", "gava", "gift"}
+OUTGOING = {"send", "sent", "withdrawal", "uttag"}
 LABELS = dict(date="datum", type="typ", asset="tillgång", currency="valuta", txid="transaktions-ID",
               ref="referens", qty="antal", into="inkommande antal", out="utgående antal", fee="avgift",
               fiatfee="avgift i fiatvaluta", cost="köpbelopp", sale="försäljningsbelopp", value="belopp")
@@ -829,6 +831,7 @@ def _table(sheet, top, cols):
         if seen and seen <= ASSET_NAMES.keys():
             cols["asset"] = cols.pop("currency")
     used = [c for c, _ in cols.values()]
+    states = [c for c, v in enumerate(sheet.rows[top]) if norm(v) in ("status", "state")]
     out = []
     for r in range(top + 1, len(sheet.rows)):
         if sheet.blank(r, used):
@@ -836,6 +839,10 @@ def _table(sheet, top, cols):
         with place(sheet.label(r)):
             def cell(field):
                 return sheet.get(r, cols[field][0]) if field in cols else None
+            if any(norm(sheet.get(r, c)) not in (
+                    "completed", "complete", "confirmed", "slutford", "bekraftad", "success", "successful")
+                   for c in states):
+                fail("Välj bara genomförda transaktioner. Kontrollera status i filen.")
             raw_asset = cell("asset")
             asset = asset_of(raw_asset) if not empty(raw_asset) else head_asset or sheet_asset
             if not asset:
@@ -903,6 +910,9 @@ def _table(sheet, top, cols):
                 out[-1]["location"] = sheet.label(r)
             if inferred_out:
                 out[-1]["review"] = True
+            if code in ("receive", "send", "sent"):
+                out[-1].update(kind="Okänd", direction="out" if inferred_out else "in",
+                               review=True, original="")
     return out
 
 
@@ -935,7 +945,11 @@ def parse(data: bytes, filename: str) -> list[dict]:
         elif RAMP <= head:
             rows = _ramp(_records(table, "Ramp"))
         else:
-            rows = _generic([Sheet("", table)])
+            from .statement import find
+            sheets = [Sheet("", table)]
+            rows = find(sheets)
+            if rows is None:
+                rows = _generic(sheets)
     if not rows:
         fail("Filen innehåller inga transaktioner.")
     return rows

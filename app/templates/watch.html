@@ -68,6 +68,7 @@
 {% if i.own and not i.event %}<p>Egen överföring bekräftad. Journal, saldo och K4 är oförändrade.</p>{% endif %}
 <p>{% if i.kind=='in' and not i.fee %}Ingen avgift syns på mottagarsidan{% else %}Netto inklusive avgift · Avgift {{i.fee_units|fmt}} {{asset}}{% endif %}<br><code>{{i.txid}}</code></p>
 {% if i.booked_sek is not none %}<p>Journalpost {{i.event}} · {{i.booked_source}} · {{i.booked_sek|fmt}} kr</p>{% endif %}
+{% if i.imported and i.imported.source.startswith('Revolut') %}<p class="warn">Kontrollera avgiften i Revolut. Den läggs inte till automatiskt.</p>{% endif %}
 {% if i.imported %}<p>Underlag · {{i.imported.source}} · {{i.imported.original or 'Belopp saknas'}} {{i.imported.currency}}</p>{% endif %}
 {% if i.proposal and i.booked_sek is none and not (i.imported and i.imported.original) %}<p {{'data-action=trade' if i.kind in ('in','out') and not i.ignored and not i.stale}}>Uppskattat marknadsvärde {{i.proposal.total|fmt}} kr · {{i.proposal.source}}</p>{% endif %}
 {% if i.conflict %}<p class="warn">Belopp, tid eller typ har ändrats. Kontrollera journalpost {{i.event}}. Ny bokföring är spärrad tills den gamla posten har ångrats.</p>

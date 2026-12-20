@@ -1,0 +1,17 @@
+<section id="import-folder" style="margin:16px 0;overflow-wrap:anywhere">
+<h2>Automatisk importmapp</h2>
+<p>Lägg färdiga CSV- eller XLSX-filer i en privat mapp. Nya entydiga händelser hamnar i inkorgen. Du bekräftar själv innan något bokförs.</p>
+<form method="post"><input type="hidden" name="token" value="{{token}}">
+<label>Importmapp<select name="import_folder" style="max-width:100%">
+{% for choice,label in [('off','Avstängd'),('local','Appdata · /data/import'),('external','Egen mapp · /imports')] %}
+<option value="{{choice}}" {{'selected' if folder.choice==choice}}>{{label}}</option>
+{% endfor %}</select></label><button>Spara importmapp</button></form>
+<p><small>För en egen mapp, koppla en skrivskyddad sökväg i Unraid till /imports. Håll rapporter och säkerhetskopior åtskilda från importen. Originalen lämnas kvar. Rensning och återställning stänger av importmappen.</small></p>
+{% if folder.choice!='off' %}
+{% if folder.error or not folder.available %}<p role="alert" class="warn">Kontrollera importmappens rättigheter och filerna. Du kan även importera manuellt.</p>{% endif %}
+<p>{{folder.folder}} · {{'Senast kontrollerad ' ~ folder.last_scan if folder.last_scan else 'Inväntar kontroll'}} · Filerna måste vara oförändrade vid två kontroller.</p>
+{% endif %}
+{% for item in folder.recent %}
+<div class="line"><span>{{item.name}} · {{item.seen}}</span><b>{{{'imported':item.rows ~ ' till inkorgen','manual':'Granska manuellt','unreadable':'Kontrollera filformat eller läsrättighet','size':'För stor fil','blank':'Tom fil','empty':'Redan inläst'}.get(item.status,'Kontrollera filen')}}</b></div>
+{% endfor %}
+</section>

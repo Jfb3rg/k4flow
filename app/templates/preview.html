@@ -13,6 +13,11 @@
 {% for label, amount in [('Mottaget', check.received), ('Skickat', check.sent), ('Avgifter', check.fees)] %}
 <div class="line"><span>{{label}}</span><b>{{amount|fmt}} {{coin}}</b></div>
 {% endfor %}
+<details><summary style="display:flex;justify-content:space-between"><b>Jämför med inkorgen</b></summary>
+{% for key,label in [('booked','Kopplade till journalen'),('own','Bekräftade egna flyttar'),('open','Övriga i inkorgen'),('different','Kontrollera belopp eller koppling'),('missing','Saknar samma transaktions-ID i inkorgen')] %}
+<div class="line"><span>{{label}}</span><b>{{check.history[key]}}</b></div>
+{% endfor %}
+<small>Äldre köp från Excel kan sakna ID. Kontrollera journalen innan du lägger till något.</small></details>
 {% endif %}
 {{compare(coin, check, 'Exodus-filen')}}</section>
 {% endfor %}
@@ -24,6 +29,13 @@
 <section><small>Första datum</small><b>{{(records|min(attribute='when')).when[:10]}}</b><small>Tid i Stockholm</small></section>
 <section><small>Senaste datum</small><b>{{(records|max(attribute='when')).when[:10]}}</b><small>{{records|map(attribute='asset')|unique|join(' · ')}}</small></section>
 </div>
+<section style="margin:12px 0">
+<h2>Vad händer när du bekräftar?</h2>
+{% for status,items in records|groupby('status') %}<div class="line"><span>{{status}}</span><b>{{items|length}}</b></div>{% endfor %}
+{% if records|selectattr('source','equalto','Revolut')|list %}
+<p class="warn">Kontrollera vad du faktiskt betalade eller fick ut och om avgiften ingår. Vi lägger inte till avgiften automatiskt. Vid överföringar används inte marknadsvärdet som köp eller försäljning. Tider utan tidszon tolkas som svensk tid.</p>
+{% endif %}
+</section>
 {% if migration %}
 <section><h2>Samlad historik från Krypto-K4</h2>
 {% if migration.error %}<p class="warn">{{migration.error}}</p>
@@ -40,11 +52,11 @@
 {% endif %}</section>
 <h2>Alternativ · Vanlig import till inkorgen</h2>
 {% endif %}
-<section><div class="line">{% for label,group in records|groupby('status') %}<b>{{label}} · {{group|length}}</b>{% endfor %}</div>
+<section>
 {% if records|selectattr('location','defined')|list %}<p class="warn">Justeringar och rader med okänd dag, för många decimaler eller två positiva antal sparas för granskning under Bevakning. De påverkar inte saldot eller K4. Behåll månaden om dagen är okänd.</p>{% endif %}
 <p>Nya och matchade rader går till inkorgen. Konflikter och möjliga dubbletter lämnas utanför. Kontrollera belopp och avgifter mot originalet innan du bokför.</p>
 <div class="scroll"><table><thead><tr>{% for s in ['Status','Källa','Tid i Stockholm','Typ','Antal','Valuta','Avgift','Belopp','Referens'] %}<th>{{s}}</th>{% endfor %}</tr></thead>
-<tbody>{% for r in records %}<tr><td class="{{'warn' if r.status in ('Konflikt','Behöver granskas','Möjlig dubblett') else 'ok'}}">{{r.status}}{{" · Fler än 8 decimaler" if r.precision}}{{" · SEK" if r.eligible}}</td><td>{{r.source}}{{" · Möjlig flytt från " ~ r.origin if r.origin}}</td><td>{{r.when}}{{" · Dag saknas" if r.month}}</td><td>{{ ("Inkommande" if r.kind=="Köp" else "Utgående") if (r.source=="Exodus" or r.review) and r.kind in ("Köp","Sälj") else "Mottaget" if r.source=="Krypto-K4" and r.kind=="Okänd" else r.kind}}</td><td>{% if r.both %}Köpt {{(r.both[0]/100000000)|fmt}} · Avyttrat {{(r.both[1]/100000000)|fmt}}{% else %}{{r.units|fmt}}{% endif %}</td><td>{{r.asset}}</td><td>{{r.precision.fee|fmt if r.fee is none else (r.fee / (10**assets[r.asset]))|fmt}}{{" · från inkorgen" if r.inferred_fee}}</td><td>{{r.original|fmt if r.original else "–"}} {{r.currency if r.original else ""}}</td><td>{{r.ref or r.txid or r.line or '–'}}</td></tr>{% endfor %}</tbody></table></div>
+<tbody>{% for r in records %}<tr><td class="{{'warn' if r.status in ('Konflikt','Behöver granskas','Möjlig dubblett') else 'ok'}}">{{r.status}}{{" · Fler än 8 decimaler" if r.precision}}{{" · SEK" if r.eligible}}</td><td>{{r.source}}{{" · Möjlig flytt från " ~ r.origin if r.origin}}</td><td>{{r.when}}{{" · Dag saknas" if r.month}}</td><td>{{ ("Inkommande" if r.direction=="in" else "Utgående") if r.direction else ("Inkommande" if r.kind=="Köp" else "Utgående") if (r.source=="Exodus" or (r.review and not r.original)) and r.kind in ("Köp","Sälj") else "Mottaget" if r.source=="Krypto-K4" and r.kind=="Okänd" else r.kind}}</td><td>{% if r.both %}Köpt {{(r.both[0]/100000000)|fmt}} · Avyttrat {{(r.both[1]/100000000)|fmt}}{% else %}{{r.units|fmt}}{% endif %}</td><td>{{r.asset}}</td><td>{% if r.fiat_charge %}{{r.fiat_charge|fmt}} {{r.currency}}{% else %}{{r.precision.fee|fmt if r.fee is none else (r.fee / (10**assets[r.asset]))|fmt}}{{" · från inkorgen" if r.inferred_fee}}{% endif %}</td><td>{{r.original|fmt if r.original else "–"}} {{r.currency if r.original else ""}}</td><td>{{r.ref or r.txid or r.line or '–'}}</td></tr>{% endfor %}</tbody></table></div>
 {% if not error %}<form method="post" style="margin-top:20px"><input type="hidden" name="token" value="{{token}}">{% set count=records|selectattr('eligible')|list|length %}
 {% if count %}<label><input type="checkbox" name="batch" style="width:auto;display:inline"> Bokför även {{count}} granskade SEK-rader utan separat avgift direkt i journalen</label>{% endif %}
 <button class="primary" name="apply" value="{{key}}">Bekräfta import</button></form>{% endif %}</section>

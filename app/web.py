@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
+from . import columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -67,6 +67,7 @@ def initialize():
             conn.execute(f"ALTER TABLE events ADD COLUMN {name} {spec}")
     conn.execute("CREATE TABLE IF NOT EXISTS last_reset (stamp TEXT, kept INTEGER)")
     conn.execute("CREATE TABLE IF NOT EXISTS year_marks (year INTEGER PRIMARY KEY, fingerprint TEXT, marked TEXT)")
+    dropfolder.schema(conn)
     watch.schema(conn)
     prices.schema(conn)
     imports.schema(conn)
@@ -682,6 +683,14 @@ def download():
     )
 
 
+@app.post("/kolumner")
+def column_names():
+    try:
+        return columns.describe(request.files["file"].read(), request.form)
+    except (ValueError, KeyError, TypeError, ArithmeticError, OSError) as exc:
+        return {"error": str(exc) if isinstance(exc, ValueError) else "Kontrollera filen."}, 400
+
+
 @app.post("/import")
 def upload():
     from .readers import parse
@@ -693,7 +702,8 @@ def upload():
     try:
         if "apply" not in request.form:
             file = request.files["file"]
-            records = parse(file.read(), file.filename)
+            data = file.read()
+            records = columns.parse(data, request.form) if "mapped" in request.form else parse(data, file.filename)
         with closing(connect()) as db, db:
             if "check_balance" in request.form and "apply" not in request.form:
                 checks = balances.exodus(records)
@@ -701,7 +711,8 @@ def upload():
                 for coin, check in checks.items():
                     if "error" not in check:
                         journal = report(rows(db, coin), datetime.now(TZ).year)["qty"]
-                        check.update(journal=journal, diff=check["total"] - journal)
+                        check.update(journal=journal, diff=check["total"] - journal,
+                                     history=balances.exodus_history(db, coin, records))
                 return render_template("preview.html", checks=checks)
             db.execute("DELETE FROM previews WHERE created < unixepoch()-1800")
             if "apply" in request.form:
@@ -778,7 +789,10 @@ def copies():
     with closing(connect()) as db:
         if request.method == "POST":
             try:
-                if "schedule" in request.form:
+                if "import_folder" in request.form:
+                    dropfolder.configure(db, DB, request.form["import_folder"])
+                    session["notice"] = "Inställningen för importmappen är sparad."
+                elif "schedule" in request.form:
                     backups.save_schedule(DB, request.form.get("at", ""), request.form.get("days", ""))
                     session["notice"] = "Schemat är sparat. Äldre automatiska kopior rensas efter nästa lyckade dagliga kopia."
                 elif "destination" in request.form:
@@ -804,7 +818,7 @@ def copies():
                     session.clear()
                     session["generation"] = GENERATION
                     session["export_error"] = not excel.refresh(db, DB)
-                    session["notice"] = "Journal och importer rensade. En skyddskopia finns nedan. " + (
+                    session["notice"] = "Journal och importer rensade. Importmappen är avstängd. En skyddskopia finns nedan. " + (
                         "Bevakningen hämtar plånbokshändelserna på nytt." if keep else "Även plånböcker och bevakningar är rensade.")
                     if keep:
                         watch.WAKE.set()
@@ -815,7 +829,7 @@ def copies():
                     session["generation"] = GENERATION
                     session["export_error"] = not excel.refresh(db, DB)
                     session["notice"] = (
-                        "Journalen återställdes. Den tidigare versionen finns som skyddskopia."
+                        "Journalen återställdes. Importmappen är avstängd. Den tidigare versionen finns som skyddskopia."
                     )
                 else:
                     raise ValueError("Skriv ÅTERSTÄLL för att bekräfta.")
@@ -848,7 +862,7 @@ def copies():
             ]
         return render_template(
             "copies.html",
-            files=files,
+            files=files, folder=dropfolder.view(db, DB),
             resetting=backups.RESETTING.is_set(),
             last_reset=db.execute("SELECT * FROM last_reset").fetchone(),
             counts=db.execute("""SELECT (SELECT COUNT(*) FROM events WHERE NOT cancelled),

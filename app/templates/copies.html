@@ -16,6 +16,7 @@
 <p>Synkintervall {{sync_seconds}} sekunder · Marknadspriser {{ "på" if market_enabled else "av" }}</p>
 <div class="bar"><a href="/?asset=BTC#watch">Bevaka BTC</a><a href="/?asset=SOL#watch">Bevaka SOL</a></div>
 <small>Välj tema högst upp. Synkintervall och marknadspriser styrs i Unraid. För aktuella priser hämtas BTC och SOL i SEK från CoinGecko utan adresser eller saldon.</small></section>
+{% include "dropfolder.html" %}
 <h2 style="margin:22px 0">Säkerhetskopior</h2>
 {% if auto_error %}<p class="loss">Automatisk kopiering misslyckades. Kontrollera lagringsutrymmet.</p>{% endif %}
 {% if session.export_error %}<p class="warn">Excel-kopian kunde inte uppdateras. Hämta nytt utkast från journalen.</p>{% endif %}
