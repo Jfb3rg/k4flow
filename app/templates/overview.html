@@ -8,7 +8,7 @@
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/kopior">Inställningar</a>{% include 'theme.html' %}</header>
 <nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}" aria-current="true">Översikt</a>
-<form class="push"><label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label></form></nav>
+<form class="push"><label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
 <main>
 {% if auto_error %}<p role="alert" class="loss">Automatisk säkerhetskopiering misslyckades. Kontrollera backupplatsen.</p>{% endif %}
 {% if year==current %}
@@ -60,6 +60,7 @@
 <small>Preliminärt underlag från journalen. Marknadspriser ingår inte.</small>
 </section>
 </div>
+{% include "year.html" %}
 <section style="margin-bottom:16px">
 <h2>Deklarationskontroll · {{year}}</h2>
 <small>Journalen för valt år och öppna frågor fram till årsskiftet, inklusive tidigare år. Kontrollera även att alla konton finns med.</small>

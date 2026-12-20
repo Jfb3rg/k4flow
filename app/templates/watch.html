@@ -64,7 +64,7 @@
 {% for i in inbox['items'] %}
 <details {% if request.form.txid==i.txid %}open{% endif %}>
 <summary><small>{{i.time}}</small><b>{{i.label}}{% if i.own %}{{' · avgift ' ~ (i.booked_sek|fmt) ~ ' kr' if i.booked_sek is not none}}{% elif i.booked_sek is not none %} · {{i.booked_sek|fmt}} kr{% elif i.imported and i.imported.original %} · {{i.imported.original|fmt}} {{i.imported.currency}}{% elif i.matches|length==1 %} · Förslag {{i.matches[0].sek|fmt}} kr{% elif i.suggestions|length==1 %} · Förslag {{i.suggestions[0].original|fmt}} {{i.suggestions[0].currency}}{% endif %}</b><span>{{i.atoms_units|fmt}} {{asset}}</span>
-<span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Flytt granskad' if i.own or i.ignored and i.kind=='transfer' and not i.atoms and not i.fee else 'Ignorerad' if i.ignored else 'Granska'}}</span></summary>
+<span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Flytt granskad' if i.own or i.ignored and i.kind=='transfer' and not i.atoms and not i.fee else 'Ignorerad' if i.ignored else 'Möjlig egen flytt' if i.origin or i.other_time else 'Granska'}}</span></summary>
 {% if i.own and not i.event %}<p>Egen överföring bekräftad. Journal, saldo och K4 är oförändrade.</p>{% endif %}
 <p>{% if i.kind=='in' and not i.fee %}Ingen avgift syns på mottagarsidan{% else %}Netto inklusive avgift · Avgift {{i.fee_units|fmt}} {{asset}}{% endif %}<br><code>{{i.txid}}</code></p>
 {% if i.booked_sek is not none %}<p>Journalpost {{i.event}} · {{i.booked_source}} · {{i.booked_sek|fmt}} kr</p>{% endif %}
@@ -80,6 +80,12 @@
 {% if directional %}
 {% set retry = request.form.txid==i.txid and error %}
 {% set moving = retry and (request.form.own_transfer or request.form.kind=='Egen flytt') %}
+{% if i.origin or i.other_time %}
+<p class="warn"><b>Möjlig egen överföring.</b>
+{% if i.origin %}Anteckningen i Exodus anger {{i.origin}} som avsändare.{% endif %}
+{% if i.other_time %}Samma belopp {{'skickades' if i.kind=='in' else 'togs emot'}} {{i.other_time}} efter hänsyn till avgiften.{% endif %}
+Kontrollera att båda kontona är dina innan du väljer överföring.</p>
+{% endif %}
 <label class="classification">Vad gäller händelsen?
 <select data-classify>
 <option value="">Osäker – lämna öppen</option>

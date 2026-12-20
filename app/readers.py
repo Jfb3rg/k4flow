@@ -372,6 +372,13 @@ def _exodus(records):
                     fail(f"tillgången {clip(foreign[0])} stöds inte (endast BTC och SOL). "
                          "Exportera BTC- och SOL-historiken var för sig")
                 fail("raden saknar belopp")
+            if kind == "deposit":
+                # Keep only recognized labels. Free-form notes can contain private information.
+                note = norm(r.get("personalnote")).replace("qick", "quick")
+                for label in ("QuickBit", "Proton", "Revolut", "Exodus", "Ledger", "Trezor"):
+                    if note in {"fran"+norm(label)+suffix for suffix in ("", "wallet")}:
+                        produced[0]["origin"] = label
+                        break
             out += produced
     return out
 

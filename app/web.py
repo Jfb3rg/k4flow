@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from . import balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
+from . import years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -66,6 +66,7 @@ def initialize():
         if name not in columns:
             conn.execute(f"ALTER TABLE events ADD COLUMN {name} {spec}")
     conn.execute("CREATE TABLE IF NOT EXISTS last_reset (stamp TEXT, kept INTEGER)")
+    conn.execute("CREATE TABLE IF NOT EXISTS year_marks (year INTEGER PRIMARY KEY, fingerprint TEXT, marked TEXT)")
     watch.schema(conn)
     prices.schema(conn)
     imports.schema(conn)
@@ -562,6 +563,7 @@ def index():
             inbox["comparison"] = balances.watched(conn, asset, inbox["groups"], portfolio[asset]["qty"], watch.INTERVAL)
         inbox["incomplete"] = imports.incomplete(conn, asset)
         inbox["count"] += len(inbox["incomplete"])
+        reconcile.transfer_hints(inbox["items"])
         all_incomplete = inbox["incomplete"]
         if focus:
             ids = review.groups(conn, asset, year)[focus]
@@ -579,7 +581,7 @@ def index():
             if not item["event"] and not item["ignored"] and not item["stale"]:
                 item["matches"] = candidates(conn, asset, item)
         return render_template(
-            "index.html",
+            "index.html", year_states=years.states(conn, now.year),
             auto_error=backups.AUTO_ERROR,
             inbox=inbox, focus=focus, focus_label=review.LABELS.get(focus),
             watch_saved=session.pop("watch_saved", None) == asset,
@@ -604,6 +606,22 @@ def selected_year():
     return int(raw)
 
 
+@app.post("/arsstatus")
+def year_status():
+    year = selected_year()
+    try:
+        with closing(connect()) as db, db:
+            years.update(db, year, request.form)
+    except ValueError as exc:
+        session["year_error"] = str(exc)
+    session.pop("token", None)
+    if request.form.get("page") == "index":
+        asset = request.form.get("asset")
+        return redirect(url_for("index", year=year, asset=asset if asset in ASSETS else "BTC",
+                                _anchor="year-status"), 303)
+    return redirect(url_for("overview", year=year, _anchor="year-status"), 303)
+
+
 @app.get("/oversikt")
 def overview():
     year = selected_year()
@@ -617,12 +635,14 @@ def overview():
         portfolio = {c: report(history[c], year) for c in ASSETS}
         groups = {c: wallets.groups(db, c) for c in ASSETS} if year == now.year else {}
         comparisons = {c: balances.watched(db, c, groups[c], portfolio[c]["qty"], watch.INTERVAL) for c in groups}
+        year_states = years.states(db, now.year)
         issues = review.checks(db, year, portfolio)
         for coin, n in db.execute("SELECT asset,count(*) FROM incomplete WHERE done=0 GROUP BY asset"):
             pending_counts[coin] = pending_counts.get(coin, 0) + n
             issues.append((coin, f"Ofullständiga importrader · alla år · {n}", "incomplete"))
     charts = dashboard.series(history, portfolio, year, now.month if year == now.year else 12)
     return render_template("overview.html", charts=charts, year=year, current=now.year,
+                           year_states=year_states, token=session.setdefault("token", secrets.token_hex(24)),
                            portfolio=portfolio, pending=pending_counts, issues=issues, groups=groups, comparisons=comparisons,
                            enabled=dashboard.enabled(), auto_error=backups.AUTO_ERROR)
 

@@ -1,0 +1,20 @@
+{% set mark=year_states[year] %}
+<section id="year-status" style="margin-bottom:16px">
+<div class="line" style="flex-wrap:wrap;gap:8px">
+<b>Inkomstår {{year}} · BTC och SOL</b>
+{% if mark.done %}<span class="ok">✓ Klarmarkerat {{mark.date}}</span>
+{% elif mark.date %}<span class="warn">Underlaget för {{year}} eller ett tidigare år har ändrats. Granska igen.</span>
+{% else %}<span>Öppet</span>{% endif %}
+<form method="post" action="/arsstatus?year={{year}}">
+<input type="hidden" name="token" value="{{token}}">
+<input type="hidden" name="snapshot" value="{{mark.fingerprint}}">
+<input type="hidden" name="page" value="{{request.endpoint}}">
+<input type="hidden" name="asset" value="{{asset|default('BTC')}}">
+{% if mark.date %}<button name="action" value="open">Öppna {{year}} igen</button>{% endif %}
+{% if not mark.done %}<button class="primary" name="action" value="mark">Klarmarkera {{year}}</button>{% endif %}
+</form></div>
+<small>Din egen markering. Du kan fortsätta redigera. Varningar och K4-utkast finns kvar.
+{% if year==current %}Året pågår. Nya händelser gör att du behöver granska igen.{% endif %}
+{% if mark.date and not mark.done %}Om underlaget återställs exakt kommer bocken tillbaka.{% endif %}</small>
+{% if session.year_error %}<p role="alert" class="warn">{{session.pop('year_error')}}</p>{% endif %}
+</section>

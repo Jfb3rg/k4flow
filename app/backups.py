@@ -99,13 +99,18 @@ def checked(path, name):
     return file
 
 
+def optional_tables(copy):
+    return ("year_marks",) if copy.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='year_marks'").fetchone() else ()
+
+
 def validate(copy, db):
     if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
         raise ValueError("Kopian är skadad.")
     version = copy.execute("PRAGMA user_version").fetchone()[0]
     if version not in (1, 2):
         raise ValueError("Kopian har fel formatversion.")
-    for table in TABLES + (NEW_TABLES if version == 2 else ()):
+    for table in TABLES + (NEW_TABLES if version == 2 else ()) + optional_tables(copy):
 
         def columns(conn):
             return [tuple(r) for r in conn.execute(f"PRAGMA table_info({table})")]
@@ -194,7 +199,7 @@ def create(db, path, kind="manuell"):
                 return
             if not any(
                 db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()
-                for t in ("events", "watches", "inbox", "incomplete")
+                for t in ("events", "watches", "inbox", "incomplete", "year_marks")
             ):
                 return
         with tempfile.TemporaryDirectory(dir=folder(path)) as tmp:
@@ -242,7 +247,8 @@ def restore(db, path, name):
                 ).fetchone():
                     db.execute("DELETE FROM alerts")
                 version = copy.execute("PRAGMA user_version").fetchone()[0]
-                for table in TABLES + NEW_TABLES:
+                db.execute("DELETE FROM year_marks")
+                for table in TABLES + NEW_TABLES + optional_tables(copy):
                     db.execute(f"DELETE FROM {table}")
                     if version == 1 and table in NEW_TABLES:
                         continue
@@ -268,7 +274,7 @@ def reset(db, path, keep_wallets):
         create(db, path, "skydd")
         with db:
             db.execute("BEGIN IMMEDIATE")
-            for table in TABLES + NEW_TABLES + ("previews",):
+            for table in TABLES + NEW_TABLES + ("previews", "year_marks"):
                 if keep_wallets and table in ("wallets", "watches"):
                     continue
                 db.execute(f"DELETE FROM {table}")

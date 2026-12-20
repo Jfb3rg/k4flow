@@ -1,0 +1,48 @@
+"""Personal review marks. A changed opening balance affects later years too."""
+import json
+from collections import defaultdict
+from datetime import datetime
+from .imports import digest, TZ
+
+
+RULES = "review-v1"
+
+
+def states(db, current):
+    changes = defaultdict(list)
+    for row in db.execute("""SELECT id,asset,stamp,kind,instant,atoms,original,currency,rate,
+                           observed,sek,verified,fee_atoms,fee_value,source,legacy
+                           FROM events WHERE cancelled=0 ORDER BY id"""):
+        changes[int(row["stamp"][:4])].append(tuple(row))
+    for row in db.execute("""SELECT i.asset,i.txid,i.timestamp,i.atoms,i.fee,i.kind,
+            i.stale,i.conflict,i.event,i.ignored,e.timestamp AS trade_time, e.original, e.currency, e.source
+            FROM inbox i LEFT JOIN evidence e USING(asset,txid) ORDER BY i.asset,i.txid"""):
+        stamp = min(row["timestamp"], row["trade_time"] or row["timestamp"])
+        changes[datetime.fromtimestamp(stamp, TZ).year].append(tuple(row))
+    for key, payload in db.execute("SELECT id,payload FROM incomplete WHERE done=0 ORDER BY id"):
+        row = json.loads(payload)
+        year = int(row["month"][:4]) if row.get("month") else datetime.fromtimestamp(row["timestamp"], TZ).year
+        changes[year].append((key, payload))
+    saved = {r["year"]: r for r in db.execute("SELECT * FROM year_marks")}
+    result = {}
+    fingerprint = RULES
+    for year in range(2009, current+1):
+        fingerprint = digest([fingerprint, year, changes[year]])
+        mark = saved.get(year)
+        result[year] = dict(fingerprint=fingerprint, date=mark["marked"] if mark else None,
+                            done=bool(mark and mark["fingerprint"] == fingerprint))
+    return result
+
+
+def update(db, year, form):
+    db.execute("BEGIN IMMEDIATE")
+    if form.get("action") == "mark":
+        state = states(db, year)[year]
+        if form.get("snapshot") != state["fingerprint"]:
+            raise ValueError("Underlaget har ändrats. Granska året igen innan du klarmarkerar.")
+        db.execute("INSERT OR REPLACE INTO year_marks VALUES(?,?,?)",
+                   (year, state["fingerprint"], datetime.now(TZ).strftime("%Y-%m-%d %H:%M")))
+    elif form.get("action") == "open":
+        db.execute("DELETE FROM year_marks WHERE year=?", (year,))
+    else:
+        raise ValueError("Välj år och försök igen.")

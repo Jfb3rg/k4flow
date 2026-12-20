@@ -1,6 +1,8 @@
 """Imports are evidence. Journal entries require a separate confirmation."""
 
 import hashlib
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
 import json
 from datetime import datetime
 from decimal import Decimal
@@ -65,6 +67,13 @@ def preview(db, records, save=False):
     reserved = set()
     imported = set()
     trades = {}
+    # A fallback match must be unique from the file's side too.
+    times = defaultdict(list)
+    for raw in records:
+        if raw.get("timestamp") and raw["kind"] in ("Köp", "Sälj"):
+            times[raw["asset"], raw["kind"], raw["atoms"], raw["fee"]].append(raw["timestamp"])
+    for stamps in times.values():
+        stamps.sort()
     if any(r["source"] in ("Krypto-K4", "BTC-Declaration") for r in records):
         for saved, booked in db.execute("""SELECT legacy,1 FROM events WHERE legacy IS NOT NULL AND cancelled=0
                                     UNION ALL SELECT payload,0 FROM incomplete WHERE done=0"""):
@@ -77,6 +86,7 @@ def preview(db, records, save=False):
     for raw in records:
         # Keep sheet positions out of existing receipt fingerprints.
         r = raw.copy()
+        origin = r.pop("origin", None)
         line = r.pop("line", None)
         cross = (r["source"] in ("Krypto-K4", "BTC-Declaration") and not r["txid"]
                  and trades.get(trade_key(r), set()) - {r["source"]})
@@ -135,11 +145,18 @@ def preview(db, records, save=False):
                    AND kind=? AND abs(timestamp-?)<=259200 AND stale=0""",
                     (asset, net, fee, kind, stamp),
                 ).fetchall()
-                if len(matches) == 1 and (
-                    not r["txid"] or matches[0]["txid"].startswith("fil-")
-                ):
-                    hit = matches[0]
-                    txid = hit["txid"]
+                if r["txid"] and not any(m["txid"].startswith("fil-") for m in matches):
+                    # Distinct chain IDs are separate transfers, even with identical amounts.
+                    matches = []
+                if len(matches) == 1:
+                    candidate = matches[0]
+                    stamps = times[asset, r["kind"], qty, fee]
+                    center = candidate["timestamp"]
+                    if bisect_right(stamps, center+259200) - bisect_left(stamps, center-259200) == 1:
+                        hit = candidate
+                        txid = hit["txid"]
+                    else:
+                        status = "Konflikt"
                 elif matches:
                     status = "Konflikt"
             if hit:
@@ -164,6 +181,7 @@ def preview(db, records, save=False):
                     hit["atoms"] != net
                     or hit["fee"] != fee
                     or hit["kind"] != kind
+                    or hit["conflict"]
                     or hit["stale"]
                     or hit["ignored"]
                     or hit["event"]
@@ -172,9 +190,10 @@ def preview(db, records, save=False):
                     status = "Konflikt"
                 else:
                     status = "Kopplas"
-            if (asset, txid) in reserved:
+            targets = {(asset, txid), (asset, r["txid"] or txid)}
+            if reserved & targets:
                 status = "Konflikt"
-            reserved.add((asset, txid))
+            reserved.update(targets)
         seen.add(key)
         eligible = bool(
             status in ("Ny", "Kopplas")
@@ -194,6 +213,7 @@ def preview(db, records, save=False):
                 eligible=eligible,
                 fee=fee,
                 inferred_fee=inferred_fee,
+                origin=origin,
                 status=status,
                 when=when.strftime("%Y-%m-%d %H:%M"),
                 units=Decimal(qty).scaleb(-ASSETS[asset]),
@@ -229,12 +249,19 @@ def preview(db, records, save=False):
             (
                 asset,
                 txid,
-                r["source"],
+                "Exodus · Från " + result["origin"] if result["origin"] else r["source"],
                 str(r["original"] or ""),
                 r["currency"],
                 stamp,
             ),
         )
+    if save:
+        from . import reconcile
+        for coin in ASSETS:
+            fresh = {r["target"] for r in results if r["asset"] == coin and r["source"] == "Exodus"
+                     and r["status"] == "Ny" and r["txid"] and not r.get("origin")}
+            if fresh:
+                reconcile.link_history(db, coin, fresh)
     return results
 
 
