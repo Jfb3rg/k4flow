@@ -23,7 +23,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import matching
+from . import matching, diagnostics
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -774,7 +774,8 @@ def upload():
                     if "error" not in check:
                         journal = report(rows(db, coin), datetime.now(TZ).year)["qty"]
                         check.update(journal=journal, diff=check["total"] - journal,
-                                     history=balances.exodus_history(db, coin, records))
+                                     history=balances.exodus_history(db, coin, records),
+                                     analysis=diagnostics.statement(db, coin, records, rows(db, coin)))
                 return render_template("preview.html", checks=checks)
             db.execute("DELETE FROM previews WHERE created < unixepoch()-1800")
             if "apply" in request.form:
@@ -981,3 +982,23 @@ def match_history():
                                notice=session.pop("matched", None),
                                token=session.setdefault("token", secrets.token_hex(24)),
                                **matching.scan(db, asset))
+
+
+@app.get("/avstamning")
+def balance_history():
+    asset = request.args.get("asset", "BTC")
+    if asset not in ASSETS:
+        abort(400)
+    year = selected_year()
+    with closing(connect()) as db:
+        db.execute("BEGIN")
+        events = rows(db, asset)
+        try:
+            journal = report(events, year)
+            analysis = diagnostics.network(db, asset, year, events, watch.INTERVAL)
+        except ValueError as exc:
+            journal = None
+            analysis = dict(error=f"Kontrollera journalen. {exc}")
+        return render_template("reconciliation.html", asset=asset, year=year,
+                               current=datetime.now(TZ).year, analysis=analysis,
+                               journal=journal)

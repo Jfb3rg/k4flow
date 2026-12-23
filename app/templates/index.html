@@ -10,7 +10,7 @@
 <nav aria-label="Urval">
 <a href="/oversikt?year={{year}}">Översikt</a>
 {% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}">{{coin}}</a>{% endfor %}
-<a href="/matchning?asset={{asset}}">Matchning</a><a href="/planbocker?asset={{asset}}">Mina plånböcker</a><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
+<a href="/avstamning?asset={{asset}}&year={{year}}">Saldoavstämning</a><a href="/matchning?asset={{asset}}">Matchning</a><a href="/planbocker?asset={{asset}}">Mina plånböcker</a><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
 <label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
 <main>
 {% if auto_error %}<p role="alert" class="loss">Automatisk säkerhetskopiering misslyckades. Kontrollera vald mapp under Säkerhetskopior.</p>{% endif %}
@@ -59,7 +59,7 @@
 <label>Kvitto eller kontoutdrag<input name="file" type="file" required accept=".pdf,.png,.jpg,.jpeg"></label>
 <button class="primary">Läs dokument</button></form>
 <p><small>PDF upp till sex sidor, PNG eller JPEG · högst 8 MB. Lokal texttolkning för Revolut och enkla kvitton. Dela upp större skanningar om läsningen tar för lång tid. Kontrollera alltid förslagen mot originalet.</small></p></details>
-<details class="tools"><summary>Importera Excel eller CSV</summary>
+<details id="excel-import" class="tools"><summary>Importera Excel eller CSV</summary>
 <form method="post" action="/import" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{token}}">
 <label>Excel eller CSV<input type="file" name="file" required accept=".csv,.xlsx"></label>
@@ -84,7 +84,7 @@
 {% include "tax.html" %}
 <section id="journal"><h1>Transaktioner · {{year}}</h1>
 {% for r in d.entries %}
-<details><summary><small>{{r.stamp}}</small><b>{{r.kind}}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
+<details id="affar-{{r.id}}"><summary><small>{{r.stamp}}</small><b>{{r.kind}}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
 <p>{{r.source}} · Journalpost {{r.id}} · {{r.original|fmt}} {{r.currency}}{% if r.verified %} · Faktiskt belopp i SEK används{% elif r.currency!='SEK' %} × {{r.rate|fmt}} · Riksbanken SEK{{r.currency}}PMI · {{r.observed}}{% endif %}</p>
 {% if r.fee %}{{line('Nätverksavgift',r.fee,asset)}}{% if r.legacy %}<p>Ingår i avyttrat antal enligt Krypto-K4.</p>{% else %}<p>Avgiftsvärde {{r.fee_value|fmt}} kr</p>{% endif %}
 {% for part in r.parts %}{{line(part.label ~ ' · resultat',part.result)}}{% endfor %}{% endif %}

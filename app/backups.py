@@ -217,6 +217,7 @@ def create(db, path, kind="manuell"):
                 db.backup(copy)
                 copy.execute("PRAGMA secure_delete=ON")
                 copy.execute("DELETE FROM previews")
+                copy.execute("DELETE FROM wallet_moves")
                 copy.execute("PRAGMA user_version=2")
                 copy.commit()
                 copy.execute("VACUUM")
@@ -250,6 +251,7 @@ def restore(db, path, name):
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute("DELETE FROM previews")
+                db.execute("DELETE FROM wallet_moves")
                 db.execute("DELETE FROM last_reset")
                 if db.execute(
                     "SELECT 1 FROM sqlite_master WHERE name='alerts'"
@@ -287,7 +289,7 @@ def reset(db, path, keep_wallets):
         with db:
             db.execute("BEGIN IMMEDIATE")
             dropfolder.reset(db)
-            for table in TABLES + NEW_TABLES + ("previews", "year_marks", "cash_charges"):
+            for table in TABLES + NEW_TABLES + ("previews", "year_marks", "cash_charges", "wallet_moves"):
                 if keep_wallets and table in ("wallets", "watches"):
                     continue
                 db.execute(f"DELETE FROM {table}")

@@ -10,6 +10,7 @@
 <nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}" aria-current="true">Översikt</a>
 <form class="push"><label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
 <main>
+<div class="line"><b>Saldoavstämning · {{year}}</b>{% for c in ['BTC','SOL'] %}<a href="/avstamning?asset={{c}}&year={{year}}">{{c}} · Visa historik</a>{% endfor %}</div>
 {% if auto_error %}<p role="alert" class="loss">Automatisk säkerhetskopiering misslyckades. Kontrollera backupplatsen.</p>{% endif %}
 {% if year==current %}
 {% if enabled %}<div id="market" aria-live="polite">Hämtar marknadsvärde…</div>

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import base58
 from embit.script import address_to_scriptpubkey
 
-from . import backups, discovery, prices, wallets, reconcile
+from . import backups, discovery, prices, wallets, reconcile, wallet_history
 from .ledger import ASSETS
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -33,6 +33,7 @@ INTERVAL = max(60, int(os.getenv("SYNC_SECONDS", "600")))
 
 def schema(db):
     wallets.schema(db)
+    wallet_history.schema(db)
     db.execute("""CREATE TABLE IF NOT EXISTS watches (
         asset TEXT PRIMARY KEY, addresses TEXT, success INTEGER, failed INTEGER DEFAULT 0)""")
     db.execute("""CREATE TABLE IF NOT EXISTS inbox (
@@ -96,6 +97,7 @@ def configure(db, asset, raw, names=None):
                            for a in values for b in values) or set(before) != {s for s in names if names[s]}:
                         db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=?", (asset,))
                     return
+            db.execute("DELETE FROM wallet_moves WHERE asset=?", (asset,))
             for spec in set(wallets.labels(db, asset)) - values:
                 db.execute("DELETE FROM wallets WHERE asset=? AND spec=?", (asset, spec))
             db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=?", (asset,))
@@ -152,7 +154,20 @@ def sync(connect):
                             else:
                                 explicit = (explicit - specs) | discovery.discover(specs, base, gap)
                             known.clear()
-                    records = list(fetch(explicit, known))
+                    changes, unchanged = {}, set()
+                    track = bool(named) and named.keys() == members.keys()
+                    if track:
+                        if asset == "BTC":
+                            # BTC already downloads the complete pages, including known txs.
+                            known.clear()
+                        else:
+                            # Only skip confirmed signatures already analyzed for this address set.
+                            known = {r[0] for r in db.execute(
+                                "SELECT DISTINCT txid FROM wallet_moves WHERE asset=? AND txid!=''", (asset,))}
+                        options = {"unchanged": unchanged} if asset == "SOL" else {}
+                        records = list(fetch(explicit, known, changes=changes, **options))
+                    else:
+                        records = list(fetch(explicit, known))
                     if backups.RESETTING.is_set():
                         return
                     with db:
@@ -217,6 +232,11 @@ def sync(connect):
                                 OR inbox.kind!=excluded.kind OR inbox.timestamp!=excluded.timestamp""",
                                 dict(item, asset=asset),
                             )
+                        if track:
+                            wallet_history.store(db, asset, members, records, changes, known, unchanged)
+                            db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=?", (asset,))
+                        else:
+                            db.execute("DELETE FROM wallet_moves WHERE asset=?", (asset,))
                         if arriving:
                             reconcile.link_history(db, asset, arriving)
                         db.execute(

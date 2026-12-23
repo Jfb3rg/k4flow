@@ -19,7 +19,14 @@
 {% endfor %}
 <small>Äldre köp från Excel kan sakna ID. Kontrollera journalen innan du lägger till något.</small></details>
 {% endif %}
-{{compare(coin, check, 'Exodus-filen')}}</section>
+{{compare(coin, check, 'Exodus-filen')}}
+{% if check.analysis %}
+{% from 'timeline.html' import timeline %}
+<h3>Historik till och med {{check.analysis.until}}</h3>
+<p>Här jämförs hela Exodus-filen med journalen fram till slutet av sista transaktionsdagen. Andra plånböcker och egna flyttar kan förklara skillnader.</p>
+{% if check.analysis.error %}<p class="warn">{{check.analysis.error}}</p>
+{% else %}{{timeline(coin,check.analysis)}}{% endif %}
+{% endif %}</section>
 {% endfor %}
 {% endif %}
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}

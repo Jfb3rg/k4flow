@@ -1,0 +1,29 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saldoavstämning · K4Flow</title>{% include 'style.html' %}
+<style>
+main{max-width:860px;margin:auto}section{margin-bottom:16px;overflow-wrap:anywhere}
+main .line{justify-content:space-between;margin:8px 0}
+main summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+</style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?asset={{asset}}&year={{year}}" class="push">Journal</a>{% include 'theme.html' %}</header>
+<nav><a href="/oversikt?year={{year}}">Översikt</a>{% for c in ['BTC','SOL'] %}<a aria-current="{{'true' if c==asset else 'false'}}" href="?asset={{c}}&year={{year}}">{{c}}</a>{% endfor %}
+<form class="push"><input type="hidden" name="asset" value="{{asset}}"><label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label></form></nav>
+<main><h1>Saldoavstämning · {{asset}}</h1>
+<section><h2>{{'Hittills' if year==current else 'Vid årets slut'}} · {{year}}</h2>
+{% if journal %}<div class="line"><span>Journalen</span><b>{{journal.qty|fmt}} {{asset}}</b></div>{% endif %}
+{% if analysis.error %}
+<p class="warn">{{analysis.error}}</p>
+<a href="/planbocker?asset={{asset}}">Mina plånböcker</a> · <a href="/?asset={{asset}}#watch">Öppna bevakning</a>
+{% else %}
+<div class="line"><span>Bevakade plånböcker</span><b>{{analysis.total|fmt}} {{asset}}</b></div>
+<div class="line"><b>Skillnad</b><b class="{{'warn' if analysis.diff else 'ok'}}">{{'+' if analysis.diff>0}}{{analysis.diff|fmt}} {{asset}}</b></div>
+<p>Historiken bygger på dagens bevakade adresser och nodens tillgängliga transaktioner. Kontrollerad mot saldo {{analysis.observed}}. Andra konton, ofullständig historik och olika affärsdatum kan ge skillnader.</p>
+{% for g in analysis.groups %}<details><summary><b>{{g.name}}</b><span>{{g.total|fmt}} {{asset}}</span></summary>
+<p>Ingående {{g.opening|fmt}} {{asset}} · Förändring {{(g.total-g.opening)|fmt}} {{asset}}</p></details>{% endfor %}
+{% endif %}</section>
+{% if not analysis.error %}<section><h2>Historik till och med {{year}}</h2>
+<p>Jämförelsen görs vid dagens slut i svensk tid och för pågående dag vid senaste kontroll. En egen flytt mellan bevakade konton räknas ihop.</p>
+{% from 'timeline.html' import timeline %}{{timeline(asset,analysis)}}
+</section>{% endif %}
+<section><h2>Fortsätt granska</h2>
+<a href="/matchning?asset={{asset}}">Matchning och möjliga dubbletter</a> · <a href="/?asset={{asset}}&year={{year}}#excel-import">Kontrollera en Exodus-fil</a>
+<p>Avstämningen ändrar inga belopp eller årsmarkeringar.</p></section></main></body></html>

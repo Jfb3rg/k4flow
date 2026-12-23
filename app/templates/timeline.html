@@ -1,0 +1,27 @@
+{% macro timeline(asset, data) %}
+{% if data.start %}<p>Jämförelsen börjar vid journalens startsaldo {{data.start}}.</p>{% endif %}
+{% if data.months %}<p>Om en dag saknas jämförs hela månaden tillsammans.</p>{% endif %}
+{% if data.first %}
+<p>Första skillnaden i historiken · <b>{{data.first.day}}</b></p>
+{% if data.current %}<p class="warn">Nuvarande skillnad började <b>{{data.current.day}}</b></p>
+{% else %}<p class="ok">Tidigare skillnader har jämnats ut.</p>{% endif %}
+{% elif data.annual %}<p>Ingen skillnad vid jämförda periodslut.</p>
+{% else %}<p>Inga jämförbara händelser under perioden.</p>{% endif %}
+{% if data.annual %}
+<details><summary style="display:flex;gap:8px;flex-wrap:wrap">År med händelser</summary>
+{% for y, point in data.annual.items() %}
+<p><b>{{y}}</b> · Plånbokssaldo {{point.total|fmt}} {{asset}} · Journal {{point.journal|fmt}} {{asset}} · Skillnad {{point.diff|fmt}} {{asset}}</p>
+{% endfor %}</details>{% endif %}
+{% if data.changes %}
+<h3>När skillnaden ändrades</h3>
+<small>Plus betyder mer i plånböckerna än i journalen. Förslagen är möjliga förklaringar. Kontrollera underlagen innan du ändrar något.</small>
+{% for p in data.changes|reverse %}
+<details {{'open' if p==data.current or (p==data.first and not data.current)}}>
+<summary style="display:flex;gap:8px;flex-wrap:wrap"><b>{{p.day}}</b> <span class="{{'warn' if p.diff else 'ok'}}">{{'+' if p.diff>0}}{{p.diff|fmt}} {{asset}}</span></summary>
+<p>Plånbokssaldo {{p.total|fmt}} {{asset}} · Journal {{p.journal|fmt}} {{asset}}</p>
+{% for hint in p.hints %}<p>{{hint}}</p>{% endfor %}
+{% for o in p.observations %}<p>Rörelse {{'+' if o.units>0}}{{o.units|fmt}} {{asset}} {% if o.txid %}<a href="/?asset={{asset}}&year={{p.day[:4]}}#post-{{o.txid|postref}}">Visa i inkorgen</a>{% endif %}</p>{% endfor %}
+{% for e in p.entries %}<p><a href="/?asset={{asset}}&year={{p.day[:4]}}#affar-{{e.id}}">{{e.kind}} · {{e.stamp}} · Visa i journalen</a></p>{% endfor %}
+</details>
+{% endfor %}{% endif %}
+{% endmacro %}

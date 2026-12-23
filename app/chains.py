@@ -63,7 +63,7 @@ def _btc_norm(address):
     return address.lower() if address.lower().startswith(("bc1", "tb1")) else address
 
 
-def btc(addresses, known):
+def btc(addresses, known, changes=None):
     base = (os.environ.get("BTC_API") or "https://mempool.space/api").rstrip("/")
     mine, seen = {_btc_norm(a) for a in addresses if a}, set(known)
     for address in sorted(mine):
@@ -76,18 +76,26 @@ def btc(addresses, known):
             for tx in page:
                 if tx["txid"] not in seen and tx.get("status", {}).get("confirmed"):
                     seen.add(tx["txid"])
-                    yield _btc_row(tx, mine)
+                    yield _btc_row(tx, mine, changes=changes)
             if page[-1]["txid"] == last:
                 raise ChainError("BTC-paginering står still")
             last = page[-1]["txid"]
 
 
-def _btc_row(tx, mine):
+def _btc_row(tx, mine, changes=None):
     ours = lambda o: _btc_norm(o.get("scriptpubkey_address") or "") in mine
     inputs = [v.get("prevout") or {} for v in tx["vin"]]
     outputs = [o for o in tx["vout"] if o.get("value")]
     own_in = [p for p in inputs if ours(p)]
     atoms = sum(o["value"] for o in outputs if ours(o)) - sum(p["value"] for p in own_in)
+    if changes is not None:
+        per = {}
+        for sign, items in ((1, outputs), (-1, own_in)):
+            for o in items:
+                key = _btc_norm(o.get("scriptpubkey_address") or "")
+                if key in mine:
+                    per[key] = per.get(key, 0) + sign * int(o["value"])
+        changes[tx["txid"]] = {k: v for k, v in per.items() if v}
     fee = 0
     if not own_in:
         kind = "in" if atoms > 0 else "unknown"
@@ -107,7 +115,7 @@ def _rpc(url, method, params):
     return reply["result"]
 
 
-def sol(addresses, known):
+def sol(addresses, known, changes=None, unchanged=None):
     url = os.environ.get("SOL_RPC") or "https://api.mainnet-beta.solana.com"
     mine, seen = {a for a in addresses if a}, set(known)
     for address in sorted(mine):
@@ -126,7 +134,9 @@ def sol(addresses, known):
                                                         "maxSupportedTransactionVersion": 0}])
                 if not tx or tx.get("blockTime") is None:
                     raise ChainError("Finaliserad SOL-transaktion saknas eller saknar tid")
-                row = _sol_row(sig, tx, mine)
+                row = _sol_row(sig, tx, mine, changes=changes)
+                if unchanged is not None and (not row or not row["atoms"] and changes is not None and not changes.get(sig)):
+                    unchanged.add(sig)
                 if row:
                     yield row
             if page[-1]["signature"] == before:
@@ -134,7 +144,7 @@ def sol(addresses, known):
             before = page[-1]["signature"]
 
 
-def _sol_row(sig, tx, mine):
+def _sol_row(sig, tx, mine, changes=None):
     meta, loaded = tx["meta"], tx["meta"].get("loadedAddresses") or {}
     keys = tx["transaction"]["message"]["accountKeys"] + loaded.get("writable", []) + loaded.get("readonly", [])
     deltas = {k: post - pre for k, pre, post in zip(keys, meta["preBalances"], meta["postBalances"]) if k in mine}
@@ -149,8 +159,10 @@ def _sol_row(sig, tx, mine):
         for i, (key, pre, post) in enumerate(zip(keys, meta["preBalances"], meta["postBalances"]))
         if key not in mine
     )
-    if not (atoms or fee or token_moved or internal):
+    if not (atoms or fee or token_moved or any(deltas.values())):
         return None  # ingen effekt för oss, t.ex. skräptransaktion
+    if changes is not None:
+        changes[sig] = {k: int(v) for k, v in deltas.items() if v}  # råa deltan, före avgiftsjustering
     if fee:
         deltas[keys[0]] += fee
     if meta.get("err") is not None:

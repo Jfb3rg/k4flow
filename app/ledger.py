@@ -22,7 +22,7 @@ def money(value):
     return value.quantize(D(".01"), rounding=ROUND_HALF_UP)
 
 
-def report(rows, year):
+def report(rows, year, *, timeline=None):
     """Rows are ordered by instant, then insertion order. Never round unit cost."""
     zero = D(0)
     totals = dict.fromkeys(
@@ -103,6 +103,8 @@ def report(rows, year):
                     totals["price"] += proceeds
                     totals["basis"] += basis
                     totals["gain" if value >= 0 else "loss"] += abs(value)
+            if timeline is not None:
+                timeline.append((row, qty, fee, units))
             if when < year:
                 totals["opening"] = qty
             else:

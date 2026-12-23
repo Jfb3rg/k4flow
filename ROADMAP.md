@@ -33,11 +33,13 @@ Versionsordningen är ett förslag. Uppdatera planen vid varje utgåva. Leverera
 - Låt användaren godkänna flera entydiga kopplingar samtidigt. Bevara korrigeringar och befintliga kopplingar. Radera aldrig dubbletter automatiskt.
 - Kontrollfall med syntetiska data för köp hos Revolut, överföring till Exodus och överlappande Excel-historik. Ett köp ska påverka journalen en gång.
 
-## Föreslagna etapper
+## 0.14.0 – saldoavstämning
 
-### 0.14.0 – saldoavstämning
+[Användarguide och begränsningar](release-notes/0.14.0.md)
 
 Jämför journal, kontoutdrag och plånböcker per år och sammanlagt. Hitta första avvikelsedatum, saknade transaktioner, dubbla avgifter och avrundningsfel. Visa differensen i BTC eller SOL med förklaring och länk till berörd händelse.
+
+## Föreslagna etapper
 
 ### 0.15.0 – transaktionshantering
 

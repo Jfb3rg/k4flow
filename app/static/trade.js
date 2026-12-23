@@ -95,10 +95,10 @@ for (const select of document.querySelectorAll('select[data-classify]')) {
 
 // A review link opens the exact inbox item, including its collapsed parent.
 function openInboxItem() {
-  if (!/^#post-[a-f0-9]{64}$/.test(location.hash)) return
+  if (!/^#(post-[a-f0-9]{64}|affar-[0-9]+|excel-import)$/.test(location.hash)) return
   const item = document.getElementById(location.hash.slice(1))
   if (!item) return
-  document.getElementById('watch').open = true
+  if (item.closest('#watch')) document.getElementById('watch').open = true
   item.open = true
   item.scrollIntoView()
 }
