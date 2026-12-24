@@ -4,3 +4,4 @@ embit==0.8.0
 base58==2.1.1
 openpyxl==3.1.5
 defusedxml==0.7.1
+reportlab==4.4.10

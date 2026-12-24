@@ -9,6 +9,7 @@ from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from urllib.parse import urlencode
 
 from flask import (
     Flask,
@@ -35,6 +36,9 @@ app.jinja_env.globals["version"] = (Path(__file__).resolve().parent.parent / "VE
 app.config.update(
     SECRET_KEY=secrets.token_bytes(32),
     SESSION_COOKIE_SAMESITE="Strict",
+    SESSION_COOKIE_NAME="k4flow_session",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SECURE=os.getenv("K4FLOW_HTTPS") == "1",
     MAX_CONTENT_LENGTH=9 * 1024 * 1024,
 )
 DB = Path(os.getenv("DATA_DIR", "data")) / "journal.sqlite"
@@ -91,9 +95,49 @@ def health():
         return "", 503
 
 
+@app.route("/logga-in", methods=["GET","POST"])
+def sign_in():
+    error, status = None, 200
+    if request.method == "POST":
+        if not session.get("signin_token") or session["signin_token"] != request.form.get("signin_token"):
+            error, status = "Sidan har gått ut. Försök igen.", 403
+        else:
+            try:
+                sid = login.authenticate(request.remote_addr, request.form.get("username","").strip(),
+                                         request.form.get("password",""), g.username, PASSWORD)
+                if sid:
+                    target = session.get("return_to","/")
+                    login.revoke(session.get("sid"))
+                    session.clear()
+                    session.update(sid=sid, generation=GENERATION, logout_token=secrets.token_hex(24))
+                    return redirect(target, 303)
+                error, status = "Kontrollera användarnamn och lösenord.", 401
+            except TimeoutError:
+                error, status = "För många försök. Vänta en minut och försök igen.", 429
+    return render_template("login.html", error=error,
+        token=session.setdefault("signin_token",secrets.token_hex(24))), status
+
+
+@app.post("/logga-ut")
+def sign_out():
+    if not session.get("logout_token") or session["logout_token"] != request.form.get("logout_token"):
+        abort(403)
+    login.revoke(session.get("sid"))
+    session.clear()
+    return redirect(url_for("sign_in"), 303)
+
+
+def reset_session():
+    sid = session.get("sid")
+    session.clear()
+    session["generation"] = GENERATION
+    if sid:
+        session.update(sid=sid, logout_token=secrets.token_hex(24))
+
+
 @app.before_request
 def secure():
-    if request.endpoint == "health":
+    if request.endpoint in ("health","static"):
         return None
     auth = request.authorization
     try:
@@ -102,17 +146,31 @@ def secure():
         return "Kontrollera filen .login-name i appdata. Inloggning är tillfälligt avstängd.", 503
     if not PASSWORD:
         return "Ange K4FLOW_PASSWORD vid start.", 503
-    if (
-        not auth
-        or auth.type != "basic"
-        or auth.username != g.username
-        or not secrets.compare_digest((auth.password or "").encode(), PASSWORD.encode())
-    ):
-        return (
-            "Logga in",
-            401,
-            {"WWW-Authenticate": 'Basic realm="K4Flow", charset="UTF-8"'},
-        )
+    if request.endpoint in ("sign_in","sign_out"):
+        return
+    # Keep explicit non-browser HTTP clients working. Never challenge a browser.
+    browser = "Sec-Fetch-Mode" in request.headers or "Mozilla/" in request.user_agent.string
+    if not login.valid(session.get("sid"),g.username):
+        allowed = False
+        if not browser and auth and auth.type == "basic":
+            try:
+                allowed = login.authenticate(request.remote_addr, auth.username or "", auth.password or "",
+                                             g.username, PASSWORD, browser=False)
+            except TimeoutError:
+                return "För många försök. Vänta en minut.", 429
+        if not allowed:
+            if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
+                if request.endpoint in ("index","overview","copies","editor","match_history",
+                                         "balance_history","manage_wallets","k4_pdf","download"):
+                    query = urlencode(list(request.args.items(multi=True)))[:1024]
+                    session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
+                return redirect(url_for("sign_in"),303)
+            if request.method=="POST" and "text/html" in request.headers.get("Accept",""):
+                return render_template("login.html", error="Logga in på nytt. Åtgärden har inte utförts.",
+                    token=session.setdefault("signin_token",secrets.token_hex(24))), 401
+            return "Logga in i K4Flow.", 401
+    if request.method == "POST" and "sid" in session and request.headers.get("Sec-Fetch-Site")=="cross-site":
+        abort(403)
     if request.method == "POST" and (
         not session.get("token") or session["token"] != request.form.get("token")
     ):
@@ -129,8 +187,7 @@ def secure():
         if session.get("generation") != GENERATION:
             abort(409)
     elif session.get("generation") != GENERATION:
-        session.clear()
-        session["generation"] = GENERATION
+        reset_session()
 
 
 @app.teardown_request
@@ -145,10 +202,17 @@ def headers(response):
         {
             "Cache-Control": "no-store",
             "X-Frame-Options": "DENY",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
             "Referrer-Policy": "no-referrer",
         }
     )
     return response
+
+
+@app.template_filter()
+def price_time(value):
+    return datetime.fromtimestamp(value, TZ).strftime("%Y-%m-%d %H:%M")
 
 
 @app.template_filter()
@@ -641,7 +705,9 @@ def index():
             if not item["event"] and not item["ignored"] and not item["stale"]:
                 item["matches"] = candidates(conn, asset, item)
         return render_template(
-            "index.html", estimates=tax.overview(portfolio), year_states=years.states(conn, now.year),
+            "index.html", price_notice=session.pop("price_notice",False), comparisons=prices.comparisons(conn,asset,year), market_enabled=dashboard.enabled(),
+            cash_fees={r["event"]:r for r in conn.execute("SELECT * FROM cash_charges")},
+            estimates=tax.overview(portfolio), year_states=years.states(conn, now.year),
             auto_error=backups.AUTO_ERROR,
             inbox=inbox, single=single, focus=focus, focus_label=review.LABELS.get(focus),
             watch_saved=session.pop("watch_saved", None) == asset,
@@ -737,6 +803,41 @@ def market_view():
         db.execute("BEGIN")
         portfolio = {c: report(rows(db, c), datetime.now(TZ).year) for c in ASSETS}
     return render_template("market.html", market=dashboard.valuation(portfolio, quotes))
+
+
+@app.post("/prisuppdatering")
+def price_update():
+    asset = request.args.get("asset","BTC")
+    if asset not in ASSETS or not dashboard.enabled():
+        abort(400)
+    year = selected_year()
+    watch.WAKE.set()
+    session["price_notice"] = True
+    return redirect(url_for("index", asset=asset, year=year, _anchor="kurser"),303)
+
+
+@app.get("/k4.pdf")
+def k4_pdf():
+    from . import k4pdf
+    year = selected_year()
+    now = datetime.now(TZ)
+    with closing(connect()) as db:
+        db.execute("BEGIN")
+        mark = years.states(db, now.year)[year]
+        if not mark["done"]:
+            session["year_error"] = f"Klarmarkera {year} innan du hämtar K4-underlaget."
+            return redirect(url_for("overview", year=year, _anchor="year-status"), 303)
+        portfolio = {c: report(rows(db, c), year) for c in ASSETS}
+        checks = review.checks(db, year, portfolio)
+        periods = []
+        for record in db.execute("SELECT payload FROM incomplete WHERE done=0"):
+            data = json.loads(record[0])
+            periods.append(int(data["month"][:4]) if data.get("month") else
+                           datetime.fromtimestamp(data["timestamp"], TZ).year)
+    pdf = k4pdf.document(portfolio, year, mark["date"], len(checks), year==now.year,
+                        periods.count(year), len(periods)-periods.count(year))
+    return send_file(BytesIO(pdf), mimetype="application/pdf", download_name=f"K4Flow-K4-D-{year}.pdf",
+                     as_attachment=True)
 
 
 @app.get("/utkast.xlsx")
@@ -913,8 +1014,7 @@ def copies():
                     keep = request.form["scope"] == "history"
                     backups.reset(db, DB, keep)
                     GENERATION = secrets.token_hex(16)
-                    session.clear()
-                    session["generation"] = GENERATION
+                    reset_session()
                     session["export_error"] = not excel.refresh(db, DB)
                     session["notice"] = "Journal och importer rensade. Importmappen är avstängd. En skyddskopia finns nedan. " + (
                         "Bevakningen hämtar plånbokshändelserna på nytt." if keep else "Även plånböcker och bevakningar är rensade.")
@@ -923,8 +1023,7 @@ def copies():
                 elif request.form.get("confirm") == "ÅTERSTÄLL":
                     backups.restore(db, DB, request.form["restore"])
                     GENERATION = secrets.token_hex(16)
-                    session.clear()
-                    session["generation"] = GENERATION
+                    reset_session()
                     session["export_error"] = not excel.refresh(db, DB)
                     session["notice"] = (
                         "Journalen återställdes. Importmappen är avstängd. Den tidigare versionen finns som skyddskopia."

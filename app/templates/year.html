@@ -2,7 +2,7 @@
 <section id="year-status" style="margin-bottom:16px">
 <div class="line" style="flex-wrap:wrap;gap:8px">
 <b>Inkomstår {{year}} · BTC och SOL</b>
-{% if mark.done %}<span class="ok">✓ Klarmarkerat {{mark.date}}</span>
+{% if mark.done %}<span class="ok">✓ Klarmarkerat {{mark.date}}</span><a class="primary" href="/k4.pdf?year={{year}}">Hämta K4-underlag · PDF</a>
 {% elif mark.date %}<span class="warn">Underlaget för {{year}} eller ett tidigare år har ändrats. Granska igen.</span>
 {% else %}<span>Öppet</span>{% endif %}
 <form method="post" action="/arsstatus?year={{year}}">

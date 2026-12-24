@@ -57,11 +57,11 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 [Personlig startsida och diagram](release-notes/0.16.0.md). Flytta eller dölj kort, välj accentfärg och använd Dölj för att täcka skärmen. Mobilens snabbval behåller år. Jämför totala köp med marknadsvärde och kvarvarande omkostnad i helskärm. Se innehav, realiserat och orealiserat resultat, marknadsandel per tillgång och saldoandel per bevakad plånbok.
 
+## 0.17.0 – priser, valuta, inloggning och K4-underlag
+
+[Kurshistorik, inloggningssida och K4 som PDF](release-notes/0.17.0.md). Automatisk jämförelse för köp och sälj i journalen, avvikelsevarningar, prisreserv och återförsök. Klarmarkerade år kan hämtas som ett K4-underlag för avsnitt D. Fortsatt arbete med deklarationscentral och samlad export ligger kvar i 0.20 och 0.21.
+
 ## Föreslagna etapper
-
-### 0.17.0 – priser och valuta
-
-Prioritera verifierade SEK, därefter verkliga USD- eller EUR-belopp, historisk kurs och reservkälla. Bevara bekräftade värden. Visa källor, kurshistorik, jämförelse med marknadspris, avvikelsevarningar och handels- och växlingsavgifter. Mellanlagra kurser och komplettera äldre luckor efter avbrott.
 
 ### 0.18.0 – dokumentarkiv och import
 

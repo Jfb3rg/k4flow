@@ -12,6 +12,7 @@ class Flow(TestCase):
     post = test_watch.WatchTest.post
     sync = test_watch.WatchTest.sync
 
+    @patch.dict("app.rates.CACHE", clear=True)
     def test_preview(self):
         for currency in ("USD", "EUR"):
             url = f"/kurs?currency={currency}&day=2024-06-08"
@@ -21,6 +22,8 @@ class Flow(TestCase):
                 self.assertEqual(self.client.get(url, auth=self.auth).json,
                                  dict(rate="10.37576", observed="2024-06-07"))
             with patch("app.rates.urlopen", side_effect=OSError):
+                self.assertEqual(self.client.get(url, auth=self.auth).status_code, 200)
+            with patch.dict("app.rates.CACHE", clear=True), patch("app.rates.urlopen", side_effect=OSError):
                 self.assertEqual(self.client.get(url, auth=self.auth).status_code, 503)
 
     def test_bad_queries(self):

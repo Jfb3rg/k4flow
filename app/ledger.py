@@ -127,3 +127,19 @@ def report(rows, year, *, timeline=None):
             result=totals["gain"] - totals["loss"],
             entries=entries[::-1],
         )
+
+
+def k4_groups(data):
+    """Same separate proceeds and cost totals for Excel and the K4 PDF."""
+    groups = []
+    with localcontext() as ctx:
+        ctx.prec = 48
+        for group, sign in [("Vinst", 1), ("Förlust", -1), ("Noll", 0)]:
+            parts = [p for row in data["entries"] for p in row["parts"]
+                     if (p["result"] > 0) - (p["result"] < 0) == sign]
+            if parts:
+                qty, price, basis, result = [sum(p[field] for p in parts)
+                                            for field in ("units", "price", "basis", "result")]
+                groups.append((group, qty, money(price), money(basis),
+                       max(money(result), 0), max(-money(result), 0)))
+    return groups

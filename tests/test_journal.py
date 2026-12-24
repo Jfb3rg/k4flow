@@ -64,6 +64,7 @@ class Journal(TestCase):
         self.assertEqual(self.report('SOL')['cost'],1049)
         self.assertEqual(self.report('SOL')['qty'],Decimal('1e-9'))
 
+    @patch.dict("app.rates.CACHE", clear=True)
     def test_weekend(self):
         for currency, rate, expected in [('USD','10.35',1035),('EUR','11.20',1120)]:
             data=('[{"date":"2024-06-07","value":'+rate+'}]').encode()

@@ -1,0 +1,5 @@
+{% if session.logout_token %}
+<form method="post" action="/logga-ut">
+<input type="hidden" name="logout_token" value="{{session.logout_token}}">
+<button>Logga ut</button></form>
+{% endif %}

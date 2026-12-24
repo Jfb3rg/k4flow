@@ -8,7 +8,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from . import charges, tax
-from .ledger import ASSETS, money, report
+from .ledger import ASSETS, money, report, k4_groups
 
 LOCK = threading.Lock()
 
@@ -119,31 +119,8 @@ def workbook(db, selected_year=None):
                     f"=ROUND(C{n}-D{n}-G{n},2)",
                 ]
             )
-            for group, sign in [("Vinst", 1), ("Förlust", -1), ("Noll", 0)]:
-                parts = [
-                    p
-                    for r in d["entries"]
-                    for p in r["parts"]
-                    if (p["result"] > 0) - (p["result"] < 0) == sign
-                ]
-                if not parts:
-                    continue
-                q, price, basis, result = [
-                    sum(p[field] for p in parts)
-                    for field in ("units", "price", "basis", "result")
-                ]
-                groups.append(
-                    [
-                        year,
-                        asset,
-                        group,
-                        q,
-                        money(price),
-                        money(basis),
-                        max(money(result), 0),
-                        max(-money(result), 0),
-                    ]
-                )
+            for group in k4_groups(d):
+                groups.append([year, asset, *group])
             for r in reversed(d["entries"]):
                 for part in r["parts"]:
                     z = disposals.max_row + 1

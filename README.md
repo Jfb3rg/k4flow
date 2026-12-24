@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Utvecklingsplan](ROADMAP.md) · [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.16.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.16.0)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.17.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.17.0)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.17.0
+
+Logga in direkt på sidan. Välj **Journal → Kurshistorik** för att jämföra dina belopp med marknaden. När du klarmarkerat ett år kan du hämta K4-underlaget som PDF från Journal och Översikt. [Guide till 0.17.0](release-notes/0.17.0.md) · [Inloggningssidan](docs/inloggning.png) · [Exempel med påhittade affärer](docs/k4-exempel.pdf)
 
 ## Nytt i 0.16.0
 
@@ -146,7 +150,7 @@ Välj **BTC → Bevakning → Hantera publika adresser**. Behåll tidigare adres
 
 ## Testa lokalt med Docker
 
-Kör i repots rot med Bash. Spara lösenordet i en lösenordshanterare. Logga in som `k4flow` på [localhost](http://127.0.0.1:8080). Bind bara till localhost. HTTP Basic kräver HTTPS vid användning över nätverk.
+Kör i repots rot med Bash. Spara lösenordet i en lösenordshanterare. Logga in som `k4flow` på [localhost](http://127.0.0.1:8080). Bind bara till localhost. Använd HTTPS vid åtkomst över nätverk. Inloggningen sker på en egen sida. Uttryckliga Basic-anrop stöds för programklienter.
 
 ```bash
 docker build -t k4flow:test .

@@ -2,7 +2,7 @@
 <html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>K4Flow · Inställningar</title>{% include 'style.html' %}
 <body>
-<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?year={{year}}" class="push">Till journalen</a>{% include 'theme.html' %}</header>
+<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?year={{year}}" class="push">Till journalen</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
 <main>
 <h1 style="margin:22px 0">Inställningar</h1>
 {% include "personal.html" %}
@@ -23,7 +23,7 @@
 <section><h2>Bevakning och priser</h2>
 <p>Synkintervall {{sync_seconds}} sekunder · Marknadspriser {{ "på" if market_enabled else "av" }}</p>
 <div class="bar"><a href="/planbocker?year={{year}}">Mina plånböcker</a><a href="/?asset=BTC&year={{year}}&scope=year#watch">Bevaka BTC</a><a href="/?asset=SOL&year={{year}}&scope=year#watch">Bevaka SOL</a></div>
-<small>Välj tema högst upp. Synkintervall och marknadspriser styrs i Unraid. För aktuella priser hämtas BTC och SOL i SEK från CoinGecko utan adresser eller saldon.</small></section>
+<small>Välj tema högst upp. Synkintervall och marknadspriser styrs i Unraid. För aktuella priser hämtas BTC och SOL i SEK från CoinGecko utan adresser eller saldon. För historiska jämförelser skickas tillgång och tidpunkt till kurstjänsterna. Bokförda belopp och plånboksadresser skickas inte för prisjämförelsen.</small></section>
 {% include "dropfolder.html" %}
 <h2 style="margin:22px 0">Säkerhetskopior</h2>
 {% if auto_error %}<p class="loss">Automatisk kopiering misslyckades. Kontrollera lagringsutrymmet.</p>{% endif %}

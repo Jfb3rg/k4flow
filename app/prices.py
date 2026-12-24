@@ -2,13 +2,20 @@
 
 import json
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, localcontext
+from http.client import HTTPException
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
 from .backups import RESETTING
 from .ledger import ASSETS, money
 from .rates import quote
+
+BATCH = 50  # price lookups per round
+RESERVED = 10  # of these for the journal, even when the inbox alone fills the round
+FIRST = 1230768000  # 2009-01-01 UTC, the earliest date accepted in the journal
+LIMIT = 10**9  # SEK per unit. Anything above is a broken answer, not a price.
+FAILURES = (OSError, HTTPException, ValueError, TypeError, KeyError, IndexError, ArithmeticError)
 
 
 def schema(db):
@@ -17,6 +24,13 @@ def schema(db):
     db.execute("""CREATE TABLE IF NOT EXISTS quotes (
         asset TEXT, minute INTEGER, price TEXT, source TEXT,
         fetched INTEGER DEFAULT (unixepoch()), PRIMARY KEY(asset,minute))""")
+
+
+def valid(price):
+    price = Decimal(price)
+    if not price.is_finite() or not 0 < price < LIMIT:
+        raise ValueError()
+    return price
 
 
 def market(asset, minute):
@@ -37,32 +51,46 @@ def market(asset, minute):
         if not eur.is_finite() or eur <= 0:
             raise ValueError()
         return (
-            eur * fx,
+            valid(eur * fx),
             f"Binance · {utc:%Y-%m-%d %H:%M} UTC · {eur} EUR × Riksbanken {day} ({fx})",
         )
-    except (OSError, ValueError, TypeError, KeyError, IndexError, ArithmeticError):
+    except FAILURES:
         coin = {"BTC": "bitcoin", "SOL": "solana"}[asset]
         url = f"https://api.coingecko.com/api/v3/coins/{coin}/history?date={utc:%d-%m-%Y}&localization=false"
         with urlopen(url, timeout=5) as response:
             data = json.load(response, parse_float=Decimal)
-        price = Decimal(data["market_data"]["current_price"]["sek"])
-        if not price.is_finite() or price <= 0:
-            raise ValueError()
+        price = valid(data["market_data"]["current_price"]["sek"])
         return price, f"CoinGecko · dagsvärde {utc.date()} UTC"
 
 
+def pending(db):
+    """Minutes without a price: inbox first, but never so many that the journal starves."""
+    # Untried minutes come first, then the retry that has waited longest.
+    due = """LEFT JOIN quotes q USING(asset,minute) LEFT JOIN price_retry r USING(asset,minute)
+        WHERE q.price IS NULL AND (r.retry IS NULL OR r.retry<=unixepoch())
+        ORDER BY r.retry IS NOT NULL, r.retry, minute DESC LIMIT ?"""
+    inbox = [tuple(row) for row in db.execute(f"""SELECT asset,minute FROM (
+        SELECT DISTINCT asset, timestamp/60 AS minute FROM inbox_status
+        WHERE NOT network_only AND event IS NULL AND NOT ignored AND NOT stale) {due}""", (BATCH,))]
+    # A linked inbox row does not matter here: the trade time is the event's own.
+    # Month-only rows (YYYY-MM) have no trade time to look up.
+    journal = [tuple(row) for row in db.execute(f"""SELECT asset,minute FROM (
+        SELECT DISTINCT asset, unixepoch(instant)/60 AS minute FROM events
+        WHERE NOT cancelled AND kind IN ('Köp','Sälj') AND length(stamp)>7
+        AND asset IN ({",".join("?" * len(ASSETS))})
+        AND unixepoch(instant) BETWEEN ? AND unixepoch()) {due}""", (*ASSETS, FIRST, BATCH))]
+    jobs = inbox[:BATCH - min(RESERVED, len(journal))]
+    return jobs + [job for job in journal if job not in jobs][:BATCH - len(jobs)]
+
+
 def fill(db):
-    jobs = db.execute("""SELECT DISTINCT i.asset, i.timestamp/60 AS minute FROM inbox_status i
-        LEFT JOIN quotes q ON q.asset=i.asset AND q.minute=i.timestamp/60
-        LEFT JOIN price_retry r ON r.asset=i.asset AND r.minute=i.timestamp/60
-        WHERE NOT i.network_only AND (r.retry IS NULL OR r.retry<=unixepoch()) AND q.price IS NULL AND i.event IS NULL AND NOT i.ignored AND NOT i.stale
-        ORDER BY r.retry IS NOT NULL, minute DESC LIMIT 50""").fetchall()
+    jobs = pending(db)
     for asset, minute in jobs:
         if RESETTING.is_set():
             return
         try:
             price, source = market(asset, minute)
-        except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+        except FAILURES:
             with db:
                 db.execute(
                     "INSERT OR REPLACE INTO price_retry VALUES(?,?,unixepoch()+1800)",
@@ -93,3 +121,45 @@ def suggest(db, item):
         source=row[1],
         price=row[0],
     )
+
+
+def traded(row):
+    """Units that the SEK amount refers to."""
+    legacy = json.loads(row["legacy"]) if row["legacy"] else {}
+    precision = legacy.get("precision") or {}
+    scale = -ASSETS[row["asset"]]
+    units = Decimal(precision["atoms"]) if "atoms" in precision else Decimal(row["atoms"]).scaleb(scale)
+    if legacy and row["kind"] == "Sälj":
+        # One proceeds figure for sold units and fee, as in ledger.report.
+        units += Decimal(precision["fee"]) if "fee" in precision else Decimal(row["fee_atoms"] or 0).scaleb(scale)
+    return units
+
+
+def comparisons(db, asset, year):
+    """Booked SEK against the cached market price, by event id. Never fetches or writes."""
+    found = {}
+    cursor = db.execute("""SELECT e.id, e.asset, e.stamp, e.kind, e.atoms, e.fee_atoms, e.sek, e.legacy,
+            q.price, q.source, q.fetched
+        FROM events e LEFT JOIN quotes q ON q.asset=e.asset AND q.minute=unixepoch(e.instant)/60
+        WHERE e.asset=? AND NOT e.cancelled AND e.kind IN ('Köp','Sälj') AND substr(e.stamp,1,4)=?""",
+        (asset, str(year)))
+    names = [column[0] for column in cursor.description]
+    with localcontext() as ctx:
+        ctx.prec = 48
+        for values in cursor:
+            row = dict(zip(names, values))
+            if len(row["stamp"]) <= 7:
+                found[row["id"]] = dict(status="month")
+                continue
+            try:
+                price = valid(row["price"])
+                total = traded(row) * price
+                percent = (Decimal(row["sek"]) - total) * 100 / total
+                if total <= 0 or not percent.is_finite():
+                    raise ValueError()
+            except (ValueError, TypeError, ArithmeticError):
+                found[row["id"]] = dict(status="missing")
+                continue
+            found[row["id"]] = dict(status="ok", price=price, total=total, percent=percent,
+                                    warning=abs(percent) >= 10, source=row["source"], fetched=row["fetched"])
+    return found

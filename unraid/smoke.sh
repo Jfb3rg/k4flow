@@ -9,6 +9,7 @@ mkdir "$folder"
 cleanup() {
     docker rm -fv "$name" >/dev/null 2>&1 || true
     docker run --rm --user 0:0 -v "$parent:/smoke" --entrypoint python "$image" -c 'import shutil; shutil.rmtree("/smoke/appdata")'
+    rm -f "$parent/cookies"
     rmdir "$parent"
 }
 trap cleanup EXIT
@@ -19,7 +20,11 @@ ready() {
     local url=http://$(docker port "$name" 8080/tcp)
     curl -fsS --retry 12 --retry-delay 1 --retry-all-errors "$url/health"
     test "$(curl -s -o /dev/null -w '%{http_code}' "$url/")" = 401
-    curl -fsS -u "k4flow:$K4FLOW_PASSWORD" "$url/" | grep "Saldoavstämning" >/dev/null
+    local token
+    token=$(curl -fsS -c "$parent/cookies" "$url/logga-in" | sed -n 's/.*name="signin_token" value="\([^"]*\)".*/\1/p')
+    test -n "$token"
+    curl -fsS -b "$parent/cookies" -c "$parent/cookies" --data "signin_token=$token&username=k4flow&password=$K4FLOW_PASSWORD" "$url/logga-in" >/dev/null
+    curl -fsS -b "$parent/cookies" "$url/" | grep "Saldoavstämning" >/dev/null
 }
 ready
 docker exec "$name" python -c 'import shutil; assert all(shutil.which(x) for x in ("tesseract", "pdfinfo", "pdftotext", "pdftoppm", "prlimit"))'

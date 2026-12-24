@@ -1,0 +1,30 @@
+{% if comparisons %}
+<section style="margin-bottom:16px" id="kurser">
+{% set available=comparisons.values()|selectattr('status','eq','ok')|list %}
+{% set deviations=available|selectattr('warning')|list %}
+{% set waiting=comparisons.values()|selectattr('status','eq','missing')|list %}
+<div class="line"><h2>Kurshistorik · {{asset}} · {{year}}</h2>
+{% if market_enabled and waiting %}
+<form method="post" action="/prisuppdatering?asset={{asset}}&year={{year}}">
+<input type="hidden" name="token" value="{{token}}"><button>Hämta saknade kurser</button></form>
+{% endif %}</div>
+<p>{{available|length}} av {{comparisons|length}} affärer har jämförelsepris{% if deviations %} · <strong class="warn">{{deviations|length}} avviker minst 10 %</strong>{% endif %}</p>
+{% if not market_enabled %}<p>Automatisk hämtning är avstängd. Sparade kurser visas.</p>
+{% elif price_notice %}<p role="status">Synk begärd. Misslyckade hämtningar får ett nytt försök efter 30 minuter. Uppdatera sidan om en stund.</p>
+{% elif waiting %}<small>Saknade priser hämtas automatiskt i bakgrunden.</small>{% endif %}
+<details class="overview" {{'open' if price_notice}}>
+<summary>Visa köp, försäljningar och källor</summary>
+<p>Avvikelsen jämför bokfört belopp med marknadsvärdet för samma antal. Avgifter, växlingskurs och tidpunkt kan påverka. Jämförelsen ändrar aldrig journalen.</p>
+{% for r in d.entries if r.id in comparisons %}
+{% set c=comparisons[r.id] %}
+<div style="padding:14px 0;border-top:1px solid var(--edge)">
+<div class="line"><b>{{r.stamp}} · {{r.kind}} · {{r.sek|fmt(2)}} kr</b><a href="#affar-{{r.id}}">Visa affär</a></div>
+<small>{{r.original|fmt}} {{r.currency}} · {% if r.verified %}Faktiskt SEK{% elif r.currency!='SEK' %}Riksbanken {{r.observed}} · {{r.rate|fmt}} SEK per {{r.currency}}{% else %}{{r.source}}{% endif %}</small>
+{% if c.status=='ok' %}
+<p class="{{'warn' if c.warning}}">Marknad {{c.total|fmt(2)}} kr · {{'+' if c.percent>0}}{{c.percent|fmt(2)}} % {{'· Kontrollera priset' if c.warning}}</p>
+<small>1 {{asset}} ≈ {{c.price|fmt(2)}} kr · {{c.source}}{% if c.fetched %} · Hämtad {{c.fetched|price_time}}{% endif %}</small>
+{% elif c.status=='month' %}<p>Dag saknas. Behåll månaden om du saknar exakt datum.</p>
+{% else %}<p>Jämförelsepris saknas.</p>{% endif %}
+</div>
+{% endfor %}</details></section>
+{% endif %}

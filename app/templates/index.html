@@ -6,7 +6,7 @@
 {% include "style.html" %}
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
-<small class="push"><span>Lokal journal · </span>Testversion {{version}}</small><a href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}</header>
+<small class="push"><span>Lokal journal · </span>Testversion {{version}}</small><a href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
 <nav aria-label="Urval">
 <a href="/oversikt?year={{year}}">Översikt</a>
 {% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}{{'&scope=year#watch' if request.args.scope=='year' else ''}}">{{coin}}</a>{% endfor %}
@@ -51,7 +51,7 @@
 {% if g.check_fee and not request.form.txid %}<label><input type="checkbox" name="distinct_fee" value="1" required> Jag har kontrollerat att avgiften är separat.</label>{% endif %}
 <button class="primary">Spara</button><output class="wide" hidden></output>
 </form>
-<p><small>Ange totalt betalt vid köp, mottaget före separat nätverksavgift vid sälj eller kvarvarande omkostnad i SEK för startsaldo. USD och EUR räknas om med Riksbankens dagskurs eller fredagskurs på helgen om faktiskt SEK saknas. Ange antal exklusive avgift. För egen flytt eller fristående avgift fyller du endast i tid och avgiftsfälten i SEK-läge.</small></p>
+<p><small>Ange totalt betalt vid köp, mottaget före separat nätverksavgift vid sälj eller kvarvarande omkostnad i SEK för startsaldo. USD och EUR räknas om med Riksbankens dagskurs eller föregående tillgängliga bankdagskurs om faktiskt SEK saknas. Ange antal exklusive avgift. För egen flytt eller fristående avgift fyller du endast i tid och avgiftsfälten i SEK-läge.</small></p>
 </details>
 <details class="tools"><summary>Importera PDF eller bild</summary>
 <form method="post" action="/dokument" enctype="multipart/form-data">
@@ -82,10 +82,17 @@
 <small class="warn">Preliminärt · Ej klart för inlämning</small></section>
 </div>
 {% include "tax.html" %}
+{% include "pricebook.html" %}
 <section id="journal"><div class="line"><h1>Transaktioner · {{year}}</h1><a href="/andra?asset={{asset}}&year={{year}}">Ändra flera · Ändringshistorik</a></div>
 {% if session.edit_notice %}<p role="status" class="ok">{{session.pop("edit_notice")}}</p>{% endif %}
 {% for r in d.entries %}
-<details id="affar-{{r.id}}"><summary><small>{{r.stamp}}</small><b>{{r.kind}}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
+<details id="affar-{{r.id}}"><summary><small>{{r.stamp}}</small><b>{{r.kind}}{% if comparisons.get(r.id) and comparisons[r.id].warning %} <small class="warn">Kontrollera pris</small>{% endif %}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
+{% set comparison=comparisons.get(r.id) %}
+{% if comparison and comparison.status=='ok' %}
+<p class="{{'warn' if comparison.warning}}">Marknadsvärde {{comparison.total|fmt(2)}} kr · Avvikelse {{'+' if comparison.percent>0}}{{comparison.percent|fmt(2)}} %<br><small>{{comparison.source}}</small></p>
+{% endif %}
+{% set fee=cash_fees.get(r.id) %}
+{% if fee %}<p>{{fee.category}} {{fee.amount|fmt}} {{fee.currency}} · Ingår redan i affärsbeloppet.</p>{% endif %}
 {% set label=annotations.get(r.id) %}
 {% if label %}<p>{{label.wallet}} {{label.tag}} · {{label.note}}</p>{% endif %}
 <p>{{r.source}} · Journalpost {{r.id}} · {{r.original|fmt}} {{r.currency}}{% if r.verified %} · Faktiskt belopp i SEK används{% elif r.currency!='SEK' %} × {{r.rate|fmt}} · Riksbanken SEK{{r.currency}}PMI · {{r.observed}}{% endif %}</p>
