@@ -81,9 +81,13 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 [Schema, kryptering och återställningsguide](release-notes/0.22.0.md). Dagliga kopior kan behållas per vecka och månad. Separat provåterställning visar saldon och antal original. Komplett kopia, separat dokumenthämtning och skyddskopior inför större ändringar.
 
+## 0.22.1 – rättningar efter kvalitetsgranskningen
+
+[Nio rättningar](release-notes/0.22.1.md) för överlappande försäljningar och överföringar, Excel- och Exodus-import, dubblettkontroller, belopp och K4-PDF. Inga automatiska ombokningar av äldre poster.
+
 ## Föreslagna etapper
 
-### 0.23.0 – aviseringar
+### 0.23.0 – aviseringar (pausad)
 
 Valbara ntfy- och Home Assistant-meddelanden om nya transaktioner, saknade belopp, dubbletter, saldofel, synk, backup och deklaration. Daglig eller veckovis sammanfattning. Dölj adresser och belopp som standard.
 

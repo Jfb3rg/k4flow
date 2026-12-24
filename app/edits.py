@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from . import archive, charges, portions, years
+from . import archive, charges, overlap, portions, years
 from .imports import digest
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
@@ -520,6 +520,28 @@ def preview(db, asset, data, f, now, candidate_fn, rates):
     before = [r for r in data.values() if not r["cancelled"]]
     after = [r for r in updated.values() if not r["cancelled"]]
     warnings = set()
+    overlaps = []
+    for old,new in changes:
+        if new["cancelled"] or (old and all(old[k]==new[k] for k in ("cancelled","kind","instant","atoms","fee_atoms","stamp"))):
+            continue
+        link=new["link"] or {}
+        source=json.loads(new["legacy"]) if new["legacy"] else {}
+        ref=source.get("txid")
+        precision=source.get("precision",{})
+        quantity=overlap.comparison_units(asset,new["atoms"],precision,"atoms")
+        fee=overlap.comparison_units(asset,new["fee_atoms"],precision,"fee")
+        if new["kind"]=="Avgift":
+            quantity,fee=0,fee or quantity
+        if new["kind"]=="Egen flytt" and link:
+            quantity=abs(link["atoms"]+link["fee"])
+        hits=overlap.movement(db,asset,new["kind"],quantity,fee,
+            int(datetime.fromisoformat(new["instant"]).timestamp()),ref or link.get("txid"),
+            network_time=link.get("timestamp"),exclude=new["id"],
+            month=new["stamp"] if len(new["stamp"])==7 else None)
+        for hit in hits:
+            overlaps.append((new["id"],hit))
+            warnings.add(f'Möjlig överlappning för journalpost {new["id"]}. {hit[0]} · {hit[1]} · {hit[2]} · {asset}. Kontrollera att samma uttag inte räknas två gånger.')
+
     for old, new in changes:
         if not old or new["cancelled"]:
             continue
@@ -562,6 +584,6 @@ def preview(db, asset, data, f, now, candidate_fn, rates):
     if impact[-1]["after"]["qty"].scaleb(ASSETS[asset]) % 1:
         raise ValueError("Kontrollera decimalerna i den importerade historiken.")
     signature = digest(
-        [asset, f["revision"], f["action"], changes, [(y["year"], y["reopens"],y["filed"],marks[y["year"]]["revision"]) for y in impact]]
+        [asset, f["revision"], f["action"], changes, overlaps, [(y["year"], y["reopens"],y["filed"],marks[y["year"]]["revision"]) for y in impact]]
     )
-    return dict(changes=changes, impact=impact, signature=signature, warnings=sorted(warnings))
+    return dict(changes=changes, impact=impact, signature=signature, overlaps=overlaps, warnings=sorted(warnings))

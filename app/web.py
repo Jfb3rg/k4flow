@@ -24,7 +24,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
+from . import overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -260,6 +260,28 @@ def verify_transfer(item, form):
         raise ValueError("Händelsen har ändrats. Kontrollera överföringen igen.")
 
 
+def check_outgoing(conn,asset,kind,amount,fee,stamp,item=None):
+    if kind not in ("Sälj","Egen flytt","Avgift"):
+        return
+    txid=item["txid"] if item else None
+    network_time=item["timestamp"] if item else None
+    if item and kind=="Egen flytt":
+        amount=abs(item["atoms"]+item["fee"])
+    hit=list(overlap.movement(conn,asset,kind,amount,fee,stamp,txid,network_time=network_time))
+    if not hit:
+        return
+    signature=imports.digest([session["token"],asset,kind,amount,fee,stamp,network_time,txid,hit])
+    g.separate=signature
+    if request.form.get("separate")==signature:
+        return
+    digits=ASSETS[asset]
+    messages=[]
+    for place,when,previous,units,old_fee,_ in hit:
+        quantity=f" · {fmt(Decimal(units).scaleb(-digits))} {asset}" if units else ""
+        messages.append(f"{place} · {when} · {previous}{quantity} · avgift {fmt(Decimal(old_fee).scaleb(-digits))} {asset}.")
+    raise ValueError("Möjlig överlappning. "+" ".join(messages)+" Kontrollera om det är samma händelse innan du fortsätter.")
+
+
 def insert(conn, asset, now):
     f = request.form
     txid = f.get("txid")
@@ -366,6 +388,9 @@ def insert(conn, asset, now):
             raise ValueError(
                 "Möjlig dubblett. Kontrollera befintlig journalpost först."
             )
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    check_outgoing(conn,asset,kind,atoms,fee_atoms,int(local.timestamp()),item if txid else None)
     if fee_atoms and f.get("distinct_fee") != "1":
         adjusted = conn.execute("""SELECT 1 FROM events WHERE asset=? AND NOT cancelled
              AND kind='Justering' AND substr(stamp,1,4)=? LIMIT 1""", (asset, str(stamp.year))).fetchone()
@@ -513,6 +538,8 @@ def inbox_action(db, asset, f):
         verify_transfer(item, f)
         if item["fee"]:
             raise ValueError("Kontrollera nätverksavgiften innan du fortsätter.")
+        if item["kind"]=="out":
+            check_outgoing(db,asset,"Egen flytt",0,0,item["timestamp"],item)
         db.execute("UPDATE inbox SET ignored=? WHERE asset=? AND txid=?",
                    (watch.OWN_TRANSFER, asset, item["txid"]))
     elif "confirm_transfer" in f:
@@ -1443,6 +1470,8 @@ def editor():
                 if "confirm" in request.form:
                     if request.form["confirm"] != "yes" or result["signature"] != session.get("edit_preview"):
                         raise ValueError(edits.STALE)
+                    if result["overlaps"] and request.form.get("separate")!="yes":
+                        raise ValueError("Kontrollera överlappningen och bekräfta att händelserna är separata.")
                     if len(result["changes"]) > 1 or request.form.get("action") in (
                         "batch",
                         "undo",

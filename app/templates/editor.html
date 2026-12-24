@@ -63,7 +63,8 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 <div class="line"><small>{{label}}</small><span>{{y.before[key]|fmt(places)}} → <b class="{{'warn' if y.before[key]!=y.after[key]}}">{{y.after[key]|fmt(places)}} {{unit}}</b></span></div>
 {% endfor %}</article>{% endfor %}</section>
 <section><form method="post">
-{% for name,value in request.form.items(multi=true) %}{% if name!='confirm' %}<input type="hidden" name="{{name}}" value="{{value}}">{% endif %}{% endfor %}
+{% for name,value in request.form.items(multi=true) %}{% if name not in ('confirm','separate') %}<input type="hidden" name="{{name}}" value="{{value}}">{% endif %}{% endfor %}
+{% if preview.overlaps %}<label><input type="checkbox" required name="separate" value="yes"> Jag har jämfört underlagen och bekräftar att det är separata händelser.</label>{% endif %}
 <button class="primary" name="confirm" value="yes">Bekräfta och spara</button>
 <a href="{{request.full_path}}">Avbryt</a></form></section>
 {% else %}

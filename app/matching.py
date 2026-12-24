@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from .imports import digest
 from .ledger import ASSETS
+from .overlap import prior
 from .reconcile import TZ, transfer_hints
 
 WINDOW = 3 * 86400
@@ -30,7 +31,7 @@ def nearby(rows):
 
 
 def chain_id(row):
-    ref = row["ref"] or row["linked"]
+    ref = row["ref"] or (None if row.get("uncertain") else row["linked"])
     return ref if ref and not ref.startswith("fil-") else None
 
 
@@ -40,18 +41,18 @@ def duplicates(rows):
         if not row["original"] or not row["qty"] or len(row["time"]) == 7:
             continue
         key = row["kind"], row["qty"], row["currency"], Decimal(row["original"])
-        other = previous.get(key)
-        if other and row["timestamp"] - other["timestamp"] <= WINDOW:
-            left, right = chain_id(other), chain_id(row)
-            if not (left and right and left != right):
-                yield other, row
-        previous[key] = row
+        candidates=prior(previous,key,chain_id(row),row)
+        if candidates:
+            other=max(candidates,key=lambda r:r["timestamp"])
+            if row["timestamp"] - other["timestamp"] <= WINDOW:
+                yield other,row
+
 
 
 def scan(db, asset):
     scale = -ASSETS[asset]
     trades = []
-    for r in db.execute("""SELECT e.*,unixepoch(instant) AS timestamp,i.txid AS linked
+    for r in db.execute("""SELECT e.*,unixepoch(instant) AS timestamp,i.txid AS linked, (i.stale OR i.conflict) AS uncertain
             FROM events e LEFT JOIN inbox i ON i.event=e.id WHERE e.asset=?
             AND NOT cancelled AND e.kind IN ('Köp','Sälj') ORDER BY e.id""", (asset,)):
         if not r["atoms"]:

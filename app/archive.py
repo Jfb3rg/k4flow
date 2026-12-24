@@ -161,7 +161,8 @@ def record_import(db, key, records, applied, prior=None):
     if prior is not None:
         for (event,) in db.execute("SELECT id FROM events WHERE id>?", (prior,)):
             link(db, key, "event", event)
-    for r in records:
+    reviewed = imports.saved_reviews(db,records) if prior is None else {}
+    for position,r in enumerate(records):
         when = r.get("month") or datetime.fromtimestamp(r["timestamp"], TZ).date().isoformat()
         link(db, key, "period", when[:4] + "-" + r["asset"])
         if prior is not None:
@@ -174,8 +175,8 @@ def record_import(db, key, records, applied, prior=None):
             "SELECT 1 FROM receipts WHERE fingerprint=? AND digest=?", (fp, imports.digest(row))
         ).fetchone():
             link(db, key, "receipt", fp)
-        elif db.execute("SELECT 1 FROM incomplete WHERE id=?", (imports.digest(row),)).fetchone():
-            link(db, key, "incomplete", imports.digest(row))
+        elif position in reviewed:
+            link(db, key, "incomplete", reviewed[position])
     provider = ", ".join(sorted(set(r["source"] for r in records)))[:60]
     accepted = (
         prior is not None

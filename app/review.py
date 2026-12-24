@@ -1,5 +1,7 @@
 """Non-destructive checks on the selected year and unresolved inbox rows."""
 from collections import defaultdict
+import json
+from .overlap import prior
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -10,12 +12,15 @@ TZ = ZoneInfo("Europe/Stockholm")
 def checks(db, year, portfolio):
     issues = []
     for asset, totals in portfolio.items():
+        links=dict(db.execute("""SELECT event,txid FROM inbox
+            WHERE asset=? AND event IS NOT NULL AND NOT stale AND NOT conflict""",(asset,)))
         seen = {}
         for row in totals["entries"]:
             key = (row["instant"], row["kind"], row["atoms"], row["fee_atoms"], Decimal(row["sek"]))
-            if key in seen:
-                issues.append((asset, f"Möjlig dubblett · journalpost {seen[key]} och {row['id']}", False))
-            seen[key] = row["id"]
+            ref=json.loads(row["legacy"]).get("txid") if row.get("legacy") else None
+            txid=ref or links.get(row["id"])
+            if candidates := prior(seen,key,txid,row["id"]):
+                issues.append((asset, f"Möjlig dubblett · journalpost {candidates[0]} och {row['id']}", False))
             if row["kind"] in ("Köp", "Startsaldo") and Decimal(row["sek"]) <= 0:
                 issues.append((asset, f"Inköpsvärde saknas · journalpost {row['id']}", False))
             if "uppskattning" in row["source"]:

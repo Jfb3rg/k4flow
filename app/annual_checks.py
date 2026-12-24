@@ -16,7 +16,7 @@ TRADES = ("Köp", "Sälj")
 SHOWN = 3
 
 
-def build(db, year, portfolio):
+def build(db, year, portfolio, *, history=None):
     """Return dicts with asset, title, detail, attention and href, five per asset."""
     originals = archive.linked(db)
     facts = [collect(db, asset, year, data, originals) for asset, data in portfolio.items()]
@@ -31,6 +31,8 @@ def build(db, year, portfolio):
                              ("Underlag/inkorg", evidence)):
             detail, attention, href = check(f)
             result.append(item(f, title, detail, attention, href))
+        if history is not None:
+            history.extend((f["asset"],y,text) for y,text in f["issues"] if y<year)
     return result
 
 

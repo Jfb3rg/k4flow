@@ -18,7 +18,7 @@ def number(value, quantity=False):
     return text.replace(",", " ").replace(".", ",")
 
 
-def document(portfolio, year, marked, warnings, ongoing, missing, other):
+def document(portfolio, year, marked, warnings, ongoing, missing, other, *, older=()):
     buf = BytesIO()
     page = Canvas(buf, pagesize=A4)
     page.setTitle(f"K4Flow | K4-underlag {year}")
@@ -108,6 +108,12 @@ def document(portfolio, year, marked, warnings, ongoing, missing, other):
             else "Klarmarkeringen är din egen. Hämta ett nytt underlag efter ändringar."
         ),
     )
+    if older:
+        coin,period,issue=older[0]
+        more=f" (+{len(older)-1} till)" if len(older)>1 else ""
+        label(44,128,f"Äldre underlag · {coin} {period} · {issue}{more}",9,navy,True,width=501)
+    if warnings:
+        label(33,98,"Öppna checklistan under Deklaration. Granska markerade områden innan du använder beloppen.",9,navy,True)
     label(33, 77, "Källa: bokförda händelser för " + " och ".join(portfolio) + " i din lokala journal.", 9, gray)
     label(555, 77, "Regelversion " + RULE, 9, gray, False, True, 205)
     label(33, 59, "Se skatteverket.se, Kryptovalutor och förenklad redovisning.", 9, gray)

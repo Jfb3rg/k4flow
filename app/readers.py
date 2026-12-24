@@ -15,6 +15,8 @@ Konventioner
   bara för inkommande rader. Precis som kedjebevakningen blir Exodus-insättningar 'Köp' och uttag
   'Sälj' med tomt original. De bokförs inte förrän belopp och typ har bekräftats.
   Utgående rader med okänt syfte i vanliga tabeller blir också 'Sälj'.
+- Kryptoantal som '1,234' är 1,234. Penningbelopp, satoshi och öre skrivna så avvisas som tvetydiga.
+- Exodus-avgifter får FEE_REF efter ORDERID, så att köpet och avgiften i samma order hålls isär.
 - Tid utan tidszon i Excel och tabeller avser Stockholm. Leverantörs-CSV kräver tidszon.
   Enbart datum ger kl. 12.00 i Stockholm. Tvetydiga klockslag vid sommartid avvisas.
 """
@@ -44,6 +46,7 @@ ASSET_NAMES = {"btc": "BTC", "xbt": "BTC", "bitcoin": "BTC", "btcbtc": "BTC",
 FIAT_NAMES = {"sek": "SEK", "kr": "SEK", "usd": "USD", "eur": "EUR"}
 TXID = {"BTC": re.compile(r"[0-9a-f]{64}"), "SOL": re.compile(r"[1-9A-HJ-NP-Za-km-z]{80,90}")}
 NUMBER = re.compile(r"[-+]?\d+(\.\d+)?([eE][-+]?\d+)?")
+THOUSANDS = re.compile(r"[-+−]?[1-9]\d{0,2}[.,]\d{3}")
 JS_DATE = re.compile(r"(?:[A-Za-z]{3},? )?([A-Za-z]{3}) (\d{1,2}),? (\d{4}),? (\d{1,2}):(\d{2}):(\d{2}) "
                      r"(?:GMT|UTC)([+-])(\d{2}):?(\d{2})(?: \(.*\))?")
 MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
@@ -125,12 +128,24 @@ def number(value, strict=False):
     return result
 
 
+def _clear(value, strict, what):
+    """Avvisa '10,000' och '25.000', som kan vara både tusental och tre decimaler."""
+    if strict or not isinstance(value, str):
+        return
+    if THOUSANDS.fullmatch(re.sub(r"\s", "", value)):
+        fail(f"{what} {clip(value)} är tvetydigt: tusental eller decimaler? "
+             "Skriv utan tusentalsavgränsare, t.ex. 10000 eller 10000,00")
+
+
 def atoms_of(value, asset, strict=False, places=None, what="antalet", review_excel=False):
     """Heltal i minsta enhet med tecken, eller None om tomt. Avrundar aldrig bort decimaler."""
     amount = number(value, strict)
     if amount is None:
         return None
     digits = PLACES[asset] if places is None else places
+    if not digits:
+        # Satoshi och öre är heltal, så '10,000' får inte bli 10.
+        _clear(value, strict, what)
     scaled = amount.scaleb(digits)
     whole = scaled.to_integral_value()
     if scaled != whole and not (isinstance(value, float) and abs(scaled - whole) < Decimal("0.001")):
@@ -146,6 +161,7 @@ def money_of(value, strict=False):
     amount = number(value, strict)
     if amount is None:
         return None
+    _clear(value, strict, "beloppet")
     if isinstance(value, float):
         cents = amount.quantize(Decimal("0.01"))
         if abs(amount - cents) < Decimal("0.000001"):
@@ -315,6 +331,7 @@ def _records(rows, source):
         yield n, dict(zip(header, list(raw) + [""] * (len(header) - len(raw))))
 
 
+FEE_REF = " · avgift"
 EXODUS = {"date", "type", "outamount", "outcurrency", "feeamount", "feecurrency", "inamount", "incurrency"}
 MOONPAY = {"createdat", "status", "basecurrency", "basecurrencyamount", "quotecurrency", "quotecurrencyamount"}
 RAMP = {"date", "transactiontype", "status", "sourceamount", "sourceasset", "destinationamount", "destinationasset"}
@@ -365,6 +382,8 @@ def _exodus(records):
                     fail("avgiften är i en annan valuta än uttaget")
                 produced.append(entry("Exodus", fee_asset, stamp, "Avgift", fee,
                                       txid=r.get("outtxid"), ref=r.get("orderid")))
+                if produced[-1]["ref"]:
+                    produced[-1]["ref"] += FEE_REF
             if fee_asset is None and number(r["feeamount"], True) and out_asset not in (None, "annan"):
                 fail(f"avgift i {clip(r['feecurrency'])} stöds inte")
             if not produced:

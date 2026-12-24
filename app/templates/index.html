@@ -48,6 +48,7 @@
 <label>Avgift i {{asset}}<input name="fee" inputmode="decimal" value="{{request.form.fee}}"></label>
 <label>Avgiftens värde i SEK<input name="fee_value" inputmode="decimal" value="{{request.form.fee_value}}"></label>
 {% set charge_txid = none %}{% include 'charge_input.html' %}
+{% if g.separate and not request.form.txid %}{% include 'separate.html' %}{% endif %}
 {% if g.check_fee and not request.form.txid %}<label><input type="checkbox" name="distinct_fee" value="1" required> Jag har kontrollerat att avgiften är separat.</label>{% endif %}
 <button class="primary">Spara</button><output class="wide" hidden></output>
 </form>

@@ -1,0 +1,4 @@
+{% if request.form.separate==g.separate %}<input type="hidden" name="separate" value="{{g.separate}}">{% else %}
+<div class="wide warn"><p>{{error}}</p>
+<p>Om det är samma händelse ska du inte spara igen. Kontrollera journalen och rätta den befintliga posten om avgiften saknas.</p>
+<label><input type="checkbox" required name="separate" value="{{g.separate}}"> Jag har jämfört underlagen. Detta är en annan händelse.</label></div>{% endif %}

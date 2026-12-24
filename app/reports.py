@@ -87,14 +87,18 @@ def incomplete(db, coins):
 
 def k4_document(db, year, portfolio, mark, current):
     periods = [int(when[:4]) for _, when, _ in incomplete(db, portfolio)]
+    older=[]
+    checks=annual_checks.build(db,year,portfolio,history=older)
+    older.sort(key=lambda r: ("dubblett" not in r[2], -r[1]))
     return k4pdf.document(
         portfolio,
         year,
         mark["date"],
-        len(review.checks(db, year, portfolio)),
+        sum(c["attention"] for c in checks),
         year == current,
         periods.count(year),
         len(periods) - periods.count(year),
+        older=older,
     )
 
 

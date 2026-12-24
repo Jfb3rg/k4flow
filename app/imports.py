@@ -2,12 +2,13 @@
 
 import hashlib
 from bisect import bisect_left, bisect_right
-from collections import defaultdict
+from collections import defaultdict, deque
 import json
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from . import overlap
 from .ledger import ASSETS
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -41,6 +42,55 @@ def digest(value):
 
 def worksheet_key(row):
     return digest({k: v for k, v in row.items() if k not in ("line", "location")})
+
+
+def needs_review(row):
+    return bool(row["kind"] == "Justering" or row.get("month") or row.get("both") or row.get("precision"))
+
+
+def saved_reviews(db, records):
+    """Positions of review rows already saved, also when the worksheet row has moved.
+
+    Each saved row accounts for one row in the file, so equal rows stay separate.
+    """
+    rows = {i: {k: v for k, v in raw.items() if k not in ("origin", "line")}
+            for i, raw in enumerate(records) if needs_review(raw)}
+    if not rows:
+        return {}
+    saved = {}
+    for key, payload in db.execute("SELECT id,payload FROM incomplete ORDER BY rowid"):
+        row = json.loads(payload)
+        if row.get("previous_precision"):
+            # The quantity was corrected during review. Compare with what the file said.
+            row["precision"] = row.pop("previous_precision")
+            row.update(dict.fromkeys(row["precision"]))
+        saved[key] = worksheet_key(row)
+    # Unmoved rows claim their own entry before moved rows share the rest.
+    found = {}
+    for i, row in rows.items():
+        key=digest(row)
+        if saved.pop(key,None):
+            found[i]=key
+    left=defaultdict(deque)
+    for key, fingerprint in saved.items():
+        left[fingerprint].append(key)
+    for i, row in rows.items():
+        key = worksheet_key(row)
+        if i not in found and left[key]:
+            found[i] = left[key].popleft()
+    return found
+
+
+def earlier_fee(db, row):
+    """Receipt saved before Exodus fees got a reference of their own, if any."""
+    from .readers import FEE_REF
+
+    if row["source"] != "Exodus" or row["kind"] != "Avgift" or not row["ref"].endswith(FEE_REF):
+        return None
+    before = dict(row, ref=row["ref"].removesuffix(FEE_REF))
+    receipt = db.execute("""SELECT r.digest,r.txid FROM receipts r JOIN inbox i ON i.asset=r.asset AND i.txid=r.txid
+        WHERE r.fingerprint=? AND i.kind='fee'""", (digest([row["source"], row["asset"], before["ref"]]),)).fetchone()
+    return receipt and (receipt["digest"] == digest(before), receipt["txid"])
 
 
 def trade_key(row):
@@ -81,15 +131,16 @@ def preview(db, records, save=False):
     for stamps in times.values():
         stamps.sort()
     if any(r["source"] in ("Krypto-K4", "BTC-Declaration") for r in records):
-        for saved, booked in db.execute("""SELECT legacy,1 FROM events WHERE legacy IS NOT NULL AND cancelled=0
+        for saved, in_journal in db.execute("""SELECT legacy,1 FROM events WHERE legacy IS NOT NULL AND cancelled=0
                                     UNION ALL SELECT payload,0 FROM incomplete WHERE done=0"""):
             previous = json.loads(saved)
             if previous["source"] in ("Krypto-K4", "BTC-Declaration"):
-                if booked:
+                if in_journal:
                     imported.add(worksheet_key(previous))
                 if trade_key(previous):
                     trades.setdefault(trade_key(previous), set()).add(previous["source"])
-    for raw in records:
+    reviewed = saved_reviews(db, records)
+    for position, raw in enumerate(records):
         # Keep sheet positions out of existing receipt fingerprints.
         r = raw.copy()
         origin = r.pop("origin", None)
@@ -102,10 +153,9 @@ def preview(db, records, save=False):
                                 units=review_units(r),
                                 when=r.get("month") or datetime.fromtimestamp(r["timestamp"], TZ).strftime("%Y-%m-%d %H:%M")))
             continue
-        if r["kind"] == "Justering" or r.get("month") or r.get("both") or r.get("precision"):
+        if needs_review(r):
             key = digest(r)
-            prior = db.execute("SELECT 1 FROM incomplete WHERE id=?", (key,)).fetchone()
-            status = "Redan inläst" if prior or key in seen else "Behöver granskas"
+            status = "Redan inläst" if position in reviewed or key in seen else "Behöver granskas"
             seen.add(key)
             if save and status == "Behöver granskas":
                 db.execute("INSERT INTO incomplete(id,asset,payload) VALUES(?,?,?)",
@@ -134,6 +184,7 @@ def preview(db, records, save=False):
         old = db.execute(
             "SELECT digest FROM receipts WHERE fingerprint=?", (key,)
         ).fetchone()
+        earlier = None if old else earlier_fee(db, r)
         status = "Ny"
         inferred_fee = False
         txid = r["txid"] or "fil-" + key
@@ -141,6 +192,9 @@ def preview(db, records, save=False):
             status = "Konflikt"
         elif old:
             status = "Redan inläst" if old[0] == checksum else "Konflikt"
+        elif earlier:
+            same, txid = earlier
+            status = "Redan inläst" if same else "Konflikt"
         else:
             hit = db.execute(
                 "SELECT * FROM inbox WHERE asset=? AND txid=?", (asset, txid)
@@ -235,6 +289,8 @@ def preview(db, records, save=False):
                 target=txid,
             )
         )
+        if overlap.import_warning(db,results[-1]):
+            results[-1].update(eligible=False,overlap=True)
         if save and status in ("Ny", "Kopplas"):
             writes.append(
                 (r, results[-1], asset, txid, key, checksum, stamp, net, fee, kind)
@@ -290,6 +346,10 @@ def book_verified(db, preview):
 
     from .ledger import amount
 
+    if any(overlap.import_warning(db,r) for r in preview):
+        raise ValueError("Möjlig överlappning med journalen eller inkorgen. Kontrollera försäljningen.")
+    prior = db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
+    batch = defaultdict(list)
     for r in sorted(preview, key=lambda x: x["timestamp"] or 0):
         if not r["eligible"]:
             continue
@@ -301,14 +361,23 @@ def book_verified(db, preview):
             raise ValueError("En händelse ligger i framtiden. Kontrollera filen.")
         if db.execute(
             """SELECT 1 FROM events WHERE asset=? AND cancelled=0 AND
-               ((kind=? AND atoms=? AND abs(unixepoch(instant)-?)<=259200)
+               ((kind=? AND atoms=? AND abs(unixepoch(instant)-?)<=259200
+                 AND (id<=? OR kind='Startsaldo'))
                 OR (kind='Startsaldo' AND instant>=?))""",
-            (asset, r["kind"], r["atoms"], r["timestamp"], instant.isoformat()),
+            (asset, r["kind"], r["atoms"], r["timestamp"], prior, instant.isoformat()),
         ).fetchone():
             raise ValueError(
                 "Möjlig överlappning med journalen. Bekräfta via inkorgen i stället."
             )
         sek = str(amount(str(r["original"]), 2))
+        # Equal quantities in one file are separate trades if the day or the amount differs.
+        # Otherwise only different chain IDs prove that they are not the same trade.
+        twins = batch[asset, r["kind"], r["atoms"], local.date(), Decimal(sek)]
+        if any(not r["txid"] or not other or other == r["txid"] for other in twins):
+            raise ValueError(
+                "Två rader i filen har samma datum, antal och belopp. Bekräfta via inkorgen i stället."
+            )
+        twins.append(r["txid"])
         event = db.execute(
             """INSERT INTO events
             (token,asset,stamp,kind,instant,atoms,original,currency,rate,observed,sek,verified,source)

@@ -3,7 +3,7 @@ import json
 import secrets
 from datetime import datetime, timezone
 
-from . import reconcile
+from . import overlap, reconcile
 from .imports import TZ, worksheet_key
 from .ledger import ASSETS, report
 
@@ -15,6 +15,18 @@ def plan(db, records):
         return prepare(db, records)
     except ValueError as exc:
         return {"error": str(exc)}
+
+
+def check_transfer(db,r):
+    if r["kind"] != "Sälj":
+        return
+    month=r.get("month")
+    stamp=int(datetime.strptime(month,"%Y-%m").replace(tzinfo=TZ).timestamp()) if month else r["timestamp"]
+    precision=r.get("precision",{})
+    units=overlap.comparison_units(r["asset"],r["atoms"],precision,"atoms")
+    fee=overlap.comparison_units(r["asset"],r["fee"],precision,"fee")
+    if any(overlap.movement(db,r["asset"],"Sälj",units,fee,stamp,r["txid"],month=month)):
+        raise ValueError(f"{r['line']} kan redan vara registrerad som egen flytt. Kontrollera inkorgen först.")
 
 
 def prepare(db, records):
@@ -55,6 +67,7 @@ def prepare(db, records):
                     or month or shape != (existing["kind"], existing["atoms"], existing["fee"]))):
                 raise ValueError(f"{r['line']} har ett transaktions-ID som redan förekommer.")
             ids.add(key)
+        check_transfer(db,r)
         fingerprint = worksheet_key(r)
         if fingerprint in seen:
             duplicates.append((seen[fingerprint], r["line"]))
@@ -76,6 +89,9 @@ def apply(plan, db, confirm):
         raise ValueError("Samlad import är inte tillgänglig. Läs in filen igen.")
     if plan["duplicates"] and not confirm:
         raise ValueError("Bekräfta först att de identiska raderna ska räknas var för sig.")
+    for entries in plan["rows"].values():
+        for row in entries:
+            check_transfer(db,json.loads(row["legacy"]))
     for entries in plan["rows"].values():
         for row in entries:
             db.execute("""INSERT INTO events
