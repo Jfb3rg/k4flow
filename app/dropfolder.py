@@ -296,15 +296,18 @@ def scan(db, path):
     return handled
 
 
-def start(connect, path, interval=INTERVAL):
+def start(connect, path, interval=INTERVAL, *, stop=None):
+    if stop is None:
+        stop = threading.Event()
+
     def tick():
-        while True:
+        while not stop.is_set():
             try:
                 with closing(connect()) as db:
                     scan(db, path)
             except Exception:
                 pass
-            threading.Event().wait(interval)
+            stop.wait(interval)
 
     thread = threading.Thread(target=tick, name="import-folder", daemon=True)
     thread.start()

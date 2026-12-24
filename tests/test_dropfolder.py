@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import threading
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -159,21 +160,21 @@ class DropFolder(TestCase):
         out = BytesIO()
         book.save(out)
         (self.folder / "a.xlsx").write_bytes(out.getvalue())
-        done = []
+        stop = threading.Event()
+
         def connect():
             conn = sqlite3.connect(self.path)
             conn.row_factory = sqlite3.Row
-            done.append(1)
             return conn
-        with patch.object(dropfolder, "INTERVAL", 0.01):
-            dropfolder.start(connect, self.path, 0.01)
+
+        worker = dropfolder.start(connect, self.path, 0.01, stop=stop)
+        try:
             for _ in range(500):
                 if self.inbox():
                     break
-                threading_wait(0.01)
+                stop.wait(0.01)
+        finally:
+            stop.set()
+            worker.join(timeout=5)
+        self.assertFalse(worker.is_alive())
         self.assertEqual(self.inbox(), 1)
-
-
-def threading_wait(seconds):
-    import threading
-    threading.Event().wait(seconds)
