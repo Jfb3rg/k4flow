@@ -89,6 +89,10 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 [Årsvy för BTC och SOL](release-notes/0.22.2.md) med ingående saldo, årets händelser, aktuellt eller utgående saldo och separat historik.
 
+## 0.22.3 – K4, avgifter och återimport
+
+[Avrundning och importkontroller](release-notes/0.22.3.md). [Deklarationsprov med testdata och kvarstående avgiftsfrågor](docs/Avgifter-och-deklarationsprov.md).
+
 ## Föreslagna etapper
 
 ### 0.23.0 – aviseringar (pausad)

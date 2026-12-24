@@ -2,7 +2,7 @@
 from collections import defaultdict
 from decimal import Decimal
 import re
-from .ledger import amount
+from .ledger import amount, line_result
 
 CATEGORIES = ("Handelsavgift", "Växlingsavgift", "Uttagsavgift", "Nätverksavgift")
 IMPORTED = re.compile(r" · Avgift enligt utdrag ([0-9]+(?:,[0-9]+)?) (SEK|EUR|USD)")
@@ -63,7 +63,7 @@ def annual(db, portfolio):
                     if kind == "Egen flytt":
                         effect += " Inget avdrag för själva flytten."
                     add(category, part["units"], coin, effect)
-                    lines[-1]["result"] = part["result"]
+                    lines[-1]["result"] = line_result(part)
             if entry["legacy"] and kind == "Sälj" and entry["fee"]:
                 add("Avgift vid sälj", entry["fee"], coin, "Ingår redan i den importerade försäljningen.")
     return dict(lines=sorted(lines, key=lambda x: x["date"], reverse=True),

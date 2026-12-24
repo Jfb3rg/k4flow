@@ -25,7 +25,7 @@ from flask import (
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from . import overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
-from .ledger import ASSETS, amount, money, report
+from .ledger import ASSETS, amount, money, report, k4_view
 from .rates import quote
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -743,7 +743,7 @@ def index():
             return render_template("confirm_keys.html", cards=g.key_cards,
                                    error=error, token=session["token"])
         conn.execute("BEGIN")
-        portfolio = {coin: report(rows(conn, coin), year) for coin in ASSETS}
+        portfolio = {coin: k4_view(report(rows(conn, coin), year)) for coin in ASSETS}
         inbox = watch.view(conn, asset)
         inbox["fields"] = wallets.fields(conn, asset, inbox["addresses"])
         inbox["groups"] = wallets.groups(conn, asset)
@@ -832,7 +832,7 @@ def declaration():
         states=years.states(db,today.year,capture)
         baseline={key:value for key,value in capture.items() if int(key[:4])<=year}
         history={c:rows(db,c) for c in ASSETS}
-        portfolio={c:report(history[c],year) for c in ASSETS}
+        portfolio={c:k4_view(report(history[c],year)) for c in ASSETS}
         if request.method=="POST":
             try:
                 declarations.submit(db,year,states[year],request.form,portfolio,today,baseline)
@@ -842,6 +842,11 @@ def declaration():
             return redirect(url_for("declaration",year=year,_anchor="filing"),303)
         checklist=annual_checks.build(db,year,portfolio)
         activity=declarations.history(db,year)
+        last_mark = db.execute(
+            "SELECT rules FROM year_activity WHERE year=? AND action='mark' ORDER BY id DESC LIMIT 1",
+            (year,),
+        ).fetchone()
+        old_mark = not last_mark or last_mark["rules"] != declarations.RULE
         previous=declarations.comparison(activity,baseline) if states[year]["filed"] else None
         visible={year,today.year,today.year-1}
         visible.update(int(r["stamp"][:4]) for records in history.values() for r in records)
@@ -850,7 +855,7 @@ def declaration():
     return render_template("declaration.html",year=year,current=today.year,today=today.isoformat(),
         year_states=states,visible=sorted(visible.intersection(states),reverse=True),
         portfolio=portfolio,estimates=tax.overview(portfolio),checklist=checklist,
-        issues=issues,activity=activity,previous=previous,rules=declarations.RULE,
+        issues=issues,activity=activity,previous=previous,rules=declarations.RULE,old_mark=old_mark,
         k4=declarations.groups(portfolio),entry_quantity=declarations.entry_quantity,
         token=session.setdefault("token",secrets.token_hex(24)))
 
@@ -872,7 +877,7 @@ def overview():
             period = raw.get("month") or datetime.fromtimestamp(raw["timestamp"], TZ).date().isoformat()
             if item["asset"] in ASSETS and period[:4] == str(year):
                 by_year[item["asset"]] += 1
-        portfolio = {c: report(history[c], year) for c in ASSETS}
+        portfolio = {c: k4_view(report(history[c], year)) for c in ASSETS}
         groups = {c: wallets.groups(db, c) for c in ASSETS} if year == now.year else {}
         comparisons = {c: balances.watched(db, c, groups[c], portfolio[c]["qty"], watch.INTERVAL) for c in groups}
         year_states = years.states(db, now.year)

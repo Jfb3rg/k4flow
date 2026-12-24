@@ -4,6 +4,7 @@
 {% else %}<p>Inga särredovisade avgifter i journalen för året.</p>{% endfor %}
 <small>Beloppen visas i respektive valuta. Avgifter som saknas i underlaget kan inte summeras. Historiska justeringar visas separat.</small>
 {% if charges.lines %}
+<p><small>Vid egen flytt räknar K4Flow en avgift betald i krypto som betalning för en tjänst. Kontrollera avgiftens värde och om den redan ingår i underlaget.</small></p>
 <details><summary style="display:flex;justify-content:space-between">Visa händelser och påverkan på resultatet</summary>
 {% for item in charges.lines %}
 <div class="line" style="margin-top:14px"><b>{{item.date}} · {{item.asset}} · {{item.label}}</b><span>{{item.amount|fmt}} {{item.currency}}</span></div>

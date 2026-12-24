@@ -8,7 +8,7 @@ import re
 from .imports import TZ
 from .ledger import ASSETS, k4_groups
 
-RULE = "SE-K4-D · 1.0"
+RULE = "SE-K4-D · 1.1"
 ACTIONS = {
     "mark": "Klarmarkerat",
     "open": "Återöppnat",

@@ -2,13 +2,13 @@
 
 import hashlib
 from bisect import bisect_left, bisect_right
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 import json
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from . import overlap
+from . import charges, overlap
 from .ledger import ASSETS
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -115,7 +115,7 @@ def preview(db, records, save=False):
     writes = []
     seen = set()
     reserved = set()
-    imported = set()
+    imported = Counter()
     trades = {}
     booked = defaultdict(list)
     if any(row.get("review") or row["source"] in ("Revolut", "Proton Wallet", "QuickBit") for row in records):
@@ -136,7 +136,7 @@ def preview(db, records, save=False):
             previous = json.loads(saved)
             if previous["source"] in ("Krypto-K4", "BTC-Declaration"):
                 if in_journal:
-                    imported.add(worksheet_key(previous))
+                    imported[worksheet_key(previous)] += 1
                 if trade_key(previous):
                     trades.setdefault(trade_key(previous), set()).add(previous["source"])
     reviewed = saved_reviews(db, records)
@@ -147,7 +147,13 @@ def preview(db, records, save=False):
         line = r.pop("line", None)
         cross = (r["source"] in ("Krypto-K4", "BTC-Declaration") and not r["txid"]
                  and trades.get(trade_key(r), set()) - {r["source"]})
-        if (line and worksheet_key(r) in imported) or cross:
+        # Each journal entry accounts for one worksheet row, so an extra equal row stays visible.
+        fingerprint = worksheet_key(r) if line else None
+        known = fingerprint in imported
+        booked_row = imported[fingerprint] > 0
+        if booked_row:
+            imported[fingerprint] -= 1
+        if booked_row or cross:
             results.append(dict(r, status="Möjlig dubblett" if cross else "Redan inläst",
                                 eligible=False, ref=line or r.get("location") or r["ref"],
                                 units=review_units(r),
@@ -230,7 +236,12 @@ def preview(db, records, save=False):
                 info = db.execute(
                     "SELECT * FROM evidence WHERE asset=? AND txid=?", (asset, txid)
                 ).fetchone()
-                if (info and info["source"] != r["source"] and info["original"] and r["original"]
+                # The stored source may carry a note about a charge. Only the name identifies it.
+                old_charge = charges.IMPORTED.search(info["source"]) if info else None
+                changed_charge = (old_charge and r.get("fiat_charge") and
+                                  Decimal(old_charge[1].replace(",", ".")) != Decimal(r["fiat_charge"]))
+                if (info and not changed_charge and info["source"].split(" · ")[0] != r["source"]
+                        and info["original"] and r["original"]
                         and info["currency"] == r["currency"]
                         and Decimal(info["original"]) == Decimal(r["original"])
                         and info["timestamp"] == stamp and hit["atoms"] == net
@@ -267,6 +278,7 @@ def preview(db, records, save=False):
         eligible = bool(
             status in ("Ny", "Kopplas")
             and not r.get("review")
+            and not known
             and r["source"] != "Exodus"
             and r["currency"] == "SEK"
             and r["original"]

@@ -37,6 +37,9 @@
 {% if year_states.values()|selectattr('filed')|list %}<small>¹ Din egen anteckning om inlämning.</small>{% endif %}
 <div class="jump"><a href="#checklist">Checklista · {{flags}} att se över</a><a href="#k4">K4 avsnitt D</a><a href="#tax">Skatt</a><a href="#year-status">Årsstatus</a><a href="#changes">Historik</a><a href="/rapporter?year={{year}}">Hämta deklarationspaket</a></div>
 </section>
+{% if mark.done and old_mark and not mark.filed and k4 %}
+<p class="warn">Året klarmarkerades före den nya avrundningen. Din markering finns kvar. Jämför K4-raderna med tidigare underlag och hämta en ny PDF om du behöver den.</p>
+{% endif %}
 {% if mark.changed %}<section class="alert" role="alert"><b>{{'Ändrat underlag men oförändrade K4-rader.' if previous.rows==k4 else 'K4-raderna har ändrats sedan antecknad inlämning.'}}</b> <a href="#compare">Se ändringar</a></section>{% elif mark.reviewed %}<p>Ändring efter inlämning granskad. <a href="#compare">Jämför med sparat underlag</a></p>{% endif %}
 {% for y,state in year_states.items() if y!=year and (state.changed or (state.date and not state.done)) %}
 <p class="warn"><a href="?year={{y}}">Granska även {{y}}</a> · {{'Ändrat efter antecknad inlämning' if state.changed else 'Underlaget har ändrats'}}</p>{% endfor %}
@@ -66,7 +69,7 @@
 {% if previous %}<details id="compare" {{'open' if mark.changed}}><summary>Vid antecknad inlämning · {{previous.filed}}</summary>
 <p>Så såg raderna i K4Flow ut när du sparade anteckningen. Kontrollera dem mot det du faktiskt lämnade in.</p>
 {% for key,old,new in previous.differences %}<p>{{key}} · {{'Ändrat innehåll, samma antal poster' if old==new else old ~ ' → ' ~ new ~ ' poster'}}</p>{% endfor %}
-{% if previous.rules!=rules %}<p>Regelversionen har ändrats sedan anteckningen.</p>{% endif %}
+{% if previous.rules!=rules %}<p>Regelversionen har ändrats sedan anteckningen. Från version 1.1 beräknas resultatet från gruppens avrundade pris och omkostnad. Jämför beloppen nedan med din inlämning.</p>{% endif %}
 {% if previous.rows==k4 %}<p>Oförändrade K4-rader.</p>{% else %}{{amounts(previous.rows)}}{% endif %}</details>{% endif %}
 </section>
 {% set pending=false %}{% include 'tax.html' %}
@@ -97,6 +100,6 @@
 {% else %}<small>{{item.rules}}</small>{% if item.filed %}<details><summary>Underlag · {{item.filed}}</summary>{{amounts(item.rows)}}</details>{% endif %}{% endif %}</div>
 {% else %}<p>Inga registrerade ändringar att visa.</p>{% endfor %}
 <details><summary>Så beräknar K4Flow beloppen</summary><p>Genomsnittsmetoden används för samtliga bokförda innehav per valuta. Beräkningen använder journalens SEK-belopp. Vid försäljning dras värderad nätverksavgift från försäljningspriset och avgiften i krypto räknas separat som en avyttring. En egen flytt ändrar bara innehavet med eventuell avgift. Importerade äldre beräkningar kan ha avgiften inbakad.</p>
-<p>Beloppen per K4-grupp avrundas till ören efter summering. Öresdifferenser kan uppstå. Regelversionen beskriver programmets beräkning. Kontrollera alltid reglerna för just inkomstår {{year}} och särskilt hur avgifterna behandlats.</p></details>
+<p>För varje K4-grupp summeras pris och omkostnad var för sig och avrundas till ören. Skillnaden ger resultatet. Summan av enskilda avrundade affärer kan därför skilja sig från gruppens resultat. Regelversionen beskriver programmets beräkning. Kontrollera alltid reglerna för just inkomstår {{year}} och särskilt hur avgifterna behandlats.</p></details>
 </section>
 </main><footer>K4Flow {{version}} · Lokalt deklarationsunderlag</footer></body></html>

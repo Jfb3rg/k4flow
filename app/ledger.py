@@ -138,8 +138,31 @@ def k4_groups(data):
             parts = [p for row in data["entries"] for p in row["parts"]
                      if (p["result"] > 0) - (p["result"] < 0) == sign]
             if parts:
-                qty, price, basis, result = [sum(p[field] for p in parts)
-                                            for field in ("units", "price", "basis", "result")]
-                groups.append((group, qty, money(price), money(basis),
-                       max(money(result), 0), max(-money(result), 0)))
+                qty = sum(p["units"] for p in parts)
+                price = money(sum(p["price"] for p in parts))
+                basis = money(sum(p["basis"] for p in parts))
+                result = price - basis
+                groups.append((group, qty, price, basis, max(result, 0), max(-result, 0)))
     return groups
+
+
+def line_result(part):
+    """Difference of the two displayed SEK columns for one disposal."""
+    return money(part["price"]) - money(part["basis"])
+
+
+def k4_view(data):
+    """Presentation only. Group by exact results before rounding each group's totals."""
+    with localcontext() as ctx:
+        ctx.prec = 48
+        zero = D("0.00")
+        groups = k4_groups(data)
+        price, basis, gain, loss = (sum((g[i] for g in groups), zero) for i in range(2, 6))
+        entries = []
+        for entry in data["entries"]:
+            if not entry["parts"]:
+                entries.append(entry)
+                continue
+            parts = [dict(p, displayed=line_result(p)) for p in entry["parts"]]
+            entries.append(dict(entry, parts=parts, change=sum(p["displayed"] for p in parts)))
+        return dict(data, entries=entries, price=price, basis=basis, gain=gain, loss=loss, result=gain-loss)

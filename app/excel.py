@@ -8,7 +8,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from . import charges, tax, declarations
-from .ledger import ASSETS, money, report, k4_groups
+from .ledger import ASSETS, money, report, k4_groups, k4_view, line_result
 
 LOCK = threading.Lock()
 
@@ -97,6 +97,7 @@ def workbook(db, selected_year=None, *, portfolio=None, sections=()):
         years = [selected_year] if selected_year else sorted({int(r["stamp"][:4]) for r in rows})
         for year in years:
             d = portfolio[asset] if portfolio is not None else report(rows, year)
+            d = k4_view(d)
             for fee in charges.annual(db, {asset: d})["lines"]:
                 fee_sheet.append([year, fee["date"], asset, fee["label"], fee["amount"], fee["currency"],
                                   money(fee["result"]) if "result" in fee else None, fee["effect"]])
@@ -132,9 +133,9 @@ def workbook(db, selected_year=None, *, portfolio=None, sections=()):
                             r["id"],
                             part["label"],
                             part["units"],
-                            part["price"],
-                            part["basis"],
-                            money(part["result"]),
+                            money(part["price"]),
+                            money(part["basis"]),
+                            line_result(part),
                             f"=ROUND(G{z}-H{z},2)-I{z}",
                         ]
                     )

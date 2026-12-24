@@ -103,7 +103,7 @@
 {% if label %}<p>{{label.wallet}} {{label.tag}} · {{label.note}}</p>{% endif %}
 <p>{{r.source}} · Journalpost {{r.id}} · {{r.original|fmt}} {{r.currency}}{% if r.verified %} · Faktiskt belopp i SEK används{% elif r.currency!='SEK' %} × {{r.rate|fmt}} · Riksbanken SEK{{r.currency}}PMI · {{r.observed}}{% endif %}</p>
 {% if r.fee %}{{line('Nätverksavgift',r.fee,asset)}}{% if r.legacy %}<p>Ingår i avyttrat antal enligt Krypto-K4.</p>{% else %}<p>Avgiftsvärde {{r.fee_value|fmt}} kr</p>{% endif %}
-{% for part in r.parts %}{{line(part.label ~ ' · resultat',part.result)}}{% endfor %}{% endif %}
+{% for part in r.parts %}{{line(part.label ~ ' · resultat',part.displayed)}}{% endfor %}{% endif %}
 {% if r.change is not none %}{{line('Resultat',r.change)}}{% endif %}
 <p><a class="primary" style="padding:8px 14px;border-radius:9px" href="/andra?asset={{asset}}&year={{year}}&id={{r.id}}">Redigera</a> · <a href="/andra?asset={{asset}}&year={{year}}&id={{r.id}}#historik">Visa ändringar</a></p></details>
 {% else %}<p>Inga registrerade poster för {{asset}} under {{year}}.</p>{% endfor %}

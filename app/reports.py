@@ -25,7 +25,7 @@ from . import (
     watch,
     years,
 )
-from .ledger import ASSETS, money, report
+from .ledger import ASSETS, money, report, k4_view, line_result
 
 LIMIT = 100 * 1024 * 1024
 MAX_FILES = 100
@@ -144,7 +144,7 @@ def sections(db, year, history, portfolio):
                         p["units"],
                         money(p["price"]),
                         money(p["basis"]),
-                        money(p["result"]),
+                        line_result(p),
                     )
                 )
             if r["kind"] == "Egen flytt":
@@ -280,7 +280,7 @@ def snapshot(db, year, asset, current):
         ).fetchall()
         for coin in coins
     }
-    portfolio = {coin: report(rows, year) for coin, rows in history.items()}
+    portfolio = {coin: k4_view(report(rows, year)) for coin, rows in history.items()}
     tables = sections(db, year, history, portfolio)
     docs = originals(db, year, coins)
     mark = years.states(db, current)[year]

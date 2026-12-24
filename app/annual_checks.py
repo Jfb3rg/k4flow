@@ -223,6 +223,15 @@ def fees(f):
         if any(e["kind"] in TRADES for e in entries):
             attention = True
             parts.append("Jämför köp och sälj med underlagen, saknade avgifter syns inte här.")
+    uncertain = any(label in ("Växlingsavgift", "Uttagsavgift", "Nätverksavgift")
+                    and currency not in ("BTC", "SOL") for label, currency, _ in totals)
+    if uncertain:
+        attention = True
+        parts.append("Kontrollera att avgiften i pengar hör direkt till köpet eller försäljningen "
+                     "och bara ingår en gång i beloppet.")
+    if any(e["kind"] == "Sälj" and e["fee"] and e["legacy"] for e in entries):
+        attention = True
+        parts.append("Historisk försäljning med samlad avgift. Jämför med originalet innan du lägger till en avgift.")
     imported = sum(bool(charges.IMPORTED.search(e["source"])) for e in entries)
     if imported:
         parts.append(f"{count(imported, 'avgift', 'avgifter')} enligt utdrag. "

@@ -28,7 +28,7 @@
 <p>Varje valuta visas för sig. Använd BTC + SOL för helheten. Skatten för de enskilda valutorna ska inte summeras.</p>
 {% endif %}
 <small>Beräkningen gäller bokförda affärer och förutsätter att du saknar andra kapitalinkomster och kapitalutgifter.
-Hela vinsten minus 70 % av förlusten ger skatteunderlaget. K4-utkastet visar hela beloppen. Avrundning till ören görs sist.</small>
+Hela vinsten minus 70 % av förlusten ger skatteunderlaget. K4-utkastet visar hela beloppen. Skatteuppskattningen utgår från de avrundade K4-grupperna.</small>
 {% if (asset is defined and estimates[asset].base < 0) or (asset is not defined and estimates.values()|selectattr('base', 'lt', 0)|list) %}
 <p><small>Vid underskott beräknas en möjlig skattereduktion på 30 % upp till 100 000 kr och 21 % på resten.
 Resultatet efter skatt förutsätter att du kan använda hela reduktionen. Ditt totala kapitalresultat avgör utfallet.</small></p>

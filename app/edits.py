@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from . import archive, charges, overlap, portions, years
 from .imports import digest
-from .ledger import ASSETS, amount, money, report
+from .ledger import ASSETS, amount, money, report, k4_view
 from .rates import quote
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -575,7 +575,7 @@ def preview(db, asset, data, f, now, candidate_fn, rates):
                     "Möjlig dubblett vid återställning. Kontrollera att affären inte redan har bokförts."
                 )
     for year in range(first, now.year + 1):
-        a, b = report(before, year), report(after, year)
+        a, b = k4_view(report(before, year)), k4_view(report(after, year))
         impact.append(
             dict(year=year, before=a, after=b,
                  filed=marks[year]["filed"] if marks[year]["fingerprint"]!=new_marks[year]["fingerprint"] else None,
