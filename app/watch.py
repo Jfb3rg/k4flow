@@ -40,6 +40,20 @@ def schema(db):
         asset TEXT, txid TEXT, timestamp INTEGER, atoms INTEGER, fee INTEGER, kind TEXT,
         stale INTEGER DEFAULT 0, conflict INTEGER DEFAULT 0, event INTEGER UNIQUE, ignored INTEGER DEFAULT 0, PRIMARY KEY(asset,txid))""")
 
+    # A zero net total can still conceal a transfer between two watched accounts.
+    # The empty account marker is emitted only when no individual SOL balance moved.
+    db.execute("""CREATE TEMP VIEW IF NOT EXISTS inbox_status AS
+        SELECT i.rowid AS entry_id, i.*,
+            (i.asset='SOL' AND i.kind='unknown' AND i.atoms=0 AND i.fee=0
+             AND NOT i.stale AND NOT i.conflict AND i.event IS NULL AND NOT i.ignored
+             AND i.txid!='' AND NOT EXISTS (
+                 SELECT 1 FROM evidence e WHERE e.asset=i.asset AND e.txid=i.txid)
+             AND EXISTS (SELECT 1 FROM wallet_moves m WHERE m.asset=i.asset
+                 AND m.txid=i.txid AND m.account='' AND m.delta=0)
+             AND NOT EXISTS (SELECT 1 FROM wallet_moves m WHERE m.asset=i.asset
+                 AND m.txid=i.txid AND m.delta!=0)) AS network_only
+        FROM inbox i""")
+
 
 def addresses(asset, raw):
     values = set(raw.replace(",", " ").split())
@@ -155,15 +169,22 @@ def sync(connect):
                                 explicit = (explicit - specs) | discovery.discover(specs, base, gap)
                             known.clear()
                     changes, unchanged = {}, set()
-                    track = bool(named) and named.keys() == members.keys()
+                    track = asset == "SOL" or (bool(named) and named.keys() == members.keys())
                     if track:
                         if asset == "BTC":
                             # BTC already downloads the complete pages, including known txs.
                             known.clear()
                         else:
-                            # Only skip confirmed signatures already analyzed for this address set.
-                            known = {r[0] for r in db.execute(
-                                "SELECT DISTINCT txid FROM wallet_moves WHERE asset=? AND txid!=''", (asset,))}
+                            # Named wallets need full address history. For unnamed wallets
+                            # recheck old ambiguous zero rows, not every known transaction.
+                            if named.keys() == members.keys():
+                                known.clear()
+                            else:
+                                known.difference_update(r[0] for r in db.execute(
+                                    """SELECT txid FROM inbox WHERE asset='SOL'
+                                       AND kind='unknown' AND atoms=0 AND fee=0"""))
+                            known.update(r[0] for r in db.execute(
+                                "SELECT DISTINCT txid FROM wallet_moves WHERE asset=? AND txid!=''", (asset,)))
                         options = {"unchanged": unchanged} if asset == "SOL" else {}
                         records = list(fetch(explicit, known, changes=changes, **options))
                     else:
@@ -294,13 +315,17 @@ def unresolved(i):
 
 def view(db, asset):
     config = db.execute("SELECT * FROM watches WHERE asset=?", (asset,)).fetchone()
-    items = []
+    items, network = [], []
     for row in db.execute(
-        """SELECT i.*, e.sek AS booked_sek, e.source AS booked_source, e.kind AS booked_kind FROM inbox i
+        """SELECT i.*, e.sek AS booked_sek, e.source AS booked_source, e.kind AS booked_kind FROM inbox_status i
         LEFT JOIN events e ON i.event=e.id AND e.cancelled=0 WHERE i.asset=?
         ORDER BY i.stale,i.ignored,i.event IS NOT NULL,i.timestamp DESC,i.txid""",
         (asset,),
     ):
+        if row["network_only"]:
+            network.append(dict(txid=row["txid"], time=datetime.fromtimestamp(
+                row["timestamp"], TZ).strftime("%Y-%m-%d %H:%M")))
+            continue
         item = dict(row)
         for key in ("atoms", "fee"):
             item[key + "_units"] = Decimal(row[key]).scaleb(-ASSETS[asset])
@@ -344,7 +369,7 @@ def view(db, asset):
         else None,
         failed=config and config["failed"],
         busy=LOCK.locked(),
-        items=items,
+        items=items, network=network,
         count=sum(unresolved(i) for i in items),
         interval=INTERVAL,
         custom=bool(os.getenv(asset + "_API" if asset == "BTC" else "SOL_RPC")),

@@ -59,7 +59,18 @@
 </form></details>
 {% endif %}
 {% if not focus %}<p><a href="/?asset={{asset}}&year={{year}}&scope=year#watch">Inkorg · {{year}}</a> · <a href="/?asset={{asset}}&year={{year}}&scope=all#watch">Visa alla år</a></p>
-{% if single and not inbox['items'] and not inbox.incomplete %}<p>Inga händelser för {{year}}.</p>{% endif %}{% endif %}
+{% if single and not inbox['items'] and not inbox.incomplete %}<p>Inga vanliga inkorgsposter för {{year}}.</p>{% endif %}{% endif %}
+{% if not focus and inbox.network %}
+<details id="network-events">
+<summary><b>Övriga nätverkshändelser · {{inbox.network|length}}</b><small>Ingen ändring av SOL-saldot</small></summary>
+<p>Här visas händelser på Solana där inga bevakade adresser fick ändrat SOL-saldo eller betalade en SOL-avgift. En annan token kan ha flyttats.</p>
+<p>De ingår inte i SOL-journalen eller i antalet poster att granska. K4Flow har inte bedömt värdet av andra tokens. Kontrollera dem separat om du känner igen dem.</p>
+{% for n in inbox.network %}
+<details><summary><span>{{n.time}}</span><span>0 SOL · Avgift 0 SOL</span><small>{{n.txid[:8]}}…</small></summary>
+<p>Transaktions-ID<br><code>{{n.txid}}</code></p></details>
+{% endfor %}
+</details>
+{% endif %}
 {% include 'incomplete.html' %}
 {% if inbox['items'] %}{% if not focus %}<h2>Inkorg · {{year if single else "Alla år"}}</h2>{% endif %}
 <small>Separat från K4. Kontrollera typ och eventuell överlappning med startsaldo eller journal innan du bokför.</small>{% endif %}

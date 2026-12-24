@@ -147,6 +147,8 @@ def sol(addresses, known, changes=None, unchanged=None):
 def _sol_row(sig, tx, mine, changes=None):
     meta, loaded = tx["meta"], tx["meta"].get("loadedAddresses") or {}
     keys = tx["transaction"]["message"]["accountKeys"] + loaded.get("writable", []) + loaded.get("readonly", [])
+    if len(keys) != len(meta["preBalances"]) or len(keys) != len(meta["postBalances"]):
+        raise ChainError("Ofullständiga SOL-saldon")
     deltas = {k: post - pre for k, pre, post in zip(keys, meta["preBalances"], meta["postBalances"]) if k in mine}
     atoms = sum(deltas.values())
     fee = int(meta["fee"]) if keys[0] in mine else 0

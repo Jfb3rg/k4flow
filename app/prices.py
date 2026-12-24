@@ -52,10 +52,10 @@ def market(asset, minute):
 
 
 def fill(db):
-    jobs = db.execute("""SELECT DISTINCT i.asset, i.timestamp/60 AS minute FROM inbox i
+    jobs = db.execute("""SELECT DISTINCT i.asset, i.timestamp/60 AS minute FROM inbox_status i
         LEFT JOIN quotes q ON q.asset=i.asset AND q.minute=i.timestamp/60
         LEFT JOIN price_retry r ON r.asset=i.asset AND r.minute=i.timestamp/60
-        WHERE (r.retry IS NULL OR r.retry<=unixepoch()) AND q.price IS NULL AND i.event IS NULL AND NOT i.ignored AND NOT i.stale
+        WHERE NOT i.network_only AND (r.retry IS NULL OR r.retry<=unixepoch()) AND q.price IS NULL AND i.event IS NULL AND NOT i.ignored AND NOT i.stale
         ORDER BY r.retry IS NOT NULL, minute DESC LIMIT 50""").fetchall()
     for asset, minute in jobs:
         if RESETTING.is_set():

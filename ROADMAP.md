@@ -43,6 +43,10 @@ Jämför journal, kontoutdrag och plånböcker per år och sammanlagt. Hitta fö
 
 [Valfritt användarnamn, årsfilter i inkorgen och förklaringar vid ofullständig plånbokshistorik](release-notes/0.14.1.md).
 
+### 0.14.2 – övriga nätverkshändelser på Solana
+
+[Separat historik för händelser utan SOL-rörelse eller SOL-avgift](release-notes/0.14.2.md).
+
 ## Föreslagna etapper
 
 ### 0.15.0 – transaktionshantering

@@ -15,7 +15,7 @@
 <button class="primary">Spara användarnamn</button></form>
 <small>Använd A–Z, a–z, siffror, punkt, bindestreck eller understreck. Stora och små bokstäver räknas.</small></details></section>
 <section><h2>Journal och inkorg · alla år</h2>
-<p>Journalposter · {{counts[0]}} &nbsp; Inkorg · {{counts[1]}} &nbsp; Ofullständiga rader · {{counts[2]}} &nbsp; Bevakade valutor · {{counts[3]}}</p>
+<p>Journalposter · {{counts[0]}} &nbsp; Inkorg · {{counts[1]}} &nbsp; Ofullständiga rader · {{counts[2]}} &nbsp; Bevakade valutor · {{counts[3]}}{% if counts[4] %} &nbsp; Övriga nätverkshändelser · {{counts[4]}}{% endif %}</p>
 {% if resetting %}<p role="status" class="warn">Rensning pågår. Vänta och <a href="/kopior">kontrollera status</a>.</p>{% endif %}
 {% if last_reset %}<p>Senaste genomförda rensning · {{last_reset.stamp}} · {{'Bevakningar behölls' if last_reset.kept else 'Även bevakningar rensades'}}</p>{% endif %}
 </section>

@@ -42,9 +42,9 @@ LABELS = {
 
 def groups(db, asset, year):
     result = defaultdict(set)
-    for row in db.execute("""SELECT i.*, e.original, e.timestamp AS trade_time FROM inbox i
+    for row in db.execute("""SELECT i.*, e.original, e.timestamp AS trade_time FROM inbox_status i
         LEFT JOIN evidence e ON e.asset=i.asset AND e.txid=i.txid
-        WHERE i.asset=? AND (i.conflict OR (i.stale AND i.event IS NOT NULL)
+        WHERE i.asset=? AND NOT i.network_only AND (i.conflict OR (i.stale AND i.event IS NOT NULL)
         OR (NOT i.stale AND NOT i.ignored AND i.event IS NULL))""", (asset,)):
         if datetime.fromtimestamp(row["trade_time"] or row["timestamp"], TZ).year > year:
             continue

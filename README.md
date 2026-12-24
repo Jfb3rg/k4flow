@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Utvecklingsplan](ROADMAP.md) · [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.14.1](https://github.com/Jfb3rg/k4flow/releases/tag/v0.14.1)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.14.2](https://github.com/Jfb3rg/k4flow/releases/tag/v0.14.2)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.14.2
+
+Under **Journal → SOL → Bevakning → Övriga nätverkshändelser** visas Solana-händelser utan ändring på någon bevakad SOL-adress och utan egen SOL-avgift. [Så fungerar sorteringen](release-notes/0.14.2.md).
 
 ## Nytt i 0.14.1
 

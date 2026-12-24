@@ -612,6 +612,7 @@ def index():
         inbox["count"] += len(inbox["incomplete"])
         reconcile.transfer_hints(inbox["items"])
         if single and not focus:
+            inbox["network"] = [i for i in inbox["network"] if i["time"][:4] == str(year)]
             inbox["items"] = [i for i in inbox["items"] if i["trade_day"][:4] == str(year)]
             inbox["incomplete"] = [i for i in inbox["incomplete"] if i["when"][:4] == str(year)]
             inbox["count"] = sum(watch.unresolved(i) for i in inbox["items"]) + len(inbox["incomplete"])
@@ -682,7 +683,7 @@ def overview():
         history = {c: rows(db, c) for c in ASSETS}
         by_year = {c: 0 for c in ASSETS}
         for item in db.execute("""SELECT i.*,coalesce(e.timestamp,i.timestamp) AS stamp
-              FROM inbox i LEFT JOIN evidence e USING(asset,txid)"""):
+              FROM inbox_status i LEFT JOIN evidence e USING(asset,txid) WHERE NOT i.network_only"""):
             if item["asset"] in ASSETS and watch.unresolved(item) and datetime.fromtimestamp(item["stamp"], TZ).year == year:
                 by_year[item["asset"]] += 1
         for item in db.execute("SELECT asset,payload FROM incomplete WHERE done=0"):
@@ -954,8 +955,9 @@ def copies():
             resetting=backups.RESETTING.is_set(),
             last_reset=db.execute("SELECT * FROM last_reset").fetchone(),
             counts=db.execute("""SELECT (SELECT COUNT(*) FROM events WHERE NOT cancelled),
-                (SELECT COUNT(*) FROM inbox), (SELECT COUNT(*) FROM incomplete WHERE NOT done),
-                (SELECT COUNT(*) FROM watches WHERE addresses!='')""").fetchone(),
+                (SELECT COUNT(*) FROM inbox_status WHERE NOT network_only), (SELECT COUNT(*) FROM incomplete WHERE NOT done),
+                (SELECT COUNT(*) FROM watches WHERE addresses!=''),
+                (SELECT COUNT(*) FROM inbox_status WHERE network_only)""").fetchone(),
             plan=plan,
             legacy_plan=not (DB.parent / ".backup-plan").is_file(),
             market_enabled=dashboard.enabled(),

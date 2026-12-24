@@ -44,8 +44,8 @@ def notify(db):
     )
     open_ids = [
         r[0]
-        for r in db.execute("""SELECT rowid FROM inbox WHERE conflict=1
-        OR (stale=1 AND event IS NOT NULL) OR (stale=0 AND event IS NULL AND ignored=0) ORDER BY rowid""")
+        for r in db.execute("""SELECT entry_id FROM inbox_status WHERE NOT network_only AND (conflict=1
+        OR (stale=1 AND event IS NOT NULL) OR (stale=0 AND event IS NULL AND ignored=0)) ORDER BY entry_id""")
     ]
     open_ids.extend("import-" + r[0] for r in db.execute(
         "SELECT id FROM incomplete WHERE done=0 ORDER BY id"))
