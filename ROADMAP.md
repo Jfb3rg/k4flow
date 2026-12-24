@@ -73,11 +73,11 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 [Årsstatus, checklista och inlämningshistorik](release-notes/0.20.0.md). K4-rader och beräknad skatt visas separat. Inlämning antecknas lokalt med datum och kopia av K4-beloppen. Rättelser visar vilka markerade år som påverkas. Ifyllnadshjälp och programmets regelversion finns i deklarationscentralen.
 
+## 0.21.0 – rapportering och export
+
+[Årsrapport, Excel, CSV och deklarationspaket](release-notes/0.21.0.md) per tillgång och samlat. Välj original själv. Separat K4-PDF ingår efter klarmarkering. Rapporterna använder samma journal och beräkningar som webben.
+
 ## Föreslagna etapper
-
-### 0.21.0 – rapportering och export
-
-Utskriftsvänlig PDF och Excel per valuta och samlat. Exportera journal, avgifter, överföringar, kurser, saldo och saknade underlag. Samla årsrapport, K4 avsnitt D, beräkningar, CSV och valda underlag i ZIP. Jämför webb, Excel och PDF.
 
 ### 0.22.0 – säkerhetskopior
 

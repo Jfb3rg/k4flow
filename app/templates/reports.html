@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapporter · {{year}} · K4Flow</title>
+{% include 'style.html' %}
+<link rel="stylesheet" href="/static/reports.css">
+<body>
+<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
+<a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
+<nav><a href="/?year={{year}}&asset={{asset or 'BTC'}}">Journal</a><a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}">Deklaration</a><a aria-current="true" href="/rapporter?year={{year}}&asset={{asset}}">Rapporter</a><a href="/arkiv">Dokumentarkiv</a>
+<form class="push"><input type="hidden" name="asset" value="{{asset}}"><label>Inkomstår <select aria-label="Inkomstår" name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option value="{{y}}" {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label><noscript><button>Visa</button></noscript></form></nav>
+{% macro auth() %}
+<input type="hidden" name="token" value="{{token}}"><input type="hidden" name="revision" value="{{revision}}">
+{% endmacro %}
+<main>
+{% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
+<section class="hero">
+<div class="line"><div><small>INKOMSTÅR {{year}} · DEKLARATION {{year+1}}</small><h1>Rapporter och export</h1></div>
+<div class="line filters">{% for key,name in [('','BTC + SOL'),('BTC','BTC'),('SOL','SOL')] %}
+<a href="?year={{year}}&asset={{key}}" aria-current="{{'true' if key==asset else 'false'}}">{{name}}</a>{% endfor %}</div></div>
+{% if mark.changed or mark.date and not mark.done %}<p class="warn">Underlaget har ändrats. <a href="/deklaration?year={{year}}">Granska året igen</a></p>{% endif %}
+{% if year==current %}<p class="warn">Inkomståret pågår. Nya affärer kan ändra beloppen.</p>{% endif %}
+{% if asset %}<p>Urvalet gäller bara {{asset}}. Välj BTC + SOL för den gemensamma skatteuppskattningen.</p>{% endif %}
+{% for coin,d in portfolio.items() %}<div class="summary">
+<b>{{coin}}</b><span><small>Journalposter</small>{{d.entries|length}}</span><span><small>Utgående saldo</small>{{d.qty|fmt}} {{coin}}</span>
+<span><small>Vinster</small>{{d.gain|fmt(2)}} kr</span><span><small>Förluster</small>{{d.loss|fmt(2)}} kr</span>
+<span><small>Resultat</small><b class="{{'loss' if d.result<0 else 'ok' if d.result}}">{{d.result|fmt(2)}} kr</b></span>
+</div>{% endfor %}
+</section>
+<div class="grid">
+<section class="package">
+<small>ZIP · {{asset or 'BTC + SOL'}}</small>
+<h2>Deklarationspaket {{year}}</h2>
+<p>Årsrapport i PDF, beräkningar i Excel och separata CSV-filer för journalen, K4-raderna och övriga tabeller.</p>
+{% if mark.done %}<p class="ok">Klarmarkerat {{mark.date}}. Separat K4-PDF ingår{{' för enbart ' ~ asset if asset}}.</p>
+{% else %}<p class="warn">Utkast. <a href="/deklaration?year={{year}}#year-status">Klarmarkera året</a> för att även få separat K4-PDF.</p>{% endif %}
+<form method="post" id="package">{{auth()}}
+<details><summary>Välj original · {{docs|length}} tillgängliga</summary>
+<p>Välj bara filer du vill bifoga. Hela filen följer med, även om den innehåller andra år eller valutor. Högst 100 filer och 100 MB totalt.</p>
+{% for doc in docs %}<label class="file"><input type="checkbox" name="original" value="{{doc.key}}" data-size="{{doc.size}}" autocomplete="off">
+<span>{{doc.name}}<small>{{doc.assets or 'Årsunderlag'}} · {{(doc.size/1024)|round(1)}} kB{{' · Kontrollera innehållet, fler kopplingar kan finnas' if doc.shared}}</small></span></label>
+{% else %}<p>Inga original matchar urvalet. <a href="/arkiv?year={{year}}&asset={{asset}}">Koppla original i dokumentarkivet</a></p>{% endfor %}
+</details>
+<output aria-live="polite" id="selected">Inga original valda</output>
+<button class="primary" name="format" value="zip">Hämta ZIP · {{year}}</button>
+</form>
+<small>Paketet är privat och okrypterat. För återställning behöver du en <a href="/kopior?year={{year}}">säkerhetskopia</a>.</small>
+</section>
+<section>
+<small>ENSKILDA FILER</small><h2>Välj rapport</h2>
+<form method="post" class="files">{{auth()}}
+{% for key,title,hint in [('pdf','Årsrapport','Utskriftsvänlig sammanställning med journal och kontroller'),('xlsx','Beräkningar','Excel med separata blad och kontrollformler'),('csv','Transaktionsjournal','Semikolonseparerad text med svenska decimaltecken')] %}
+<button name="format" value="{{key}}"><b>{{key|upper}}</b><span>{{title}}<small>{{hint}}</small></span></button>
+{% endfor %}</form>
+<p><small>Enskilda rapporter innehåller inga bifogade original. Egna anteckningar finns i Excel och journalens CSV.</small></p>
+</section></div>
+<section>
+<h2>Innehåll · {{asset or 'BTC + SOL'}} · {{year}}</h2>
+<p>Kontrollera underlaget innan du använder det. Öppna frågor kan även gälla tidigare år. Saknade original visar köp och sälj utan kopplad arkivfil.</p>
+<div class="counts">{% for name,headers,rows in sections %}<div class="line"><span>{{name}}</span><b>{{rows|length}}</b></div>{% endfor %}</div>
+{% if k4 %}<details><summary>Förhandsgranska K4-rader · {{k4|length}}</summary>
+{% for coin,label,qty,price,cost,gain,loss in k4 %}<div class="summary"><b>{{coin}} · {{label}}</b>
+{% for field,val in [('Antal',qty),('Pris',price),('Omkostnad',cost),('Vinst',gain),('Förlust',loss)] %}<span><small>{{field}}</small>{{val|fmt}}{{' kr' if field!='Antal'}}</span>{% endfor %}</div>{% endfor %}</details>{% endif %}
+<p><a href="/deklaration?year={{year}}#checklist">Öppna checklistan för {{year}}</a></p>
+</section>
+</main><footer>K4Flow {{version}} · Lokala rapporter</footer>
+<script src="/static/reports.js"></script></body></html>

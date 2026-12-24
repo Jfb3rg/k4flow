@@ -7,7 +7,7 @@
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
-<nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}" aria-current="true">Deklaration</a><a href="/arkiv">Dokumentarkiv</a>
+<nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}" aria-current="true">Deklaration</a><a href="/rapporter?year={{year}}">Rapporter</a><a href="/arkiv">Dokumentarkiv</a>
 <form class="push"><label>Inkomstår <select aria-label="Inkomstår" name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option value="{{y}}" {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label><noscript><button>Visa</button></noscript></form></nav>
 {% set mark=year_states[year] %}
 {% set flags=checklist|selectattr('attention')|list|length %}
@@ -35,7 +35,7 @@
 <small class="{{'warn' if state.changed or (state.date and not state.done) else 'ok' if state.done}}">{{'Granska igen' if state.changed or (state.date and not state.done) else 'Klarmarkerat' if state.done else 'Öppet'}}{{' · Inlämnat¹' if state.filed}}</small></a>
 {% endfor %}</div>
 {% if year_states.values()|selectattr('filed')|list %}<small>¹ Din egen anteckning om inlämning.</small>{% endif %}
-<div class="jump"><a href="#checklist">Checklista · {{flags}} att se över</a><a href="#k4">K4 avsnitt D</a><a href="#tax">Skatt</a><a href="#year-status">Årsstatus</a><a href="#changes">Historik</a></div>
+<div class="jump"><a href="#checklist">Checklista · {{flags}} att se över</a><a href="#k4">K4 avsnitt D</a><a href="#tax">Skatt</a><a href="#year-status">Årsstatus</a><a href="#changes">Historik</a><a href="/rapporter?year={{year}}">Hämta deklarationspaket</a></div>
 </section>
 {% if mark.changed %}<section class="alert" role="alert"><b>{{'Ändrat underlag men oförändrade K4-rader.' if previous.rows==k4 else 'K4-raderna har ändrats sedan antecknad inlämning.'}}</b> <a href="#compare">Se ändringar</a></section>{% elif mark.reviewed %}<p>Ändring efter inlämning granskad. <a href="#compare">Jämför med sparat underlag</a></p>{% endif %}
 {% for y,state in year_states.items() if y!=year and (state.changed or (state.date and not state.done)) %}

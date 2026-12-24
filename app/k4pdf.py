@@ -44,7 +44,9 @@ def document(portfolio, year, marked, warnings, ongoing, missing, other):
     label(
         48, 724, f"Inkomstår {year}    |    Deklarationsår {year+1}    |    Klarmarkerat {marked}", 10, white
     )
-    label(33, 677, "Underlag för manuell överföring till Skatteverket", 14, navy, True)
+    title="Underlag för manuell överföring till Skatteverket" if len(portfolio)>1 else (
+        f"Endast {next(iter(portfolio))} · Del av årets underlag")
+    label(33, 677, title, 14, navy, True)
     label(
         33,
         657,
@@ -106,7 +108,7 @@ def document(portfolio, year, marked, warnings, ongoing, missing, other):
             else "Klarmarkeringen är din egen. Hämta ett nytt underlag efter ändringar."
         ),
     )
-    label(33, 77, "Källa: bokförda händelser för BTC och SOL i din lokala journal.", 9, gray)
+    label(33, 77, "Källa: bokförda händelser för " + " och ".join(portfolio) + " i din lokala journal.", 9, gray)
     label(555, 77, "Regelversion " + RULE, 9, gray, False, True, 205)
     label(33, 59, "Se skatteverket.se, Kryptovalutor och förenklad redovisning.", 9, gray)
     label(555, 59, "1 / 1", 9, gray, False, True)

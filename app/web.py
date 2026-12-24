@@ -163,7 +163,7 @@ def secure():
         if not allowed:
             if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
                 if request.endpoint in ("index","overview","copies","editor","match_history",
-                                         "declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
+                                         "reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
                     query = urlencode(list(request.args.items(multi=True)))[:1024]
                     session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
                 return redirect(url_for("sign_in"),303)
@@ -178,8 +178,8 @@ def secure():
     ):
         abort(403)
     if request.method == "POST":
-        if request.endpoint in ("identify","classify_original") or (request.endpoint=="document_upload" and not request.form.get("keep_original")):
-            # A node lookup does not change the journal or the watch list.
+        if request.endpoint in ("identify","classify_original","reports_view") or (request.endpoint=="document_upload" and not request.form.get("keep_original")):
+            # Read-only requests still need a valid session and generation.
             if session.get("generation") != GENERATION or backups.RESETTING.is_set():
                 abort(409)
             return
@@ -880,7 +880,6 @@ def price_update():
 
 @app.get("/k4.pdf")
 def k4_pdf():
-    from . import k4pdf
     year = selected_year()
     now = datetime.now(TZ)
     with closing(connect()) as db:
@@ -890,16 +889,41 @@ def k4_pdf():
             session["year_error"] = f"Klarmarkera {year} innan du hämtar K4-underlaget."
             return redirect(url_for("overview", year=year, _anchor="year-status"), 303)
         portfolio = {c: report(rows(db, c), year) for c in ASSETS}
-        checks = review.checks(db, year, portfolio)
-        periods = []
-        for record in db.execute("SELECT payload FROM incomplete WHERE done=0"):
-            data = json.loads(record[0])
-            periods.append(int(data["month"][:4]) if data.get("month") else
-                           datetime.fromtimestamp(data["timestamp"], TZ).year)
-    pdf = k4pdf.document(portfolio, year, mark["date"], len(checks), year==now.year,
-                        periods.count(year), len(periods)-periods.count(year))
+        from . import reports
+        pdf=reports.k4_document(db,year,portfolio,mark,now.year)
     return send_file(BytesIO(pdf), mimetype="application/pdf", download_name=f"K4Flow-K4-D-{year}.pdf",
                      as_attachment=True)
+
+
+@app.route("/rapporter",methods=["GET","POST"])
+def reports_view():
+    from . import reports
+    year=selected_year()
+    asset=request.args.get("asset","")
+    if asset and asset not in ASSETS:
+        abort(400)
+    error=None
+    with closing(connect()) as db:
+        db.execute("BEGIN")
+        data=reports.snapshot(db,year,asset,datetime.now(TZ).year)
+        if request.method=="POST":
+            kind=request.form.get("format")
+            if kind not in reports.MIME:
+                abort(400)
+            try:
+                if request.form.get("revision")!=data["revision"]:
+                    raise ValueError("Underlaget har ändrats. Granska den uppdaterade sidan och välj filer igen.")
+                keys=request.form.getlist("original") if kind=="zip" else []
+                stream=reports.export(db,data,kind,keys)
+                title={"csv":"Journal","pdf":"Årsrapport","xlsx":"Beräkningar","zip":"Deklarationspaket"}[kind]
+                return send_file(stream,mimetype=reports.MIME[kind],as_attachment=True,
+                                 download_name=f"K4Flow-{title}-{year}-{data['scope']}.{kind}")
+            except (OSError,sqlite3.Error,ValueError,ArithmeticError) as exc:
+                error=str(exc) if isinstance(exc,ValueError) and str(exc).startswith(
+                    ("Underlaget har","Välj högst","Dokumenturvalet")) else (
+                    "Exporten avbröts. Kontrollera valda original och lagringsutrymme. Inget paket har lämnats ut.")
+    return render_template("reports.html",**data,error=error,token=session.setdefault("token",secrets.token_hex(24)),
+                           k4=declarations.groups(data["portfolio"])), 409 if error else 200
 
 
 @app.get("/utkast.xlsx")
@@ -907,7 +931,12 @@ def download():
     year = selected_year() if "year" in request.args else None
     with closing(connect()) as db:
         db.execute("BEGIN")
-        data = excel.workbook(db, year)
+        if year:
+            from . import reports
+            snapshot=reports.snapshot(db,year,"",datetime.now(TZ).year)
+            data=excel.workbook(db,year,portfolio=snapshot["portfolio"],sections=snapshot["sections"])
+        else:
+            data = excel.workbook(db, year)
     return send_file(
         BytesIO(data), download_name=f"K4Flow-{year or 'utkast'}.xlsx", as_attachment=True
     )

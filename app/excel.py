@@ -13,7 +13,7 @@ from .ledger import ASSETS, money, report, k4_groups
 LOCK = threading.Lock()
 
 
-def workbook(db, selected_year=None):
+def workbook(db, selected_year=None, *, portfolio=None, sections=()):
     wb = Workbook()
     summary = wb.active
     summary.title = "K4-utkast"
@@ -69,7 +69,7 @@ def workbook(db, selected_year=None):
     fee_sheet.append(["Inkomstår", "Datum", "Tillgång", "Typ", "Belopp", "Valuta", "Resultat i SEK", "Förklaring"])
     notes = {r["event"]: tuple(r)[1:] for r in db.execute("SELECT event,wallet,tag,note FROM event_notes")}
     portfolios = {}
-    for asset in ASSETS:
+    for asset in (portfolio if portfolio is not None else ASSETS):
         sheet = wb.create_sheet(asset)
         sheet.append(
             [
@@ -90,13 +90,13 @@ def workbook(db, selected_year=None):
                 "ID", "Plånbok", "Märkning", "Anteckning",
             ]
         )
-        rows = db.execute(
+        rows = [] if portfolio is not None else db.execute(
             "SELECT * FROM events WHERE asset=? AND cancelled=0 ORDER BY instant,id",
             (asset,),
         ).fetchall()
         years = [selected_year] if selected_year else sorted({int(r["stamp"][:4]) for r in rows})
         for year in years:
-            d = report(rows, year)
+            d = portfolio[asset] if portfolio is not None else report(rows, year)
             for fee in charges.annual(db, {asset: d})["lines"]:
                 fee_sheet.append([year, fee["date"], asset, fee["label"], fee["amount"], fee["currency"],
                                   money(fee["result"]) if "result" in fee else None, fee["effect"]])
@@ -163,14 +163,35 @@ def workbook(db, selected_year=None):
         ws.append(["Inkomstår", "Tillgång", "Vinster", "Förluster", "Resultat före skatt",
                    "Avdrag för förlust (70 %)", "Skatteunderlag", "Beräknad skatt (30 %)",
                    "Möjlig skattereduktion", "Resultat efter skatt", "Antaganden"])
-    for year, portfolio in sorted(portfolios.items()):
-        for coin, t in tax.overview(portfolio).items():
-            ws = estimates if coin == tax.TOTAL else individual
+    for year, amounts in sorted(portfolios.items()):
+        for coin, t in tax.overview(amounts).items():
+            if portfolio is not None and len(portfolio)==1:
+                if coin not in portfolio:
+                    continue
+                ws=estimates
+            else:
+                ws = estimates if coin == tax.TOTAL else individual
             ws.append([year, coin, t["gain"], -t["loss"], t["result"], -t["deductible"],
                        t["base"], t["tax"], t["reduction"], t["after"],
                        "Uppskattning i SEK utan andra kapitalposter. Tillräcklig skatt antas. "
-                       "Underskott ger 30 % upp till 100 000 kr och 21 % över. Se Skatteöversikt för totalen."])
+                       "Underskott ger 30 % upp till 100 000 kr och 21 % över. "
+                       + ("Gäller bara vald tillgång." if len(amounts)==1 else "Se Skatteöversikt för totalen.")])
+    if portfolio is not None and len(portfolio)==1:
+        wb.remove(individual)
+    for title, headers, entries in sections:
+        if title=="Avgifter":
+            continue
+        ws=wb.create_sheet(title)
+        ws.append(headers)
+        for entry in entries:
+            ws.append(entry)
     for ws in wb:
+        ws.sheet_properties.pageSetUpPr.fitToPage=True
+        ws.page_setup.orientation="landscape"
+        ws.page_setup.fitToWidth=1
+        ws.page_setup.fitToHeight=0
+        ws.print_title_rows="1:1"
+        ws.oddFooter.center.text="K4Flow · &A · Sida &P av &N"
         for row in ws:
             for cell in row:
                 if cell.data_type == "f" and not (
@@ -192,7 +213,13 @@ def workbook(db, selected_year=None):
             ws.row_dimensions[row[0].row].height = 65
             for cell in row[2:10]:
                 cell.number_format = '#,##0.00'
-    fee_sheet.column_dimensions["H"].width = 95
+    for title,col in (("Årskontroller","D"),("Kurser","H"),("Saldoavstämning","F"),("Öppna frågor till och med året","E"),("Avgifter","H")):
+        if title in wb:
+            ws=wb[title]
+            ws.column_dimensions[col].width=70
+            for cell in ws[col][1:]:
+                cell.alignment=Alignment(wrap_text=True,vertical="top")
+                ws.row_dimensions[cell.row].height=min(390,20*(1+len(str(cell.value))//53))
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()
