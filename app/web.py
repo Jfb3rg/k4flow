@@ -23,7 +23,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import matching, diagnostics
+from . import matching, diagnostics, login
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -95,12 +95,16 @@ def secure():
     if request.endpoint == "health":
         return None
     auth = request.authorization
+    try:
+        g.username = login.username(DB)
+    except (OSError, ValueError):
+        return "Kontrollera filen .login-name i appdata. Inloggning är tillfälligt avstängd.", 503
     if not PASSWORD:
         return "Ange K4FLOW_PASSWORD vid start.", 503
     if (
         not auth
         or auth.type != "basic"
-        or auth.username != "k4flow"
+        or auth.username != g.username
         or not secrets.compare_digest((auth.password or "").encode(), PASSWORD.encode())
     ):
         return (
@@ -515,6 +519,7 @@ def exchange_rate():
 
 @app.route("/planbocker", methods=["GET", "POST"])
 def manage_wallets():
+    year = selected_year()
     asset = request.args.get("asset", "BTC")
     if asset not in ASSETS:
         abort(400)
@@ -528,14 +533,14 @@ def manage_wallets():
                                            token=session["token"])
                 session.pop("token", None)
                 session["wallet_notice"] = "Bevakningen har uppdaterats. Journalen finns kvar."
-                return redirect(url_for("manage_wallets", asset=asset), 303)
+                return redirect(url_for("manage_wallets", asset=asset, year=year), 303)
             except ValueError as exc:
                 error = str(exc)
         data = manage.current(db, asset)
         groups = {}
         for field in wallets.fields(db, asset, data):
             groups.setdefault(field["name"], []).append(field)
-        return render_template("manage.html", asset=asset, groups=groups, error=error,
+        return render_template("manage.html", year=year, asset=asset, groups=groups, error=error,
                                notice=session.pop("wallet_notice", None), revision=imports.digest(data),
                                token=session.setdefault("token", secrets.token_hex(24)))
 
@@ -547,6 +552,7 @@ def index():
     year = request.args.get("year", now.year, type=int)
     if asset not in ASSETS or not 2009 <= year <= now.year:
         abort(400)
+    single = request.args.get("scope", "year" if "year" in request.args else "all") == "year"
     focus = request.args.get("review")
     if focus not in review.LABELS:
         focus = None
@@ -585,7 +591,7 @@ def index():
                     return redirect(url_for("index", asset=asset, year=year, review=focus, _anchor="watch"), 303)
                 anchor = "watch" if "inbox" in request.form or request.form.get("txid") else None
                 return redirect(
-                    url_for("index", asset=asset, year=target, _anchor=anchor), 303
+                    url_for("index", asset=asset, year=year if anchor else target, scope="year" if single else ("all" if anchor else None), _anchor=anchor), 303
                 )
             except ValueError as exc:
                 error = str(exc)
@@ -605,6 +611,10 @@ def index():
         inbox["incomplete"] = imports.incomplete(conn, asset)
         inbox["count"] += len(inbox["incomplete"])
         reconcile.transfer_hints(inbox["items"])
+        if single and not focus:
+            inbox["items"] = [i for i in inbox["items"] if i["trade_day"][:4] == str(year)]
+            inbox["incomplete"] = [i for i in inbox["incomplete"] if i["when"][:4] == str(year)]
+            inbox["count"] = sum(watch.unresolved(i) for i in inbox["items"]) + len(inbox["incomplete"])
         all_incomplete = inbox["incomplete"]
         if focus:
             ids = review.groups(conn, asset, year)[focus]
@@ -624,7 +634,7 @@ def index():
         return render_template(
             "index.html", estimates=tax.overview(portfolio), year_states=years.states(conn, now.year),
             auto_error=backups.AUTO_ERROR,
-            inbox=inbox, focus=focus, focus_label=review.LABELS.get(focus),
+            inbox=inbox, single=single, focus=focus, focus_label=review.LABELS.get(focus),
             watch_saved=session.pop("watch_saved", None) == asset,
             asset=asset,
             year=year,
@@ -670,9 +680,16 @@ def overview():
     with closing(connect()) as db:
         db.execute("BEGIN")
         history = {c: rows(db, c) for c in ASSETS}
-        pending_counts = dict(db.execute("""SELECT asset, count(*) FROM inbox
-            WHERE conflict OR (stale AND event IS NOT NULL)
-            OR (NOT stale AND NOT ignored AND event IS NULL) GROUP BY asset"""))
+        by_year = {c: 0 for c in ASSETS}
+        for item in db.execute("""SELECT i.*,coalesce(e.timestamp,i.timestamp) AS stamp
+              FROM inbox i LEFT JOIN evidence e USING(asset,txid)"""):
+            if item["asset"] in ASSETS and watch.unresolved(item) and datetime.fromtimestamp(item["stamp"], TZ).year == year:
+                by_year[item["asset"]] += 1
+        for item in db.execute("SELECT asset,payload FROM incomplete WHERE done=0"):
+            raw = json.loads(item["payload"])
+            period = raw.get("month") or datetime.fromtimestamp(raw["timestamp"], TZ).date().isoformat()
+            if item["asset"] in ASSETS and period[:4] == str(year):
+                by_year[item["asset"]] += 1
         portfolio = {c: report(history[c], year) for c in ASSETS}
         groups = {c: wallets.groups(db, c) for c in ASSETS} if year == now.year else {}
         comparisons = {c: balances.watched(db, c, groups[c], portfolio[c]["qty"], watch.INTERVAL) for c in groups}
@@ -680,12 +697,11 @@ def overview():
         annual_charges = charges.annual(db, portfolio)
         issues = review.checks(db, year, portfolio)
         for coin, n in db.execute("SELECT asset,count(*) FROM incomplete WHERE done=0 GROUP BY asset"):
-            pending_counts[coin] = pending_counts.get(coin, 0) + n
             issues.append((coin, f"Ofullständiga importrader · alla år · {n}", "incomplete"))
     charts = dashboard.series(history, portfolio, year, now.month if year == now.year else 12)
     return render_template("overview.html", estimates=tax.overview(portfolio), charts=charts, year=year, current=now.year,
                            charges=annual_charges, year_states=year_states, token=session.setdefault("token", secrets.token_hex(24)),
-                           portfolio=portfolio, pending=pending_counts, issues=issues, groups=groups, comparisons=comparisons,
+                           portfolio=portfolio, by_year=by_year, pending=any(by_year.values()), issues=issues, groups=groups, comparisons=comparisons,
                            enabled=dashboard.enabled(), auto_error=backups.AUTO_ERROR)
 
 
@@ -848,11 +864,20 @@ def upload():
 @app.route("/kopior", methods=["GET", "POST"])
 def copies():
     global GENERATION
+    year = selected_year()
     error = session.pop("reset_error", None)
     with closing(connect()) as db:
         if request.method == "POST":
             try:
-                if "import_folder" in request.form:
+                if "login_name" in request.form:
+                    name = request.form["login_name"].strip()
+                    if name != request.form.get("repeat_name", "").strip():
+                        raise ValueError("Användarnamnen måste vara likadana.")
+                    login.change(DB, name)
+                    session.clear()
+                    session["generation"] = GENERATION
+                    session["notice"] = "Användarnamnet är sparat."
+                elif "import_folder" in request.form:
                     dropfolder.configure(db, DB, request.form["import_folder"])
                     session["notice"] = "Inställningen för importmappen är sparad."
                 elif "schedule" in request.form:
@@ -897,7 +922,7 @@ def copies():
                 else:
                     raise ValueError("Skriv ÅTERSTÄLL för att bekräfta.")
                 session.pop("token", None)
-                return redirect(url_for("copies"), 303)
+                return redirect(url_for("copies", year=request.args.get("year")), 303)
             except ValueError as exc:
                 error = str(exc)
             except (OSError, sqlite3.Error, ArithmeticError, TypeError):
@@ -907,7 +932,7 @@ def copies():
             if "reset" in request.form:
                 session["reset_error"] = f"Rensningen avbröts. {error}"
                 session.pop("token", None)
-                return redirect(url_for("copies"), 303)
+                return redirect(url_for("copies", year=request.args.get("year")), 303)
         try:
             files = backups.listing(DB)
         except OSError:
@@ -925,7 +950,7 @@ def copies():
             ]
         return render_template(
             "copies.html",
-            files=files, folder=dropfolder.view(db, DB),
+            year=year, files=files, username=g.username, folder=dropfolder.view(db, DB),
             resetting=backups.RESETTING.is_set(),
             last_reset=db.execute("SELECT * FROM last_reset").fetchone(),
             counts=db.execute("""SELECT (SELECT COUNT(*) FROM events WHERE NOT cancelled),
@@ -958,6 +983,7 @@ def download_copy(name):
 
 @app.route("/matchning", methods=["GET", "POST"])
 def match_history():
+    year = selected_year()
     asset = request.args.get("asset", "BTC")
     if asset not in ASSETS:
         abort(400)
@@ -970,15 +996,15 @@ def match_history():
                     matching.apply(db, asset, keys)
                 session.pop("token", None)
                 session["matched"] = len(keys)
-                return redirect(url_for("match_history", asset=asset), 303)
+                return redirect(url_for("match_history", asset=asset, year=year), 303)
             except ValueError as exc:
                 error = str(exc)
             except (sqlite3.IntegrityError, sqlite3.OperationalError):
-                return render_template("matching.html", asset=asset, ready=[], review=[],
+                return render_template("matching.html", year=year, asset=asset, ready=[], review=[],
                                        duplicates=[], notice=None,
                                        error="Databasen kunde inte uppdateras. Inget sparades. Öppna Matchning igen om en stund."), 409
         db.execute("BEGIN")
-        return render_template("matching.html", asset=asset, error=error,
+        return render_template("matching.html", year=year, asset=asset, error=error,
                                notice=session.pop("matched", None),
                                token=session.setdefault("token", secrets.token_hex(24)),
                                **matching.scan(db, asset))

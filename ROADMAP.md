@@ -39,6 +39,10 @@ Versionsordningen är ett förslag. Uppdatera planen vid varje utgåva. Leverera
 
 Jämför journal, kontoutdrag och plånböcker per år och sammanlagt. Hitta första avvikelsedatum, saknade transaktioner, dubbla avgifter och avrundningsfel. Visa differensen i BTC eller SOL med förklaring och länk till berörd händelse.
 
+### 0.14.1 – inloggning och årsval
+
+[Valfritt användarnamn, årsfilter i inkorgen och förklaringar vid ofullständig plånbokshistorik](release-notes/0.14.1.md).
+
 ## Föreslagna etapper
 
 ### 0.15.0 – transaktionshantering

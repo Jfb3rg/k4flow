@@ -12,7 +12,7 @@ main summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 {% if journal %}<div class="line"><span>Journalen</span><b>{{journal.qty|fmt}} {{asset}}</b></div>{% endif %}
 {% if analysis.error %}
 <p class="warn">{{analysis.error}}</p>
-<a href="/planbocker?asset={{asset}}">Mina plånböcker</a> · <a href="/?asset={{asset}}#watch">Öppna bevakning</a>
+<a href="/planbocker?asset={{asset}}&year={{year}}">Mina plånböcker</a> · <a href="/?asset={{asset}}&year={{year}}#watch">Öppna bevakning</a>
 {% else %}
 <div class="line"><span>Bevakade plånböcker</span><b>{{analysis.total|fmt}} {{asset}}</b></div>
 <div class="line"><b>Skillnad</b><b class="{{'warn' if analysis.diff else 'ok'}}">{{'+' if analysis.diff>0}}{{analysis.diff|fmt}} {{asset}}</b></div>
@@ -25,5 +25,5 @@ main summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 {% from 'timeline.html' import timeline %}{{timeline(asset,analysis)}}
 </section>{% endif %}
 <section><h2>Fortsätt granska</h2>
-<a href="/matchning?asset={{asset}}">Matchning och möjliga dubbletter</a> · <a href="/?asset={{asset}}&year={{year}}#excel-import">Kontrollera en Exodus-fil</a>
+<a href="/matchning?asset={{asset}}&year={{year}}">Matchning och möjliga dubbletter</a> · <a href="/?asset={{asset}}&year={{year}}#excel-import">Kontrollera en Exodus-fil</a>
 <p>Avstämningen ändrar inga belopp eller årsmarkeringar.</p></section></main></body></html>

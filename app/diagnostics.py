@@ -28,7 +28,10 @@ def analyze(db, asset, year, rows, movements, *, until=None, file_fees=None):
     for day, txid, amount in movements:
         if int(day[:4]) <= year:
             chain[period(day)].append((txid, amount))
-    items = {r["txid"]: r for r in db.execute("SELECT * FROM inbox WHERE asset=? AND NOT stale", (asset,))}
+    first_seen = min(chain, default=None)
+    items = {r["txid"]: r for r in db.execute("""SELECT i.*, e.kind AS booked_kind
+        FROM inbox i LEFT JOIN events e ON i.event=e.id AND NOT e.cancelled
+        WHERE i.asset=? AND NOT i.stale""", (asset,))}
     observed = booked = Decimal(0)
     first = current = None
     changes = []
@@ -64,9 +67,14 @@ def analyze(db, asset, year, rows, movements, *, until=None, file_fees=None):
         if diff and abs(diff) <= Decimal(1).scaleb(-digits):
             hints.append("Mycket liten skillnad. Jämför decimalerna med originalet för att upptäcka eventuell avrundning.")
         observations = []
+        own_count = 0
         for txid, amount in chain[day]:
             i = items.get(txid)
-            observations.append(dict(txid=txid if i else None, units=amount))
+            own = bool(i and not i["conflict"] and (
+                i["ignored"] == 2 or i["booked_kind"] == "Egen flytt"
+                or (i["ignored"] and i["kind"] == "transfer" and not i["atoms"])))
+            own_count += own
+            observations.append(dict(txid=txid if i else None, units=amount, own=own))
             network_fee = file_fees.get(txid, 0) if file_fees is not None else (i["fee"] if i else 0)
             if network_fee and delta == -Decimal(network_fee).scaleb(-digits):
                 hints.append("Skillnaden motsvarar en nätverksavgift. Kontrollera om avgiften saknas i journalen.")
@@ -74,13 +82,21 @@ def analyze(db, asset, year, rows, movements, *, until=None, file_fees=None):
                 hints.append("En kopplad händelse har ändrats. Kontrollera kopplingen.")
             elif diff and (not i or (not i["event"] and not i["ignored"])):
                 hints.append("En händelse saknar koppling. Kontrollera om den redan finns i journalen eller är en egen flytt.")
+        outside = not first_seen or day < first_seen
         if diff and not chain[day] and ledger[day]:
-            hints.append("Ingen motsvarande rörelse samma period. Kontrollera affärsdatum och om en plånbok saknas.")
+            if outside:
+                hints.append("Journalpost före första synliga rörelsen. Äldre plånböcker kan ligga utanför jämförelsen. Det här är ingen ny inkorgspost.")
+            else:
+                hints.append("Bara journalen ändrades. Affären kan ha skett i en annan plånbok eller på en handelsplats. Jämför datumen innan du gör någon ändring.")
         if not diff:
             hints = ["Saldona stämmer igen."]
-        elif not hints:
+        if own_count and diff:
+            hints.append("Redan granskad egen överföring. Om bara den ena plånboken bevakas ändras det synliga saldot. Registrera inte överföringen som ett nytt köp.")
+        if not hints:
             hints.append("Jämför datum, antal och avgifter. Kontrollera att samma konton ingår.")
-        point = dict(day=day, diff=diff, total=observed, journal=booked,
+        only_own = bool(own_count and own_count == len(observations) and not ledger[day])
+        point = dict(day=day, outside=outside, own_count=own_count, only_own=only_own,
+                     diff=diff, total=observed, journal=booked,
                      hints=list(dict.fromkeys(hints)), observations=observations,
                      entries=[r for r,*_ in ledger[day]])
         if diff:
@@ -89,7 +105,7 @@ def analyze(db, asset, year, rows, movements, *, until=None, file_fees=None):
         changes.append(point)
     return dict(first=first, current=current, changes=changes, annual=years,
                 total=observed, journal=booked, diff=observed-booked, start=start,
-                months=bool(months))
+                months=bool(months), first_seen=first_seen, outside_count=sum(p["outside"] for p in changes))
 
 
 def network(db, asset, year, rows, interval):

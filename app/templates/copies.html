@@ -2,11 +2,18 @@
 <html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>K4Flow · Inställningar</title>{% include 'style.html' %}
 <body>
-<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/" class="push">Till journalen</a>{% include 'theme.html' %}</header>
+<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?year={{year}}" class="push">Till journalen</a>{% include 'theme.html' %}</header>
 <main>
 <h1 style="margin:22px 0">Inställningar</h1>
 {% if notice %}<p role="status" class="ok">{{notice}}</p>{% endif %}
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
+<section style="margin-bottom:16px"><details><summary style="display:flex;gap:12px;flex-wrap:wrap"><b>Byt användarnamn</b> · {{username}}</summary>
+<p>Du loggar in igen med det nya namnet och samma lösenord. Namnet sparas i appdata och påverkas inte av att du återställer journalen.</p>
+<form method="post"><input type="hidden" name="token" value="{{token}}">
+<label>Nytt användarnamn<input required name="login_name" maxlength="48" autocomplete="off"></label>
+<label>Upprepa namnet<input required name="repeat_name" maxlength="48" autocomplete="off"></label>
+<button class="primary">Spara användarnamn</button></form>
+<small>Använd A–Z, a–z, siffror, punkt, bindestreck eller understreck. Stora och små bokstäver räknas.</small></details></section>
 <section><h2>Journal och inkorg · alla år</h2>
 <p>Journalposter · {{counts[0]}} &nbsp; Inkorg · {{counts[1]}} &nbsp; Ofullständiga rader · {{counts[2]}} &nbsp; Bevakade valutor · {{counts[3]}}</p>
 {% if resetting %}<p role="status" class="warn">Rensning pågår. Vänta och <a href="/kopior">kontrollera status</a>.</p>{% endif %}
@@ -14,7 +21,7 @@
 </section>
 <section><h2>Bevakning och priser</h2>
 <p>Synkintervall {{sync_seconds}} sekunder · Marknadspriser {{ "på" if market_enabled else "av" }}</p>
-<div class="bar"><a href="/planbocker">Mina plånböcker</a><a href="/?asset=BTC#watch">Bevaka BTC</a><a href="/?asset=SOL#watch">Bevaka SOL</a></div>
+<div class="bar"><a href="/planbocker?year={{year}}">Mina plånböcker</a><a href="/?asset=BTC&year={{year}}&scope=year#watch">Bevaka BTC</a><a href="/?asset=SOL&year={{year}}&scope=year#watch">Bevaka SOL</a></div>
 <small>Välj tema högst upp. Synkintervall och marknadspriser styrs i Unraid. För aktuella priser hämtas BTC och SOL i SEK från CoinGecko utan adresser eller saldon.</small></section>
 {% include "dropfolder.html" %}
 <h2 style="margin:22px 0">Säkerhetskopior</h2>

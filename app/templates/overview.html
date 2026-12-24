@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="/static/overview.css">
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
-<a class="push" href="/kopior">Inställningar</a>{% include 'theme.html' %}</header>
+<a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}</header>
 <nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}" aria-current="true">Översikt</a>
 <form class="push"><label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
 <main>
@@ -71,8 +71,8 @@
 <p class="line"><span class="warn">{{coin}} · {{issue}}</span><a href="/?asset={{coin}}&year={{year}}{% if inbox is string %}&amp;review={{inbox}}#watch{% elif inbox %}#watch{% else %}#journal{% endif %}">Granska</a></p>
 {% else %}<p>Inga varningar i de här kontrollerna. Underlaget är preliminärt.</p>{% endfor %}
 </section>
-<section class="review"><div class="line"><h2>Att granska · Alla år</h2>
-{% for coin in portfolio %}<a href="/?asset={{coin}}&year={{year}}#watch">{{coin}} · {{pending.get(coin,0)}}</a>{% endfor %}</div>
+<section class="review"><div class="line"><h2>Att granska · {{year}}</h2>
+{% for coin in portfolio %}<a href="/?asset={{coin}}&year={{year}}&scope=year#watch">{{coin}} · {{by_year[coin]}}</a>{% endfor %}</div>
 <small>Öppna inkorgen för respektive valuta. Obekräftade poster ingår inte i beräkningarna.</small></section>
 </main><footer>K4Flow {{version}} · Testversion</footer>
 <script src="/static/overview.js"></script>

@@ -5,8 +5,8 @@ main{max-width:820px;margin:auto}section{margin-bottom:16px;overflow-wrap:anywhe
 main summary{display:flex;justify-content:space-between}main form{margin:12px 0}
 main label{width:100%}main input:not([type=checkbox]),main textarea{display:block;width:100%;margin-top:5px}
 main textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--edge);padding:10px;border-radius:8px}main input[type=checkbox]{width:auto}
-</style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?asset={{asset}}" class="push">Journal</a>{% include 'theme.html' %}</header>
-<nav><h1>Mina plånböcker</h1>{% for c in ['BTC','SOL'] %}<a aria-current="{{'true' if c==asset else 'false'}}" href="?asset={{c}}">{{c}}</a>{% endfor %}<a class="push" href="/oversikt">Översikt</a></nav>
+</style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?asset={{asset}}&year={{year}}" class="push">Journal</a>{% include 'theme.html' %}</header>
+<nav><h1>Mina plånböcker</h1>{% for c in ['BTC','SOL'] %}<a aria-current="{{'true' if c==asset else 'false'}}" href="?asset={{c}}&year={{year}}">{{c}}</a>{% endfor %}<a class="push" href="/oversikt?year={{year}}">Översikt</a></nav>
 {% macro auth(action,key='') %}
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="revision" value="{{revision}}">
 <input type="hidden" name="action" value="{{action}}"><input type="hidden" name="target" value="{{key}}">

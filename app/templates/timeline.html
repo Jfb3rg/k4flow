@@ -1,9 +1,12 @@
 {% macro timeline(asset, data) %}
 {% if data.start %}<p>Jämförelsen börjar vid journalens startsaldo {{data.start}}.</p>{% endif %}
 {% if data.months %}<p>Om en dag saknas jämförs hela månaden tillsammans.</p>{% endif %}
+{% if data.outside_count %}
+<p><b>{{data.outside_count}} perioder med enbart journalhistorik</b> · {% if data.first_seen %}Första synliga rörelsen är {{data.first_seen}}.{% else %}Inga rörelser syns i det jämförda underlaget för perioden.{% endif %} Det betyder inte att det saknas köp. Avstämningen skapar inga nya inkorgsposter.</p>
+{% endif %}
 {% if data.first %}
-<p>Första skillnaden i historiken · <b>{{data.first.day}}</b></p>
-{% if data.current %}<p class="warn">Nuvarande skillnad började <b>{{data.current.day}}</b></p>
+<p>Första skillnaden mellan underlagen · <b>{{data.first.day}}</b></p>
+{% if data.current %}<p class="{{'' if data.first_seen and data.current.outside else 'warn'}}">Nuvarande skillnad syns från <b>{{data.current.day}}</b></p>
 {% else %}<p class="ok">Tidigare skillnader har jämnats ut.</p>{% endif %}
 {% elif data.annual %}<p>Ingen skillnad vid jämförda periodslut.</p>
 {% else %}<p>Inga jämförbara händelser under perioden.</p>{% endif %}
@@ -17,10 +20,10 @@
 <small>Plus betyder mer i plånböckerna än i journalen. Förslagen är möjliga förklaringar. Kontrollera underlagen innan du ändrar något.</small>
 {% for p in data.changes|reverse %}
 <details {{'open' if p==data.current or (p==data.first and not data.current)}}>
-<summary style="display:flex;gap:8px;flex-wrap:wrap"><b>{{p.day}}</b> <span class="{{'warn' if p.diff else 'ok'}}">{{'+' if p.diff>0}}{{p.diff|fmt}} {{asset}}</span></summary>
+<summary style="display:flex;gap:8px;flex-wrap:wrap"><b>{{p.day}}</b> {% if p.outside %}<small>Enbart journalhistorik</small>{% elif p.own_count %}<small>Egen överföring granskad</small>{% endif %}<span class="{{'ok' if not p.diff else '' if (p.outside and data.first_seen) or p.only_own else 'warn'}}">{{'+' if p.diff>0}}{{p.diff|fmt}} {{asset}}</span></summary>
 <p>Plånbokssaldo {{p.total|fmt}} {{asset}} · Journal {{p.journal|fmt}} {{asset}}</p>
 {% for hint in p.hints %}<p>{{hint}}</p>{% endfor %}
-{% for o in p.observations %}<p>Rörelse {{'+' if o.units>0}}{{o.units|fmt}} {{asset}} {% if o.txid %}<a href="/?asset={{asset}}&year={{p.day[:4]}}#post-{{o.txid|postref}}">Visa i inkorgen</a>{% endif %}</p>{% endfor %}
+{% for o in p.observations %}<p>{{'Egen överföring' if o.own else 'Rörelse'}} {{'+' if o.units>0}}{{o.units|fmt}} {{asset}} {% if o.txid %}<a href="/?asset={{asset}}&year={{p.day[:4]}}&scope=all#post-{{o.txid|postref}}">Visa i inkorgen</a>{% endif %}</p>{% endfor %}
 {% for e in p.entries %}<p><a href="/?asset={{asset}}&year={{p.day[:4]}}#affar-{{e.id}}">{{e.kind}} · {{e.stamp}} · Visa i journalen</a></p>{% endfor %}
 </details>
 {% endfor %}{% endif %}

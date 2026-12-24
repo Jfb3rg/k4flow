@@ -287,6 +287,11 @@ def start(connect, path):
     threading.Thread(target=loop, name="chain-watch", daemon=True).start()
 
 
+def unresolved(i):
+    return bool(i["conflict"] or (i["stale"] and i["event"])
+                or (not i["stale"] and not i["ignored"] and not i["event"]))
+
+
 def view(db, asset):
     config = db.execute("SELECT * FROM watches WHERE asset=?", (asset,)).fetchone()
     items = []
@@ -340,12 +345,7 @@ def view(db, asset):
         failed=config and config["failed"],
         busy=LOCK.locked(),
         items=items,
-        count=sum(
-            i["conflict"]
-            or (i["stale"] and bool(i["event"]))
-            or (not i["stale"] and not i["ignored"] and not i["event"])
-            for i in items
-        ),
+        count=sum(unresolved(i) for i in items),
         interval=INTERVAL,
         custom=bool(os.getenv(asset + "_API" if asset == "BTC" else "SOL_RPC")),
     )

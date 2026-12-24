@@ -6,12 +6,12 @@
 {% include "style.html" %}
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
-<small class="push"><span>Lokal journal · </span>Testversion {{version}}</small><a href="/kopior">Inställningar</a>{% include 'theme.html' %}</header>
+<small class="push"><span>Lokal journal · </span>Testversion {{version}}</small><a href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}</header>
 <nav aria-label="Urval">
 <a href="/oversikt?year={{year}}">Översikt</a>
-{% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}">{{coin}}</a>{% endfor %}
-<a href="/avstamning?asset={{asset}}&year={{year}}">Saldoavstämning</a><a href="/matchning?asset={{asset}}">Matchning</a><a href="/planbocker?asset={{asset}}">Mina plånböcker</a><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
-<label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
+{% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}{{'&scope=year#watch' if request.args.scope=='year' else ''}}">{{coin}}</a>{% endfor %}
+<a href="/avstamning?asset={{asset}}&year={{year}}">Saldoavstämning</a><a href="/matchning?asset={{asset}}&year={{year}}">Matchning</a><a href="/planbocker?asset={{asset}}&year={{year}}">Mina plånböcker</a><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
+{% if request.args.scope=="year" %}<input type="hidden" name="scope" value="year">{% endif %}<label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
 <main>
 {% if auto_error %}<p role="alert" class="loss">Automatisk säkerhetskopiering misslyckades. Kontrollera vald mapp under Säkerhetskopior.</p>{% endif %}
 {% macro line(label,x,unit='kr',style='') %}<div class="line {{style}}"><span>{{label}}</span><b>{{x|fmt(2 if unit=='kr' else none)}} {{unit}}</b></div>{% endmacro %}
