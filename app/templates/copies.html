@@ -36,7 +36,7 @@
 <form method="post"><input type="hidden" name="token" value="{{token}}">
 <button name="reconcile" value="1">Matcha tidigare importer</button></form>
 <details><summary class="loss">Rensa och börja om</summary>
-<p>Gäller alla år, BTC och SOL. Båda valen rensar också dokumentarkivet och kopplingarna. En kontrollerad skyddskopia skapas först. Befintliga säkerhetskopior, backupinställningar och lösenord behålls.</p>
+<p>Gäller alla år, BTC och SOL. Båda valen rensar även inlämningsanteckningar, årshistorik, dokumentarkivet och kopplingarna. En kontrollerad skyddskopia skapas först. Befintliga säkerhetskopior, backupinställningar och lösenord behålls.</p>
 <form id="reset-form" method="post" action="/kopior"><input type="hidden" name="token" value="{{token}}">
 <label>Vad vill du rensa?<select name="scope" required>
 <option value="">Välj omfattning</option>
@@ -111,7 +111,7 @@ resetForm.addEventListener('submit', async event => {
 {% for file in files %}
 <details><summary style="display:flex;justify-content:space-between"><b>{{file.date.strftime('%Y-%m-%d %H:%M:%S')}}</b> {{file.kind|capitalize}}</summary>
 <p><a href="{{url_for('download_copy',name=file.name)}}">Ladda ner</a></p>
-<p>Återställning ersätter journalen, dokumentarkivet, inkorgen och bevakade adresser för alla år. En äldre kopia utan arkiv ger ett tomt arkiv. En skyddskopia skapas först. Återställda adresser används vid nästa synk.</p>
+<p>Återställning ersätter journalen, inlämningsanteckningar, årshistorik, dokumentarkivet, inkorgen och bevakade adresser för alla år. Kopior från före 0.20.0 saknar inlämningsanteckningar. En äldre kopia utan arkiv ger ett tomt arkiv. En skyddskopia skapas först. Återställda adresser används vid nästa synk.</p>
 <form method="post"><input type="hidden" name="token" value="{{token}}">
 <label>Skriv ÅTERSTÄLL<input name="confirm" required autocomplete="off"></label>
 <button name="restore" value="{{file.name}}">Återställ denna kopia</button></form>

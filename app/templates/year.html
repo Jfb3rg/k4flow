@@ -7,6 +7,7 @@
 {% else %}<span>Öppet</span>{% endif %}
 <form method="post" action="/arsstatus?year={{year}}">
 <input type="hidden" name="token" value="{{token}}">
+<input type="hidden" name="revision" value="{{mark.revision}}">
 <input type="hidden" name="snapshot" value="{{mark.fingerprint}}">
 <input type="hidden" name="page" value="{{request.endpoint}}">
 <input type="hidden" name="asset" value="{{asset|default('BTC')}}">
@@ -16,5 +17,11 @@
 <small>Din egen markering. Du kan fortsätta redigera. Varningar och K4-utkast finns kvar.
 {% if year==current %}Året pågår. Nya händelser gör att du behöver granska igen.{% endif %}
 {% if mark.date and not mark.done %}Om underlaget återställs exakt kommer bocken tillbaka.{% endif %}</small>
+{% if request.endpoint!='declaration' %}
+<p><a href="/deklaration?year={{year}}">Öppna deklarationscentralen</a> · {{'Inlämning antecknad ' ~ mark.filed if mark.filed else 'Ingen inlämning antecknad'}}</p>
+{% for y,state in year_states.items() if state.changed or (state.date and not state.done and y!=year) %}
+<p class="warn"><a href="/deklaration?year={{y}}">Granska {{y}}</a> · {{'Underlaget har ändrats sedan antecknad inlämning.' if state.changed else 'Tidigare klarmarkerat underlag har ändrats.'}}</p>
+{% endfor %}
+{% endif %}
 {% if session.year_error %}<p role="alert" class="warn">{{session.pop('year_error')}}</p>{% endif %}
 </section>

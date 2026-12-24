@@ -7,7 +7,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from . import charges, tax
+from . import charges, tax, declarations
 from .ledger import ASSETS, money, report, k4_groups
 
 LOCK = threading.Lock()
@@ -64,7 +64,7 @@ def workbook(db, selected_year=None):
         wb.active = annual
         annual.append(["Inkomstår", "Tillgång", "Ingående saldo", "Köpt", "Sålt",
                        "Avgifter i krypto", "Utgående saldo", "Omkostnad kvar SEK",
-                       "Realiserat SEK", "Status"])
+                       "Realiserat SEK", "Status", "Regelversion"])
     fee_sheet = wb.create_sheet("Avgifter")
     fee_sheet.append(["Inkomstår", "Datum", "Tillgång", "Typ", "Belopp", "Valuta", "Resultat i SEK", "Förklaring"])
     notes = {r["event"]: tuple(r)[1:] for r in db.execute("SELECT event,wallet,tag,note FROM event_notes")}
@@ -104,7 +104,7 @@ def workbook(db, selected_year=None):
             if selected_year:
                 annual.append([year, asset, d["opening"], d["bought"], d["sold"],
                                d["fees"], d["qty"], money(d["cost"]),
-                               money(d["result"]), "Preliminärt utkast"])
+                               money(d["result"]), "Preliminärt utkast",declarations.RULE])
             n = summary.max_row + 1
             summary.append(
                 [

@@ -7,7 +7,7 @@
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
-<nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}" aria-current="true">Översikt</a><a href="/arkiv">Dokumentarkiv</a>
+<nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}" aria-current="true">Översikt</a><a href="/deklaration?year={{year}}">Deklaration</a><a href="/arkiv">Dokumentarkiv</a>
 <form class="push"><label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
 <main>
 {% set layout=true %}{% include 'personal.html' %}

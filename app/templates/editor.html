@@ -56,6 +56,7 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 {% endfor %}</section>
 <section><h2>Påverkan på inkomstår</h2>
 {% for y in preview.impact %}<article><b>{{y.year}}</b>
+{% if y.filed %}<strong class="loss"> · Ändringen berör en antecknad inlämning från {{y.filed}}. Jämför underlagen.</strong>{% endif %}
 {% if y.reopens %}<strong class="warn"> · Klarmarkerat år behöver granskas igen</strong>{% endif %}
 {% for key,label in [('qty','Utgående saldo'),('cost','Kvarvarande omkostnad'),('gain','Vinst'),('loss','Förlust'),('result','Resultat')] %}
 {% set unit=asset if key=='qty' else 'kr' %}{% set places=none if key=='qty' else 2 %}

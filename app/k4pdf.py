@@ -6,6 +6,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen.canvas import Canvas
 
 from .ledger import k4_groups
+from .declarations import RULE, entry_quantity
 
 
 def number(value, quantity=False):
@@ -66,6 +67,11 @@ def document(portfolio, year, marked, warnings, ongoing, missing, other):
         label(65, y, group, 8, gray)
         for j, (x, value, width) in enumerate(zip(cols, values, widths)):
             label(x, y, number(value, j == 0), 9, navy, False, True, width)
+        entered=entry_quantity(values[0])
+        if entered != values[0]:
+            hint=("0 + Övriga upplysningar" if entered is None else
+                  "Avrundas till 0, kontrollera" if not entered else "E-tjänst " + number(entered,True))
+            label(178,y-7,hint,6.5,blue,False,True,97)
         y -= 31
     if not rows:
         label(38, y, "Inga bokförda avyttringar under året.", 11, gray)
@@ -101,6 +107,7 @@ def document(portfolio, year, marked, warnings, ongoing, missing, other):
         ),
     )
     label(33, 77, "Källa: bokförda händelser för BTC och SOL i din lokala journal.", 9, gray)
+    label(555, 77, "Regelversion " + RULE, 9, gray, False, True, 205)
     label(33, 59, "Se skatteverket.se, Kryptovalutor och förenklad redovisning.", 9, gray)
     label(555, 59, "1 / 1", 9, gray, False, True)
     page.showPage()

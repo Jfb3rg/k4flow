@@ -24,7 +24,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import syncstate, matching, diagnostics, login, edits, archive
+from . import declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -73,6 +73,7 @@ def initialize():
             conn.execute(f"ALTER TABLE events ADD COLUMN {name} {spec}")
     conn.execute("CREATE TABLE IF NOT EXISTS last_reset (stamp TEXT, kept INTEGER)")
     conn.execute("CREATE TABLE IF NOT EXISTS year_marks (year INTEGER PRIMARY KEY, fingerprint TEXT, marked TEXT)")
+    declarations.schema(conn)
     edits.schema(conn)
     archive.schema(conn)
     charges.schema(conn)
@@ -162,7 +163,7 @@ def secure():
         if not allowed:
             if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
                 if request.endpoint in ("index","overview","copies","editor","match_history",
-                                         "archive_view","balance_history","manage_wallets","k4_pdf","download"):
+                                         "declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
                     query = urlencode(list(request.args.items(multi=True)))[:1024]
                     session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
                 return redirect(url_for("sign_in"),303)
@@ -767,11 +768,47 @@ def year_status():
     except ValueError as exc:
         session["year_error"] = str(exc)
     session.pop("token", None)
+    if request.form.get("page") == "declaration":
+        return redirect(url_for("declaration",year=year,_anchor="year-status"),303)
     if request.form.get("page") == "index":
         asset = request.form.get("asset")
         return redirect(url_for("index", year=year, asset=asset if asset in ASSETS else "BTC",
                                 _anchor="year-status"), 303)
     return redirect(url_for("overview", year=year, _anchor="year-status"), 303)
+
+
+@app.route("/deklaration",methods=["GET","POST"])
+def declaration():
+    from . import annual_checks
+    year=selected_year()
+    today=datetime.now(TZ).date()
+    with closing(connect()) as db,db:
+        db.execute("BEGIN IMMEDIATE" if request.method=="POST" else "BEGIN")
+        capture={}
+        states=years.states(db,today.year,capture)
+        baseline={key:value for key,value in capture.items() if int(key[:4])<=year}
+        history={c:rows(db,c) for c in ASSETS}
+        portfolio={c:report(history[c],year) for c in ASSETS}
+        if request.method=="POST":
+            try:
+                declarations.submit(db,year,states[year],request.form,portfolio,today,baseline)
+                session["filing_message"]="Anteckningen har uppdaterats lokalt."
+            except ValueError as exc:
+                session["filing_error"]=str(exc)
+            return redirect(url_for("declaration",year=year,_anchor="filing"),303)
+        checklist=annual_checks.build(db,year,portfolio)
+        activity=declarations.history(db,year)
+        previous=declarations.comparison(activity,baseline) if states[year]["filed"] else None
+        visible={year,today.year,today.year-1}
+        visible.update(int(r["stamp"][:4]) for records in history.values() for r in records)
+        visible.update(y for y,state in states.items() if state["revision"] or state["date"])
+        issues=review.checks(db,year,portfolio)
+    return render_template("declaration.html",year=year,current=today.year,today=today.isoformat(),
+        year_states=states,visible=sorted(visible.intersection(states),reverse=True),
+        portfolio=portfolio,estimates=tax.overview(portfolio),checklist=checklist,
+        issues=issues,activity=activity,previous=previous,rules=declarations.RULE,
+        k4=declarations.groups(portfolio),entry_quantity=declarations.entry_quantity,
+        token=session.setdefault("token",secrets.token_hex(24)))
 
 
 @app.get("/oversikt")

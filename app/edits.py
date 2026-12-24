@@ -508,6 +508,9 @@ def preview(db, asset, data, f, now, candidate_fn, rates):
     first = min(int(r["stamp"][:4]) for pair in changes for r in pair if r)
     new_marks = years.states(db, now.year)
     for year, mark in marks.items():
+        if mark["filed"] and year < first and mark["fingerprint"] != new_marks[year]["fingerprint"]:
+            first=year
+            break
         if mark["done"] and year < first:
             # Linking across New Year can reopen an earlier year.
             if not new_marks[year]["done"]:
@@ -552,11 +555,13 @@ def preview(db, asset, data, f, now, candidate_fn, rates):
     for year in range(first, now.year + 1):
         a, b = report(before, year), report(after, year)
         impact.append(
-            dict(year=year, before=a, after=b, reopens=marks[year]["done"] and not new_marks[year]["done"])
+            dict(year=year, before=a, after=b,
+                 filed=marks[year]["filed"] if marks[year]["fingerprint"]!=new_marks[year]["fingerprint"] else None,
+                 reopens=marks[year]["done"] and not new_marks[year]["done"])
         )
     if impact[-1]["after"]["qty"].scaleb(ASSETS[asset]) % 1:
         raise ValueError("Kontrollera decimalerna i den importerade historiken.")
     signature = digest(
-        [asset, f["revision"], f["action"], changes, [(y["year"], y["reopens"]) for y in impact]]
+        [asset, f["revision"], f["action"], changes, [(y["year"], y["reopens"],y["filed"],marks[y["year"]]["revision"]) for y in impact]]
     )
     return dict(changes=changes, impact=impact, signature=signature, warnings=sorted(warnings))

@@ -69,11 +69,11 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 [Synk per plånbok, paus och väntande transaktioner](release-notes/0.19.0.md). Automatisk synk med tillfälliga kontrollpunkter, löpande status och tidsstämplar för konton. Kontroll av tidigare bekräftelser vid full synk, varningar för misslyckade SOL-transaktioner och tydligare besked när BTC-sökningen saknar träffar. Egna noder konfigureras i Unraid.
 
+## 0.20.0 – deklarationscentral
+
+[Årsstatus, checklista och inlämningshistorik](release-notes/0.20.0.md). K4-rader och beräknad skatt visas separat. Inlämning antecknas lokalt med datum och kopia av K4-beloppen. Rättelser visar vilka markerade år som påverkas. Ifyllnadshjälp och programmets regelversion finns i deklarationscentralen.
+
 ## Föreslagna etapper
-
-### 0.20.0 – deklarationscentral
-
-Samla årsstatus och checklistor för saldo, omkostnadsbelopp, överföringar och avgifter. Separera vinster, förluster, K4-belopp och uppskattad skatt. Visa ifyllnadshjälp, regelversion och ändringshistorik. Varna om äldre år påverkas. Skilj användarens klarmarkering från inlämnad deklaration.
 
 ### 0.21.0 – rapportering och export
 

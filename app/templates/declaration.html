@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deklarationscentral · {{year}} · K4Flow</title>
+{% include 'style.html' %}
+<link rel="stylesheet" href="/static/declaration.css">
+<body>
+<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
+<a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
+<nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}" aria-current="true">Deklaration</a><a href="/arkiv">Dokumentarkiv</a>
+<form class="push"><label>Inkomstår <select aria-label="Inkomstår" name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option value="{{y}}" {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label><noscript><button>Visa</button></noscript></form></nav>
+{% set mark=year_states[year] %}
+{% set flags=checklist|selectattr('attention')|list|length %}
+{% set total=estimates['BTC + SOL'] %}
+{% macro amounts(rows) %}
+{% if rows %}
+<div class="data">
+<table><thead><tr>{% for field in ['Tillgång','Antal','Försäljningspris','Omkostnadsbelopp','Vinst','Förlust'] %}<th scope="col">{{field}}</th>{% endfor %}</tr></thead>
+<tbody>{% for coin,group,qty,price,cost,gain,loss in rows %}
+<tr><th scope="row">{{coin}} · {{group}}</th>
+<td data-label="Antal">{{qty|fmt}}{% set entered=entry_quantity(qty) %}{% if entered is none %}<small class="warn">Ange 0 och skriv hela antalet under Övriga upplysningar.</small>{% elif not entered and qty %}<small class="warn">Avrundas till 0. Kontrollera hur hela antalet ska anges med Skatteverket.</small>{% elif entered!=qty %}<small class="warn">I e-tjänsten · {{entered|fmt}}</small>{% endif %}</td>
+{% for label,value in [('Försäljningspris',price),('Omkostnadsbelopp',cost),('Vinst',gain),('Förlust',loss)] %}
+<td data-label="{{label}}" class="{{'ok' if label=='Vinst' and value else 'loss' if label=='Förlust' and value}}">{{value|fmt(2)}}</td>{% endfor %}</tr>
+{% endfor %}</tbody></table></div>
+{% else %}<p>Inga bokförda avyttringar för {{year}}.</p>{% endif %}
+{% endmacro %}
+<main>
+<section class="hero">
+<small>INKOMSTÅR {{year}} · DEKLARATION {{year+1}}</small>
+<h1>Deklarationscentral</h1>
+<div class="line"><span>{{'Året pågår' if year==current else 'Avslutat inkomstår'}} · {{'Klarmarkerat' if mark.done else 'Granska igen' if mark.date else 'Öppet'}}</span>
+<a href="#filing">{{'Inlämning antecknad ' ~ mark.filed if mark.filed else 'Ingen inlämning antecknad'}}</a></div>
+<div class="years">{% for y in visible %}{% set state=year_states[y] %}
+<a href="?year={{y}}" aria-current="{{'true' if year==y else 'false'}}"><b>{{y}}</b>
+<small class="{{'warn' if state.changed or (state.date and not state.done) else 'ok' if state.done}}">{{'Granska igen' if state.changed or (state.date and not state.done) else 'Klarmarkerat' if state.done else 'Öppet'}}{{' · Inlämnat¹' if state.filed}}</small></a>
+{% endfor %}</div>
+{% if year_states.values()|selectattr('filed')|list %}<small>¹ Din egen anteckning om inlämning.</small>{% endif %}
+<div class="jump"><a href="#checklist">Checklista · {{flags}} att se över</a><a href="#k4">K4 avsnitt D</a><a href="#tax">Skatt</a><a href="#year-status">Årsstatus</a><a href="#changes">Historik</a></div>
+</section>
+{% if mark.changed %}<section class="alert" role="alert"><b>{{'Ändrat underlag men oförändrade K4-rader.' if previous.rows==k4 else 'K4-raderna har ändrats sedan antecknad inlämning.'}}</b> <a href="#compare">Se ändringar</a></section>{% elif mark.reviewed %}<p>Ändring efter inlämning granskad. <a href="#compare">Jämför med sparat underlag</a></p>{% endif %}
+{% for y,state in year_states.items() if y!=year and (state.changed or (state.date and not state.done)) %}
+<p class="warn"><a href="?year={{y}}">Granska även {{y}}</a> · {{'Ändrat efter antecknad inlämning' if state.changed else 'Underlaget har ändrats'}}</p>{% endfor %}
+<div class="tiles">
+{% for label,value,cls in [('Vinster',total.gain,'ok'),('Förluster',total.loss,'loss'),('Resultat före skatt',total.result,'')] %}
+<section><small>{{label}} · BTC + SOL</small><b class="{{cls if value}}">{{value|fmt(2)}} kr</b></section>{% endfor %}
+</div>
+<section id="checklist">
+<div class="line"><h2>Checklista · {{year}}</h2><strong class="{{'warn' if flags}}">{{flags}} av {{checklist|length}} att se över</strong></div>
+<p>Välj en punkt för att se underlaget. Antalet visar områden att se över. Flera kan gälla samma affär, till exempel när en plånbok saknas.</p>
+<div class="checks">{% for coin in portfolio %}<div><h3>{{coin}}</h3>
+{% for item in checklist if item.asset==coin %}
+<a class="point" href="{{item.href}}"><div class="line"><b>{{item.title}}</b><span class="{{'warn' if item.attention else 'ok'}}">{{'Granska' if item.attention else 'Visa'}} →</span></div><small>{{item.detail}}</small></a>
+{% endfor %}</div>{% endfor %}</div>
+{% if issues %}<details><summary>Kontrollera enskilda poster · {{issues|length}}</summary>
+{% for coin,issue,code in issues %}<p><a href="/?asset={{coin}}&year={{year}}{% if code is string %}&review={{code}}{% endif %}#{{'watch' if code else 'journal'}}">{{coin}} · {{issue}}</a></p>{% endfor %}</details>{% endif %}
+</section>
+<section id="k4"><div class="line"><h2>K4 · Avsnitt D</h2><a href="/utkast.xlsx?year={{year}}">Hämta Excel · {{year}}</a></div>
+<p class="warn">Utkast · Belopp i svenska kronor. Kontrollera underlaget innan du lämnar in.</p>
+{{amounts(k4)}}
+<details><summary>Så fyller du i K4</summary>
+<ol><li>Välj inkomstår {{year}} och K4, avsnitt D. I e-tjänsten finns kryptovalutor bland övriga värdepapper och andra tillgångar.</li>
+<li>Håll isär BTC och SOL. Vid förenklad redovisning summeras vinstaffärer och förlustaffärer var för sig för varje valuta. Noll visar affärer utan resultat för din avstämning.</li>
+<li>Ange antal, beteckning, försäljningspris och omkostnadsbelopp. E-tjänsten räknar ut resultatet. Använd hela förlustbeloppet i underlaget. Reduceringen visas i skatteuppskattningen.</li>
+<li>Använd decimaltecken med komma och högst åtta decimaler för antal i e-tjänsten. Jämför beloppen och avrundningen med tjänsten innan du skickar in.</li></ol>
+<a rel="noreferrer" href="https://www.skatteverket.se/privat/skatter/vardepapper/andratillgangar/kryptovalutor.4.15532c7b1442f256bae11b60.html">Skatteverkets anvisningar för kryptovalutor</a></details>
+{% if previous %}<details id="compare" {{'open' if mark.changed}}><summary>Vid antecknad inlämning · {{previous.filed}}</summary>
+<p>Så såg raderna i K4Flow ut när du sparade anteckningen. Kontrollera dem mot det du faktiskt lämnade in.</p>
+{% for key,old,new in previous.differences %}<p>{{key}} · {{'Ändrat innehåll, samma antal poster' if old==new else old ~ ' → ' ~ new ~ ' poster'}}</p>{% endfor %}
+{% if previous.rules!=rules %}<p>Regelversionen har ändrats sedan anteckningen.</p>{% endif %}
+{% if previous.rows==k4 %}<p>Oförändrade K4-rader.</p>{% else %}{{amounts(previous.rows)}}{% endif %}</details>{% endif %}
+</section>
+{% set pending=false %}{% include 'tax.html' %}
+{% include 'year.html' %}
+<section id="filing"><h2>Inlämning · {{year}}</h2>
+<p>{{'Du har antecknat att deklarationen lämnades in ' ~ mark.filed ~ '.' if mark.filed else 'Ingen inlämning antecknad.'}} K4Flow skickar ingenting till Skatteverket och kan inte bekräfta att de har tagit emot din deklaration.</p>
+{% if session.filing_error %}<p role="alert" class="loss">{{session.pop('filing_error')}}</p>{% endif %}
+{% if session.filing_message %}<p role="status" class="ok">{{session.pop('filing_message')}}</p>{% endif %}
+{% macro fields() %}
+<input type="hidden" name="token" value="{{token}}"><input type="hidden" name="revision" value="{{mark.revision}}"><input type="hidden" name="snapshot" value="{{mark.fingerprint}}">
+{% endmacro %}
+{% if mark.changed and mark.done %}<form method="post">{{fields()}}
+<label><input required type="checkbox" name="confirm" value="yes"> Jag har jämfört ändringarna med min inlämnade deklaration.</label>
+<button name="action" value="review">Markera ändringen som granskad</button></form>
+<p><small>Inlämningsdatum och tidigare K4-rader behålls. Markeringen säger inget om behovet av rättelse.</small></p>{% endif %}
+{% if year==current %}<small>Du kan anteckna inlämningen när inkomståret är slut.</small>
+{% elif not mark.done %}<small>Klarmarkera året efter din granskning för att kunna anteckna inlämningen.</small>
+{% else %}<form method="post">{{fields()}}
+<label>Inlämningsdatum <input type="date" name="filed" required min="{{mark.filed or (year+1) ~ '-01-01'}}" max="{{today}}"></label>
+<label><input required type="checkbox" name="confirm" value="yes"> Jag har själv lämnat in deklarationen för inkomstår {{year}}.</label>
+<button name="action" value="file">{{'Anteckna ny inlämning' if mark.filed else 'Anteckna inlämning'}}</button></form>{% endif %}
+{% if mark.filed %}<details><summary>Ta bort anteckningen</summary><form method="post">{{fields()}}<label><input required type="checkbox" name="confirm" value="yes"> Ta bort den lokala markeringen. Historiken finns kvar.</label><button name="action" value="undo_file">Ta bort markering</button></form></details>{% endif %}
+</section>
+<section id="changes"><div class="line"><h2>Ändringshistorik</h2><small>Regelversion {{rules}}</small></div>
+<p>Årsmarkeringar och inlämningsanteckningar från version 0.20.0 samt journalrättelser för {{year}} och tidigare år som kan påverka ingående värden. Nya köp, importer och ändringar i inkorgen visas inte som egna loggposter. Se jämförelsen med ditt sparade underlag under K4.</p>
+{% for item in activity %}<div class="entry"><small>{{item.stamp}}</small><b>{{item.label}}</b>
+{% if item.coin %}<a href="/andra?asset={{item.coin}}&year={{item.periods[0]}}#historik">{{item.coin}} · {{item.periods|join(', ')}} · {{item.count}} poster</a>
+{% else %}<small>{{item.rules}}</small>{% if item.filed %}<details><summary>Underlag · {{item.filed}}</summary>{{amounts(item.rows)}}</details>{% endif %}{% endif %}</div>
+{% else %}<p>Inga registrerade ändringar att visa.</p>{% endfor %}
+<details><summary>Så beräknar K4Flow beloppen</summary><p>Genomsnittsmetoden används för samtliga bokförda innehav per valuta. Beräkningen använder journalens SEK-belopp. Vid försäljning dras värderad nätverksavgift från försäljningspriset och avgiften i krypto räknas separat som en avyttring. En egen flytt ändrar bara innehavet med eventuell avgift. Importerade äldre beräkningar kan ha avgiften inbakad.</p>
+<p>Beloppen per K4-grupp avrundas till ören efter summering. Öresdifferenser kan uppstå. Regelversionen beskriver programmets beräkning. Kontrollera alltid reglerna för just inkomstår {{year}} och särskilt hur avgifterna behandlats.</p></details>
+</section>
+</main><footer>K4Flow {{version}} · Lokalt deklarationsunderlag</footer></body></html>
