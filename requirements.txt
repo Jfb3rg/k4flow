@@ -5,3 +5,4 @@ base58==2.1.1
 openpyxl==3.1.5
 defusedxml==0.7.1
 reportlab==4.4.10
+cryptography==51.0.1

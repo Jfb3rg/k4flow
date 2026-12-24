@@ -1,10 +1,19 @@
 <!doctype html>
 <html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>K4Flow · Inställningar</title>{% include 'style.html' %}
-<body>
+<style>
+#backups,#saved{margin:16px 0;overflow-wrap:anywhere}
+#saved summary,#backups summary{display:flex;flex-wrap:wrap;gap:12px}
+#saved summary:after,#backups summary:after{margin-left:auto}
+#saved button,#saved input,#backups input,#backups button,label{max-width:100%}
+.schedule{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.schedule input{width:100%;display:block;min-width:0}
+.schedule button{grid-column:1/-1}
+li{margin:10px 0}
+</style><body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?year={{year}}" class="push">Till journalen</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
 <main>
-<h1 style="margin:22px 0">Inställningar</h1>
+<div class="line"><h1 style="margin:22px 0">Inställningar</h1><a href="#backups">Säkerhetskopior ↓</a></div>
 {% include "personal.html" %}
 {% if notice %}<p role="status" class="ok">{{notice}}</p>{% endif %}
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
@@ -27,8 +36,8 @@
 <section style="margin-top:16px"><div class="line"><h2>Dokumentarkiv</h2><a href="/arkiv">Visa original</a></div>
 <p>Sparade original ingår i säkerhetskopiorna. För egen lagringsplats, montera en privat skrivbar mapp till /data/arkiv i Unraid innan första uppladdningen. Behåll mappen vid uppdatering.</p></section>
 {% include "dropfolder.html" %}
-<h2 style="margin:22px 0">Säkerhetskopior</h2>
-{% if auto_error %}<p class="loss">Automatisk kopiering misslyckades. Kontrollera lagringsutrymmet.</p>{% endif %}
+{% include 'backup_controls.html' %}
+{% if auto_error %}<p class="loss">Automatisk kopiering misslyckades. Kontrollera lagringsutrymmet, backupmappen och eventuell lösenfrasfil.</p>{% endif %}
 {% if session.export_error %}<p class="warn">Excel-kopian kunde inte uppdateras. Hämta nytt utkast från journalen.</p>{% endif %}
 <section style="margin-bottom:16px">
 <h2>Importer och dubbletter</h2>
@@ -81,7 +90,7 @@ resetForm.addEventListener('submit', async event => {
 <p>Aktiv mapp i containern · <b>{{ '/backups' if external else '/data/backups' }}</b></p>
 <form method="post">
 <input type="hidden" name="token" value="{{token}}">
-<label>Spara nya kopior i
+<label id="storage">Spara nya kopior i
 <select name="destination">
 <option value="local" {{'selected' if not external}}>Appdata</option>
 <option value="external" {{'selected' if external}}>Egen mapp i Unraid</option>
@@ -91,35 +100,8 @@ resetForm.addEventListener('submit', async event => {
 <p>Välj en privat mapp i Unraid och koppla den till <code>/backups</code> med läs- och skrivrättighet. Välj sedan Egen mapp i Unraid här.</p>
 <small>Valet gäller alla användare och alla typer av kopior. Tidigare kopior ligger kvar. Byt tillbaka för att se dem igen.</small>
 </section>
-<div class="grid">
-<section><h2>Daglig kopia</h2>
-<form method="post" style="margin:12px 0">
-<input type="hidden" name="token" value="{{token}}">
-<label>Tid i Stockholm<input type="time" required name="at" value="{{plan[0]}}"></label>
-<label>Spara i dagar<input type="number" min="1" max="365" required name="days" value="{{plan[1]}}"></label>
-<button name="schedule">Spara schema</button></form>
-<p>En kopia per dag i vald mapp när journalen har innehåll. Om servern är avstängd vid vald tid görs ett nytt försök vid start samma dag.</p>
-{% if legacy_plan %}<p>Standard är de 14 senaste automatiska kopiorna. När du sparar schemat börjar lagringstiden räknas i kalenderdagar.</p>{% endif %}
-<p>Efter en lyckad daglig kopia rensas äldre automatiska kopior i den aktiva mappen. Dagens datum räknas som första dagen. Manuella kopior och skyddskopior ligger kvar.</p>
-<form method="post"><input type="hidden" name="token" value="{{token}}"><button class="primary" name="create">Skapa kopia nu</button></form></section>
 <section><h2>Notiser</h2>
 {% for key,label in [('NTFY_URL','ntfy'),('HA_WEBHOOK','Home Assistant')] %}
 <p class="line">{{label}} <b>{{'Av' if key not in channels else 'Leveransfel' if key in failed else 'Aktiverad'}}</b></p>{% endfor %}
-<small>Styrs via miljövariabler. Endast antal öppna frågor och synkfel skickas.</small></section></div>
-<section><h2>Kopior i vald mapp</h2>
-<p class="warn">Filerna är okrypterade och kan innehålla kontonycklar, adresser, originaldokument och hela journalen. Förvara en kopia på en annan skyddad enhet.</p>
-{% for file in files %}
-<details><summary style="display:flex;justify-content:space-between"><b>{{file.date.strftime('%Y-%m-%d %H:%M:%S')}}</b> {{file.kind|capitalize}}</summary>
-<p><a href="{{url_for('download_copy',name=file.name)}}">Ladda ner</a></p>
-<p>Återställning ersätter journalen, inlämningsanteckningar, årshistorik, dokumentarkivet, inkorgen och bevakade adresser för alla år. Kopior från före 0.20.0 saknar inlämningsanteckningar. En äldre kopia utan arkiv ger ett tomt arkiv. En skyddskopia skapas först. Återställda adresser används vid nästa synk.</p>
-<form method="post"><input type="hidden" name="token" value="{{token}}">
-<label>Skriv ÅTERSTÄLL<input name="confirm" required autocomplete="off"></label>
-<button name="restore" value="{{file.name}}">Återställ denna kopia</button></form>
-<details><summary style="display:flex">Reparera bara arkiverade original</summary>
-<p>Kontrollera först att /data/arkiv är rätt monterad. Saknade eller skadade filer hämtas från kopian om innehållet matchar. Om arkivfilen saknas skapas en ny i den aktuella mappen. Journalen behålls.</p>
-<form method="post"><input type="hidden" name="token" value="{{token}}">
-<label>Skriv REPARERA<input name="confirm" required autocomplete="off"></label>
-<button name="repair_archive" value="{{file.name}}">Reparera arkivet</button></form></details>
-</details>
-{% else %}{% if not error %}<p>Inga kopior ännu.</p>{% endif %}{% endfor %}</section>
+<small>Styrs via miljövariabler. Endast antal öppna frågor och synkfel skickas.</small></section>
 </main></body></html>

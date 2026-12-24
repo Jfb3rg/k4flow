@@ -6,9 +6,15 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Utvecklingsplan](ROADMAP.md) · [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.21.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.21.0)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.22.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.22.0)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.22.0
+
+**Inställningar → Säkerhetskopior** har fått provåterställning, valfri kryptering och ett schema för dagar, veckor och månader. Ladda ner en komplett kopia eller hämta dokumenten separat.
+
+[Guide till återställning och kryptering](release-notes/0.22.0.md) · [Dator](docs/kopior.png) · [Mobil](docs/kopior-mobil.png)
 
 ## Nytt i 0.21.0
 
@@ -248,12 +254,12 @@ Välj **Importera Excel eller CSV**. Granska tid, valuta, antal, belopp, avgift 
 
 [Visa sidan med testdata](docs/kopior.png)
 
-Klicka på **Inställningar → Säkerhetskopior** och **Skapa kopia nu**. Med innehåll i journal, inkorg eller bevakningslista skapas en daglig SQLite-kopia i vald mapp (standard `/data/backups`). Schemat kontrolleras varje minut. Standard är midnatt i Stockholm och de 14 senaste automatiska kopiorna. När du sparar ett eget schema väljer du 1–365 kalenderdagar inklusive idag. Först efter en lyckad automatisk kopia rensas äldre automatiska kopior i den aktiva mappen. Schemat ligger i appdata och följer inte med vid återställning av en journalfil. Manuella kopior och skyddskopior ligger kvar. Bevaka ledigt utrymme. Kopiera regelbundet en fil till en annan skyddad enhet. Lokala kopior på samma volym skyddar inte vid diskfel.
+Klicka på **Inställningar → Säkerhetskopior** och **Skapa kopia nu**. Med innehåll i journal, inkorg eller bevakningslista skapas en daglig SQLite-kopia i vald mapp (standard `/data/backups`). Schemat kontrolleras varje minut. Standard är midnatt i Stockholm och de 14 senaste automatiska kopiorna. När du sparar ett eget schema väljer du 1–365 kalenderdagar inklusive idag och valfritt upp till 52 tidigare veckor och 120 tidigare månader. Först efter en lyckad automatisk kopia rensas äldre automatiska kopior i den aktiva mappen. Schemat ligger i appdata och följer inte med vid återställning av en journalfil. Manuella kopior och skyddskopior ligger kvar. Bevaka ledigt utrymme. Kopiera regelbundet en fil till en annan skyddad enhet. Lokala kopior på samma volym skyddar inte vid diskfel.
 
-Kopior är **okrypterade**. De innehåller journalen för alla år, bevakade adresser och publika kontonycklar, inkorg, importkopplingar och kursdata. Tillfälliga importförhandsvisningar, inloggningslösenord och URL:er för notiser ingår inte. Använd endast egna skyddade kopior. Filnamnets SHA-256 upptäcker skadade filer men bevisar inte vem som skapat dem.
+Kopior är **okrypterade som standard**. [Välj kryptering för en kopia eller för alla nya kopior](release-notes/0.22.0.md). De innehåller journalen för alla år, bevakade adresser och publika kontonycklar, inkorg, importkopplingar och kursdata. Tillfälliga importförhandsvisningar, inloggningslösenord och URL:er för notiser ingår inte. Använd endast egna skyddade kopior. Filnamnets SHA-256 upptäcker skadade filer men bevisar inte vem som skapat dem.
 
 1. Vid flytt till en ny installation av samma version lägger du tillbaka en egen kopia med oförändrat filnamn i vald backupmapp, läsbar för UID 99. Skydda katalogen mot andra användare.
-2. Öppna kopian i appen. Skriv ÅTERSTÄLL för att ersätta alla år och tillgångar. Återställning ska göras mellan synkcykler. Använd endast en worker och en container per datakatalog.
+2. Öppna kopian i appen. Välj **Provåterställ** och kontrollera saldon och antal original. Skriv ÅTERSTÄLL för att ersätta alla år och tillgångar. Återställning ska göras mellan synkcykler. Använd endast en worker och en container per datakatalog.
 3. Appen kontrollerar format, kontrollsumma, databasintegritet och journal, skapar en skyddskopia och återställer tabellerna i en transaktion. Vid fel under skrivningen återställs hela transaktionen.
 4. Kontrollera antal, omkostnadsbelopp, K4-utkast och bevakade adresser. Excel-utkastet skapas på nytt. Nästa synk använder återställda adresser med den aktuella installationens tjänster. För att ångra återställningen väljer du skyddskopian.
 

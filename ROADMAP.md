@@ -77,11 +77,11 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 [Årsrapport, Excel, CSV och deklarationspaket](release-notes/0.21.0.md) per tillgång och samlat. Välj original själv. Separat K4-PDF ingår efter klarmarkering. Rapporterna använder samma journal och beräkningar som webben.
 
+## 0.22.0 – säkerhetskopior
+
+[Schema, kryptering och återställningsguide](release-notes/0.22.0.md). Dagliga kopior kan behållas per vecka och månad. Separat provåterställning visar saldon och antal original. Komplett kopia, separat dokumenthämtning och skyddskopior inför större ändringar.
+
 ## Föreslagna etapper
-
-### 0.22.0 – säkerhetskopior
-
-Daglig, veckovis och månadsvis lagring med valbart antal kopior. Kopiera före större ändringar och databasmigrering. Validera och provåterställ separat. Valfri kryptering, separat dokumentbackup, komplett nedladdning och guide för återgång.
 
 ### 0.23.0 – aviseringar
 

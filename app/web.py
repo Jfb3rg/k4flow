@@ -24,7 +24,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import declarations, syncstate, matching, diagnostics, login, edits, archive
+from . import backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -54,15 +54,27 @@ def connect():
         return initialize()
 
 
-def initialize():
-    DB.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB)
+def initialize(location=None):
+    path = DB if location is None else location
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.execute("""CREATE TABLE IF NOT EXISTS events (
       id INTEGER PRIMARY KEY, token TEXT UNIQUE, asset TEXT, stamp TEXT, kind TEXT,
       instant TEXT, atoms INTEGER, original TEXT, currency TEXT, rate TEXT, observed TEXT, sek TEXT, verified INTEGER,
-      cancelled INTEGER DEFAULT 0)""")
+      cancelled INTEGER DEFAULT 0, fee_atoms INTEGER DEFAULT 0, fee_value TEXT DEFAULT '0',
+      source TEXT DEFAULT 'Manuellt', legacy TEXT)""")
     columns = {r[1] for r in conn.execute("PRAGMA table_info(events)")}
+    if location is None and not {"fee_atoms", "fee_value", "source", "legacy"}.issubset(columns):
+        try:
+            backups.before_migration(conn, path, initialize)
+        except (OSError, sqlite3.Error, ValueError, ArithmeticError, TypeError) as exc:
+            conn.close()
+            raise backups.UpgradeBlocked(
+                "Databasuppgraderingen pausades innan journalen ändrades. "
+                "K4Flow kunde inte skapa en skyddskopia. Kontrollera ledigt utrymme, skrivbehörighet, "
+                "monteringen av backupmapp och arkiv samt eventuell lösenfrasfil. Ladda sedan om sidan."
+            ) from exc
     for name, spec in [
         ("fee_atoms", "INTEGER DEFAULT 0"),
         ("fee_value", "TEXT DEFAULT '0'"),
@@ -84,6 +96,11 @@ def initialize():
     return conn
 
 
+@app.errorhandler(backups.UpgradeBlocked)
+def upgrade_blocked(exc):
+    return str(exc), 503
+
+
 @app.get("/health")
 def health():
     if not PASSWORD:
@@ -93,7 +110,7 @@ def health():
             db.execute("BEGIN IMMEDIATE")
             db.rollback()
         return "", 204
-    except (OSError, sqlite3.Error):
+    except (OSError, sqlite3.Error, backups.UpgradeBlocked):
         return "", 503
 
 
@@ -1109,11 +1126,12 @@ def upload():
                                      history=balances.exodus_history(db, coin, records),
                                      analysis=diagnostics.statement(db, coin, records, rows(db, coin)))
                 return render_template("preview.html", checks=checks)
-            db.execute("DELETE FROM previews WHERE created < unixepoch()-1800")
+            if "apply" not in request.form:
+                db.execute("DELETE FROM previews WHERE created < unixepoch()-1800")
             if "apply" in request.form:
                 key = session.get("preview")
                 saved = db.execute(
-                    "SELECT payload FROM previews WHERE id=?", (key,)
+                    "SELECT payload FROM previews WHERE id=? AND created >= unixepoch()-1800", (key,)
                 ).fetchone()
                 if not saved or key != request.form["apply"]:
                     raise ValueError(
@@ -1124,6 +1142,10 @@ def upload():
                     raise ValueError("Originalet är redan importerat.")
                 preview = imports.preview(db, records)
                 if imports.digest(preview) != signature:
+                    raise ValueError("Underlaget ändrades. Läs in filen igen.")
+                backups.protect(db,DB)
+                db.execute("BEGIN IMMEDIATE")
+                if imports.digest(imports.preview(db, records)) != signature:
                     raise ValueError("Underlaget ändrades. Läs in filen igen.")
                 historical = request.form.get("historical")
                 applied,prior = [],None
@@ -1202,7 +1224,8 @@ def copies():
                     dropfolder.configure(db, DB, request.form["import_folder"],request.form.get("folder_archive")=="yes")
                     session["notice"] = "Inställningen för importmappen är sparad."
                 elif "schedule" in request.form:
-                    backups.save_schedule(DB, request.form.get("at", ""), request.form.get("days", ""))
+                    backups.save_schedule(DB, request.form.get("at", ""), request.form.get("days", ""),
+                                          request.form.get("weeks","0"), request.form.get("months","0"))
                     session["notice"] = "Schemat är sparat. Äldre automatiska kopior rensas efter nästa lyckade dagliga kopia."
                 elif "destination" in request.form:
                     try:
@@ -1210,13 +1233,45 @@ def copies():
                     except OSError:
                         raise ValueError("Kan inte skriva till vald mapp. Kontrollera sökväg och rättigheter i Unraid. Valet är oförändrat.")
                     session["notice"] = "Skrivtest godkänt. Nya kopior sparas på vald plats."
+                elif "encryption" in request.form:
+                    with backups.FILES:
+                        backup_crypto.configure(DB, request.form["encryption"])
+                    session["notice"] = "Krypteringsvalet gäller nya kopior. Tidigare kopior är oförändrade."
+                elif "trial" in request.form:
+                    name = request.form["trial"]
+                    count, docs, balances = backups.trial(db, DB, name, request.form.get("phrase", ""))
+                    stamp = datetime.strptime(backups.NAME.fullmatch(name)[2], "%Y%m%d-%H%M%S-%f")
+                    session["notice"] = (
+                        f"Provåterställning godkänd · {stamp:%Y-%m-%d %H:%M:%S} · "
+                        f"{count} {'journalpost' if count==1 else 'journalposter'} · {docs} original · {fmt(balances['BTC'])} BTC · "
+                        f"{fmt(balances['SOL'])} SOL. Din journal är oförändrad."
+                    )
+                elif "documents" in request.form:
+                    name = request.form["documents"]
+                    stream = backups.documents(db, DB, name, request.form.get("phrase", ""))
+                    return send_file(
+                        stream,
+                        mimetype="application/zip",
+                        as_attachment=True,
+                        download_name=f"K4Flow-original-{backups.NAME.fullmatch(name)[2]}.zip",
+                    )
                 elif "repair_archive" in request.form:
-                    if request.form.get("confirm")!="REPARERA":
+                    if request.form.get("confirm") != "REPARERA":
                         raise ValueError("Kontrollera mappen och skriv REPARERA.")
-                    count = backups.repair_archive(db,DB,request.form["repair_archive"])
+                    count = backups.repair_archive(
+                        db, DB, request.form["repair_archive"], request.form.get("phrase", "")
+                    )
                     session["notice"] = f"Arkivet kontrollerat. Reparerade original: {count}."
                 elif "create" in request.form:
-                    backups.create(db, DB)
+                    phrase = request.form.get("phrase", "")
+                    repeat = request.form.get("repeat_phrase", "")
+                    if (phrase or repeat) and backup_crypto.password(phrase) != backup_crypto.password(
+                        repeat
+                    ):
+                        raise ValueError("Lösenfraserna måste vara likadana.")
+                    if request.form.get("create") == "encrypted" and not phrase:
+                        raise ValueError("Ange en lösenfras.")
+                    backups.create(db, DB, phrase=phrase)
                     session["notice"] = "Säkerhetskopian är skapad och kontrollerad."
                 elif "reconcile" in request.form:
                     with db:
@@ -1236,7 +1291,7 @@ def copies():
                     if keep:
                         watch.WAKE.set()
                 elif request.form.get("confirm") == "ÅTERSTÄLL":
-                    backups.restore(db, DB, request.form["restore"])
+                    backups.restore(db, DB, request.form["restore"],request.form.get("phrase",""))
                     GENERATION = secrets.token_hex(16)
                     reset_session()
                     session["export_error"] = not excel.refresh(db, DB)
@@ -1263,10 +1318,17 @@ def copies():
             files = []
             error = error or "Vald backupmapp kan inte läsas. Kontrollera monteringen eller byt plats."
         try:
-            plan = backups.schedule(DB)
+            plan = backups.plan(DB)
         except (ValueError, OSError):
-            plan = ("", "")
+            plan = ("", "", "", "")
             error = error or "Schemat kan inte läsas. Spara ett nytt schema."
+        encrypted = backup_crypto.enabled(DB)
+        key_error = False
+        if encrypted:
+            try:
+                backup_crypto.mounted()
+            except (OSError,ValueError):
+                key_error=True
         failed = []
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='alerts'").fetchone():
             failed = [
@@ -1281,7 +1343,7 @@ def copies():
                 (SELECT COUNT(*) FROM inbox_status WHERE NOT network_only), (SELECT COUNT(*) FROM incomplete WHERE NOT done),
                 (SELECT COUNT(*) FROM watches WHERE addresses!=''),
                 (SELECT COUNT(*) FROM inbox_status WHERE network_only)""").fetchone(),
-            plan=plan,
+            plan=plan, encrypted=encrypted, key_error=key_error,
             legacy_plan=not (DB.parent / ".backup-plan").is_file(),
             market_enabled=dashboard.enabled(),
             sync_seconds=watch.INTERVAL,
@@ -1317,6 +1379,10 @@ def match_history():
         if request.method == "POST":
             keys = request.form.getlist("pair")
             try:
+                if len(keys)>1:
+                    if len(set(keys))!=len(keys) or not set(keys).issubset({r[0] for r in matching.scan(db,asset)["ready"]}):
+                        raise ValueError("Förslagen har ändrats. Inget sparades. Granska igen.")
+                    backups.protect(db,DB)
                 with db:
                     db.execute("BEGIN IMMEDIATE")
                     original_rows = edits.states(db,asset)
@@ -1363,7 +1429,7 @@ def editor():
     asset, year = request.args.get("asset","BTC"), selected_year()
     if asset not in ASSETS:
         abort(400)
-    key = request.args.get("id",type=int)
+    key = request.args.get("id", type=int)
     now = datetime.now(TZ)
     error = preview = None
     with closing(connect()) as db:
@@ -1371,10 +1437,25 @@ def editor():
             try:
                 db.execute("BEGIN IMMEDIATE")
                 rates = session.get("edit_rates", {}) if "confirm" in request.form else {}
-                result = edits.preview(db,asset,edits.states(db,asset),request.form,now,candidates,rates)
+                result = edits.preview(
+                    db, asset, edits.states(db, asset), request.form, now, candidates, rates
+                )
                 if "confirm" in request.form:
                     if request.form["confirm"] != "yes" or result["signature"] != session.get("edit_preview"):
                         raise ValueError(edits.STALE)
+                    if len(result["changes"]) > 1 or request.form.get("action") in (
+                        "batch",
+                        "undo",
+                        "cancel",
+                        "merge",
+                        "split",
+                    ):
+                        db.rollback()
+                        backups.protect(db, DB)
+                        db.execute("BEGIN IMMEDIATE")
+                        result = edits.preview(db,asset,edits.states(db,asset),request.form,now,candidates,rates)
+                        if result["signature"] != session.get("edit_preview"):
+                            raise ValueError(edits.STALE)
                     db.commit()
                     session.pop("edit_preview",None)
                     session.pop("edit_rates",None)

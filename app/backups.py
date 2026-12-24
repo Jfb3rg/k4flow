@@ -5,24 +5,25 @@ import json
 import os
 import re
 import sqlite3
+import shutil
 import tempfile
 import threading
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .ledger import ASSETS, report
-from . import archive
+from . import archive, backup_crypto
 
 TABLES = ("events", "watches", "inbox", "evidence", "receipts", "quotes", "price_retry")
 NEW_TABLES = ("wallets", "incomplete")
 NAME = re.compile(
-    r"k4flow-v[12]-(auto|manuell|skydd)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite"
+    r"k4flow-v[12]-(auto|manuell|skydd)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.(sqlite|k4enc)"
 )
 TZ = ZoneInfo("Europe/Stockholm")
 AUTO_ERROR = False
-FILES = threading.Lock()
+FILES = threading.RLock()
 WORKER = threading.Lock()
 MUTATION = threading.Lock()
 RESETTING = threading.Event()
@@ -30,6 +31,27 @@ RESET_WAIT = 30
 
 
 EXTERNAL = Path("/backups")
+
+
+class UpgradeBlocked(ValueError):
+    pass
+
+
+def work_area(path):
+    return tempfile.TemporaryDirectory(dir=path.parent, prefix=".k4flow-work-")
+
+
+def cleanup(path):
+    # Called once before the single worker starts. Only remove our private
+    # temporary directories, never follow named links or delete backup files.
+    for entry in path.parent.glob(".k4flow-work-*"):
+        if (
+            re.fullmatch(r"\.k4flow-work-[a-z0-9_]{8}", entry.name)
+            and not entry.is_symlink()
+            and entry.is_dir()
+            and entry.stat().st_uid == os.getuid()
+        ):
+            shutil.rmtree(entry)
 
 
 def external_selected(path):
@@ -46,6 +68,8 @@ def destination(path, external):
             raise OSError("Backupmappen saknas")
         return EXTERNAL
     directory = path.parent / "backups"
+    if directory.is_symlink():
+        raise OSError("Kontrollera backupmappen.")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     return directory
 
@@ -85,9 +109,10 @@ def listing(path):
         if m and not p.is_symlink() and p.is_file():
             try:
                 dt = datetime.strptime(m[2], "%Y%m%d-%H%M%S-%f")
-            except ValueError:
+                size=p.stat().st_size
+            except (ValueError,FileNotFoundError):
                 continue
-            entries.append(dict(name=p.name, kind=m[1], date=dt))
+            entries.append(dict(name=p.name, kind=m[1], date=dt, encrypted=m[4]=="k4enc", size=size))
     return sorted(entries, key=lambda r: r["date"], reverse=True)
 
 
@@ -192,20 +217,61 @@ def validate_plan(at, days):
     return at, int(days)
 
 
-def schedule(path):
+def limits(weeks, months):
+    if (
+        not all(re.fullmatch(r"[0-9]{1,3}", v) for v in (weeks, months))
+        or int(weeks) > 52
+        or int(months) > 120
+    ):
+        raise ValueError("Välj 0–52 veckor och 0–120 månader.")
+    return int(weeks), int(months)
+
+
+def plan(path):
     try:
-        raw = (path.parent / ".backup-plan").read_text()
+        fields = (path.parent / ".backup-plan").read_text().split(",")
     except FileNotFoundError:
-        return "00:00", 14
-    at, _, days = raw.partition(",")
-    return validate_plan(at, days)
+        return "00:00", 14, 0, 0
+    if len(fields) == 2:
+        fields.extend(("0", "0"))
+    if len(fields) != 4:
+        raise ValueError("Kontrollera schemat.")
+    return (*validate_plan(*fields[:2]), *limits(*fields[2:]))
 
 
-def save_schedule(path, at, days):
+def schedule(path):
+    return plan(path)[:2]
+
+
+def expired_entries(previous, today, days, weeks, months):
+    # The current day already represents its week and month. Keep one
+    # representative from each of the requested preceding calendar periods.
+    monday = today - timedelta(days=today.weekday())
+    seen_weeks, seen_months = set(), set()
+    for entry in previous:
+        day = entry["date"].date()
+        if day >= today or entry["kind"] != "auto":
+            continue
+        week = (monday - day).days
+        week = (week + 6) // 7
+        month = (today.year - day.year) * 12 + today.month - day.month
+        retain = (
+            (today - day).days < days
+            or (0 < week <= weeks and week not in seen_weeks)
+            or (0 < month <= months and month not in seen_months)
+        )
+        seen_weeks.add(week)
+        seen_months.add(month)
+        if not retain:
+            yield entry
+
+
+def save_schedule(path, at, days, weeks="0", months="0"):
     at, keep = validate_plan(at, days)
+    w, m = limits(weeks, months)
     with FILES:
         with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as tmp:
-            tmp.write(f"{at},{keep}")
+            tmp.write(f"{at},{keep},{w},{m}")
         try:
             os.replace(tmp.name, path.parent / ".backup-plan")
         finally:
@@ -227,30 +293,52 @@ def start_timer(connect, path):
     threading.Thread(target=tick, name="daily-backup", daemon=True).start()
 
 
-def create(db, path, kind="manuell"):
+def create(db, path, kind="manuell", *, phrase=""):
     with FILES:
         now = datetime.now(TZ)
         if kind == "auto":
-            at, keep = schedule(path)
+            at, keep, weeks, months = plan(path)
             if now.strftime("%H:%M") < at:
                 return
             previous = [r for r in listing(path) if r["kind"] == "auto"]
-            if previous and previous[0]["date"].date() == now.date():
+            if any(entry["date"].date() == now.date() for entry in previous):
                 return
             if not any(
                 db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()
-                for t in ("events", "watches", "inbox", "incomplete", "year_marks", "year_activity", "originals")
+                for t in (
+                    "events",
+                    "watches",
+                    "inbox",
+                    "incomplete",
+                    "year_marks",
+                    "year_activity",
+                    "originals",
+                )
             ):
                 return
-        with tempfile.TemporaryDirectory(dir=folder(path)) as tmp:
-            part = Path(tmp) / "snapshot"
+        if db.in_transaction:
+            raise ValueError("Vänta tills journalen har sparats.")
+        secret = (
+            backup_crypto.password(phrase)
+            if phrase
+            else backup_crypto.mounted() if backup_crypto.enabled(path) else None
+        )
+        target = folder(path)
+        # Keep plaintext off the external volume when encryption is active.
+        with tempfile.TemporaryDirectory(dir=target) as tmp, work_area(path) as local:
+            stage = Path(tmp)
+            part = (Path(local) if secret else stage) / "snapshot"
             with closing(sqlite3.connect(part)) as copy:
                 copy.row_factory = sqlite3.Row
+                # The copied journal pins the list of content hashes. Each
+                # original is verified against that list, without holding a
+                # read lock on the live journal throughout the archive scan.
                 db.backup(copy)
-                archive.snapshot(db,copy)
+                archive.snapshot(db, copy)
                 copy.execute("PRAGMA secure_delete=ON")
                 copy.execute("DELETE FROM previews")
                 from . import syncstate
+
                 for table in syncstate.TEMP:
                     copy.execute(f"DELETE FROM {table}")
                 copy.execute("UPDATE sync_control SET queued=0")
@@ -259,81 +347,109 @@ def create(db, path, kind="manuell"):
                 copy.commit()
                 copy.execute("VACUUM")
                 validate(copy, db)
+            suffix = "sqlite"
+            if secret:
+                encrypted = stage / "encrypted"
+                backup_crypto.encrypt(part, encrypted, secret)
+                verified = Path(local) / "verify"
+                backup_crypto.decrypt(encrypted, verified, secret)
+                if checksum(part) != checksum(verified):
+                    raise ValueError("Kunde inte verifiera den krypterade kopian.")
+                part, suffix = encrypted, "k4enc"
             part.chmod(0o600)
-            name = f"k4flow-v2-{kind}-{now:%Y%m%d-%H%M%S-%f}-{checksum(part)}.sqlite"
-            os.replace(part, folder(path) / name)
+            name = f"k4flow-v2-{kind}-{now:%Y%m%d-%H%M%S-%f}-{checksum(part)}.{suffix}"
+            with part.open("rb") as saved:
+                os.fsync(saved.fileno())
+            os.replace(part, target / name)
         if kind == "auto":
-            # Keep the pre-0.5 count policy until the user saves a day limit.
-            by_age = (path.parent / ".backup-plan").is_file()
-            for rank, old in enumerate(previous, 1):
-                expired = (now.date() - old["date"].date()).days >= keep
-                if (by_age and expired) or (not by_age and rank >= keep):
-                    (folder(path) / old["name"]).unlink(missing_ok=True)
+            expired = (
+                expired_entries(previous, now.date(), keep, weeks, months)
+                if (path.parent / ".backup-plan").is_file()
+                else previous[keep - 1 :]
+            )
+            for old in expired:
+                (target / old["name"]).unlink(missing_ok=True)
         return name
 
 
-def repair_archive(db,path,name):
-    with FILES:
-        file = checked(path,name)
-        with closing(sqlite3.connect(file.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as copy:
-            copy.row_factory=sqlite3.Row
-            copy.execute("PRAGMA trusted_schema=OFF")
-            validate(copy,db)
-            with db:
-                db.execute("BEGIN IMMEDIATE")
-                return archive.repair(db,copy)
-
-
-def restore(db, path, name):
-    from . import dropfolder
-    if not WORKER.acquire(False):
-        raise ValueError("Bakgrundsarbete pågår. Försök igen om en stund.")
-    try:
+@contextmanager
+def opened(db, path, name, phrase=""):
+    with FILES, work_area(path) as tmp:
         file = checked(path, name)
-        with closing(
-            sqlite3.connect(file.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
-        ) as copy:
+        if name.endswith(".k4enc"):
+            plain = Path(tmp) / "copy"
+            backup_crypto.decrypt(
+                file, plain, backup_crypto.password(phrase) if phrase else backup_crypto.mounted()
+            )
+            file = plain
+        with closing(sqlite3.connect(file.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)) as copy:
             copy.row_factory = sqlite3.Row
             copy.execute("PRAGMA trusted_schema=OFF")
             validate(copy, db)
+            yield copy
+
+
+def repair_archive(db, path, name, phrase=""):
+    with opened(db, path, name, phrase) as copy, db:
+        db.execute("BEGIN IMMEDIATE")
+        return archive.repair(db, copy)
+
+
+def install(db, copy, *, trial=False):
+    from . import dropfolder
+
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM previews")
+        from . import syncstate
+
+        paused = set(db.execute("SELECT asset,account FROM sync_control WHERE paused").fetchall())
+        for table in (*syncstate.TEMP, "sync_control"):
+            db.execute(f"DELETE FROM {table}")
+        db.execute("DELETE FROM wallet_moves")
+        db.execute("DELETE FROM last_reset")
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='alerts'").fetchone():
+            db.execute("DELETE FROM alerts")
+        version = copy.execute("PRAGMA user_version").fetchone()[0]
+        if not trial:
+            dropfolder.reset(db)
+        archive.clear(db)
+        db.execute("DELETE FROM cash_charges")
+        db.execute("DELETE FROM year_activity")
+        db.execute("DELETE FROM year_marks")
+        db.execute("DELETE FROM revisions")
+        db.execute("DELETE FROM event_notes")
+        for table in TABLES + NEW_TABLES + optional_tables(copy):
+            db.execute(f"DELETE FROM {table}")
+            if version == 1 and table in NEW_TABLES:
+                continue
+            rows = copy.execute(f"SELECT * FROM {table}")
+            params = ",".join("?" for _ in rows.description)
+            if table == "events" and "legacy" not in [c[0] for c in rows.description]:
+                params += ",NULL"
+            db.executemany(f"INSERT INTO {table} VALUES ({params})", rows)
+        # Restoring a pre-pause snapshot must not silently restart requests.
+        from .wallets import field
+
+        restored = {
+            (a, field(spec))
+            for a, raw in db.execute("SELECT asset,addresses FROM watches")
+            for spec in raw.split()
+        }
+        db.executemany(
+            "INSERT OR REPLACE INTO sync_control VALUES(?,?,1,0)",
+            [tuple(r) for r in paused if tuple(r) in restored],
+        )
+        archive.restore_files(db, copy)
+
+
+def restore(db, path, name, phrase=""):
+    if not WORKER.acquire(False):
+        raise ValueError("Bakgrundsarbete pågår. Försök igen om en stund.")
+    try:
+        with opened(db, path, name, phrase) as copy:
             create(db, path, "skydd")
-            with db:
-                db.execute("BEGIN IMMEDIATE")
-                db.execute("DELETE FROM previews")
-                from . import syncstate
-                paused=set(db.execute("SELECT asset,account FROM sync_control WHERE paused").fetchall())
-                for table in (*syncstate.TEMP,"sync_control"):
-                    db.execute(f"DELETE FROM {table}")
-                db.execute("DELETE FROM wallet_moves")
-                db.execute("DELETE FROM last_reset")
-                if db.execute(
-                    "SELECT 1 FROM sqlite_master WHERE name='alerts'"
-                ).fetchone():
-                    db.execute("DELETE FROM alerts")
-                version = copy.execute("PRAGMA user_version").fetchone()[0]
-                dropfolder.reset(db)
-                archive.clear(db)
-                db.execute("DELETE FROM cash_charges")
-                db.execute("DELETE FROM year_activity")
-                db.execute("DELETE FROM year_marks")
-                db.execute("DELETE FROM revisions")
-                db.execute("DELETE FROM event_notes")
-                for table in TABLES + NEW_TABLES + optional_tables(copy):
-                    db.execute(f"DELETE FROM {table}")
-                    if version == 1 and table in NEW_TABLES:
-                        continue
-                    rows = copy.execute(f"SELECT * FROM {table}")
-                    params = ",".join("?" for _ in rows.description)
-                    if table == "events" and "legacy" not in [c[0] for c in rows.description]:
-                        params += ",NULL"
-                    db.executemany(f"INSERT INTO {table} VALUES ({params})", rows)
-                # Restoring a pre-pause snapshot must not silently restart requests.
-                from .wallets import field
-                restored={(a,field(spec)) for a,raw in db.execute("SELECT asset,addresses FROM watches")
-                          for spec in raw.split()}
-                db.executemany("INSERT OR REPLACE INTO sync_control VALUES(?,?,1,0)",
-                               [tuple(r) for r in paused if tuple(r) in restored])
-                archive.restore_files(db,copy)
+            install(db, copy)
     finally:
         WORKER.release()
 
@@ -371,3 +487,77 @@ def reset(db, path, keep_wallets):
         RESETTING.clear()
         if acquired:
             WORKER.release()
+
+
+def protect(db, path):
+    try:
+        create(db, path, "skydd")
+    except (OSError, sqlite3.Error, ValueError, ArithmeticError, TypeError) as exc:
+        raise ValueError(
+            "Ingen ändring gjordes. Kontrollera backupmappen, krypteringen och dokumentarkivet. Skyddskopian kunde inte skapas."
+        ) from exc
+
+
+def before_migration(db, path, initialize):
+    """Upgrade an isolated copy first. Keep the original untouched on failure."""
+    # The clone must see the same sibling arkiv/ directory for read-only snapshotting.
+    with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
+        with closing(sqlite3.connect(tmp.name)) as clone:
+            db.backup(clone)
+        with closing(initialize(Path(tmp.name))) as upgraded:
+            protect(upgraded, path)
+
+
+def trial(db, path, name, phrase=""):
+    from .web import initialize
+
+    with opened(db, path, name, phrase) as copy, work_area(path) as tmp:
+        location = Path(tmp) / "journal.sqlite"
+        with closing(initialize(location)) as target:
+            install(target, copy, trial=True)
+        with closing(initialize(location)) as restored:
+            if restored.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise ValueError("Provåterställningen misslyckades.")
+            docs = 0
+            for (key,) in restored.execute("SELECT digest FROM originals"):
+                archive.read(restored, key)
+                docs += 1
+            balances = {}
+            for asset in ASSETS:
+                events = restored.execute(
+                    "SELECT * FROM events WHERE asset=? AND cancelled=0 ORDER BY instant,id", (asset,)
+                )
+                balances[asset] = report(events, 9999)["qty"]
+            count = restored.execute("SELECT count(*) FROM events WHERE NOT cancelled").fetchone()[0]
+            return count, docs, balances
+
+
+def documents(db, path, name, phrase=""):
+    from zipfile import ZipFile, ZIP_DEFLATED
+    from .reports import path_for
+
+    result = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
+    try:
+        with opened(db, path, name, phrase) as copy, ZipFile(result, "w", compression=ZIP_DEFLATED) as z:
+            if "originals" not in optional_tables(copy):
+                raise ValueError("Den här kopian saknar dokumentarkiv.")
+            index = []
+            for row in copy.execute("SELECT * FROM originals ORDER BY saved,digest"):
+                entry = dict(row)
+                key = row["digest"]
+                entry["file"] = path_for(len(index) + 1, row["name"])
+                data = copy.execute("SELECT data FROM original_bytes WHERE digest=?", (key,)).fetchone()[0]
+                z.writestr(entry["file"], data)
+                entry["links"] = [
+                    dict(r)
+                    for r in copy.execute("SELECT kind,ref FROM original_links WHERE digest=?", (key,))
+                ]
+                index.append(entry)
+            if not index:
+                raise ValueError("Kopian innehåller inga sparade original.")
+            z.writestr("Dokumentregister.json", json.dumps(index, ensure_ascii=False, indent=2))
+        result.seek(0)
+        return result
+    except BaseException:
+        result.close()
+        raise

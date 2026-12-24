@@ -1,0 +1,65 @@
+{% macro token_field() %}<input type="hidden" name="token" value="{{token}}">{% endmacro %}
+{% macro unlock(f) %}
+{% if f.encrypted %}<label>Lösenfras för kopian<input type="password" name="phrase" maxlength="512" autocomplete="off" placeholder="Tomt för nyckelfil"></label>{% endif %}
+{% endmacro %}
+<section id="backups">
+<div class="line"><h2>Säkerhetskopior</h2><a href="#saved">Sparade kopior · {{files|length}}</a></div>
+<p>Journal, plånböcker, årshistorik och sparade original för alla år. Inloggning och serverinställningar hanteras separat.</p>
+{% if key_error %}<p class="loss" role="alert">Lösenfrasfilen kan inte läsas. Kontrollera /run/secrets/k4flow_backup i Unraid. Automatisk kopiering och skyddskopiering är stoppade.</p>{% endif %}
+{% if files %}<p>Senaste kopian · <b>{{files[0].date.strftime('%Y-%m-%d %H:%M')}}</b> · {{'Krypterad' if files[0].encrypted else 'Okrypterad'}}</p>{% endif %}
+<form method="post">{{token_field()}}<button class="primary" name="create">Skapa kopia nu</button>
+<small>{{'Ny kopia krypteras med monterad lösenfras' if encrypted else 'Ny kopia blir okrypterad'}} · <a href="#storage">Välj lagringsplats</a></small></form>
+<details><summary>Skapa kopia med egen lösenfras</summary>
+<p>Gäller enbart denna kopia. Spara lösenfrasen separat. K4Flow kan inte återskapa den. Använd HTTPS eller ett isolerat nät.</p>
+<form method="post" autocomplete="off">{{token_field()}}
+<label>Minst 16 tecken<input required type="password" name="phrase" minlength="16" maxlength="512" autocomplete="new-password"></label>
+<label>Upprepa lösenfrasen<input required type="password" name="repeat_phrase" minlength="16" maxlength="512" autocomplete="new-password"></label>
+<button name="create" value="encrypted">Skapa krypterad kopia</button></form></details>
+<details><summary>Automatisk kryptering · {{'På' if encrypted else 'Av'}}</summary>
+<p>Montera en läsbar textfil med en unik lösenfras på 16–512 tecken som <code>/run/secrets/k4flow_backup</code> i Unraid. Spara även lösenfrasen utanför servern.</p>
+<p>Valet gäller nya dagliga, manuella och skyddande kopior. Om filen saknas avbryts kopieringen. Behåll gamla lösenfraser för tidigare kopior.</p>
+<form method="post">{{token_field()}}<button name="encryption" value="{{'off' if encrypted else 'on'}}">{{'Stäng av kryptering av nya kopior' if encrypted else 'Kontrollera filen och aktivera'}}</button></form></details>
+</section>
+<div class="grid" style="margin-top:16px">
+<section><h2>Automatiskt schema</h2>
+<p>En kopia per dag när journalen har innehåll. Välj hur länge du vill spara dem.</p>
+<form method="post" class="schedule">{{token_field()}}
+<label>Tid i Stockholm<input type="time" required name="at" value="{{plan[0]}}"></label>
+<label>Antal dagar<input type="number" min="1" max="365" required name="days" value="{{plan[1]}}"></label>
+<label>Tidigare veckor<input type="number" min="0" max="52" required name="weeks" value="{{plan[2]}}"></label>
+<label>Tidigare månader<input type="number" min="0" max="120" required name="months" value="{{plan[3]}}"></label>
+<button name="schedule">Spara schema</button></form>
+<p>Den senaste kopian per vald tidigare kalendervecka och månad sparas extra. Ange 0 för att stänga av. Samma fil kan täcka flera perioder.</p>
+{% if legacy_plan %}<p>Standard är de 14 senaste automatiska kopiorna. När du sparar schemat börjar lagringstiden räknas i kalenderdagar.</p>{% endif %}
+<small>Äldre automatiska kopior rensas först efter en lyckad daglig kopia i vald mapp. Manuella kopior och skyddskopior ligger kvar.</small>
+</section>
+<section><h2>Så återställer du</h2>
+<ol><li>Ladda ner en komplett kopia till en annan enhet. Behåll filnamnet.</li>
+<li>På en ny server lägger du tillbaka filen i vald backupmapp och öppnar Inställningar igen.</li>
+<li>Öppna kopian nedan. Välj <b>Provåterställ</b> och kontrollera antal och saldon. Testet använder en tillfällig, separat journal.</li>
+<li>För att ersätta din journal öppnar du <b>Återställ hela journalen</b> och bekräftar. En skyddskopia skapas först.</li></ol>
+<p>Vid problem kan du återställa skyddskopian från före ändringen. Kontrollera bevakningarna och aktivera importmappen igen vid behov.</p>
+<small>För en krypterad kopia anger du lösenfrasen eller lämnar fältet tomt för att använda den monterade filen. Dokumentens ZIP-fil kan bara användas för att hämta original.</small>
+</section></div>
+<section id="saved"><div class="line"><h2>Kopior i vald mapp</h2><small>Totalt {{files|sum(attribute="size")|filesizeformat(true)}}</small></div>
+<p class="warn">Skydda dina nedladdningar. De kan innehålla kontonycklar, adresser och privata original.</p>
+{% for file in files %}
+<details class="backup-row"><summary><b>{{file.date.strftime('%Y-%m-%d %H:%M:%S')}}</b>
+<span>{{{'auto':'Automatisk','skydd':'Skyddskopia','manuell':'Manuell'}[file.kind]}}</span>
+<span>{{'Krypterad' if file.encrypted else 'Okrypterad'}} · {{file.size|filesizeformat(true)}}</span></summary>
+<p><a href="{{url_for('download_copy',name=file.name)}}">Ladda ner komplett kopia</a></p>
+<form method="post">{{token_field()}}{{unlock(file)}}<button class="primary" name="trial" value="{{file.name}}">Provåterställ</button>
+<button name="documents" value="{{file.name}}">Ladda ner original · okrypterad ZIP</button></form>
+<small>Provåterställningen kontrollerar fil, journal och dokument utan att ändra dina uppgifter.</small>
+<details><summary>Återställ hela journalen</summary>
+<p>Alla års journaler, inlämningsanteckningar, årshistorik, dokumentarkiv, inkorg och bevakningar ersätts. Uppgifter som saknas i äldre kopior försvinner. Återställda adresser används vid nästa synk.</p>
+<form method="post">{{token_field()}}{{unlock(file)}}
+<label>Skriv ÅTERSTÄLL<input name="confirm" required autocomplete="off"></label>
+<button name="restore" value="{{file.name}}">Återställ denna kopia</button></form></details>
+<details><summary>Reparera bara arkiverade original</summary>
+<p>Kontrollera först att /data/arkiv är rätt monterad. Saknade eller skadade filer hämtas från kopian om innehållet matchar. Journalen behålls.</p>
+<form method="post">{{token_field()}}{{unlock(file)}}
+<label>Skriv REPARERA<input name="confirm" required autocomplete="off"></label>
+<button name="repair_archive" value="{{file.name}}">Reparera arkivet</button></form></details>
+</details>
+{% else %}{% if not error %}<p>Inga kopior ännu.</p>{% endif %}{% endfor %}</section>
