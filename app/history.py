@@ -102,8 +102,15 @@ def chart(charts, quotes):
                 break
             price, day = quotes[coin, index+1]
             total += qty*price
-        values.append(dict(month=bar["month"], value=money(total) if total is not None else None, day=day))
+        value = money(total) if total is not None else None
+        cost = bar.get("cost")
+        values.append(dict(month=bar["month"], value=value, day=day, invested=bar.get("invested"), cost=cost,
+                           unrealized=value-cost if value is not None and cost is not None else None))
     peak = max((x["value"] or 0 for x in values), default=0) or 1
+    # One scale for all three series, so their heights can be compared.
+    shared = max((x[k] or 0 for x in values for k in ("value", "invested", "cost")), default=0) or 1
     for row in values:
         row["height"] = float((row["value"] or 0)*100/peak)
+        for key, name in (("value", "compare_height"), ("invested", "invested_height"), ("cost", "cost_height")):
+            row[name] = float((row[key] or 0)*100/shared)
     return values

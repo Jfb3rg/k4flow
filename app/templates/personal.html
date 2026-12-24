@@ -1,0 +1,15 @@
+<details class="personal" id="personal">
+<summary>{{'Anpassa översikten' if layout else 'Startsida och färger'}}</summary>
+<div class="choices">
+<label>Startsida<select data-pref="start"><option value="">Journal</option><option value="overview">Översikt</option></select></label>
+<label>Accentfärg<select data-pref="accent">
+<option value="">Följ temat</option><option value="amber">Bärnsten</option><option value="blue">Isblå</option><option value="mint">Mint</option><option value="violet">Lavendel</option><option value="rose">Rosa</option>
+</select></label></div>
+<small>Valen sparas i den här webbläsaren. Startsidan gäller när du öppnar grundadressen. Knappen Dölj täcker skärmen.</small>
+<p role="alert" hidden id="local-notice">Webbläsaren kunde inte spara valet.</p>
+{% if layout %}
+<h3>Visa och flytta kort</h3>
+<div id="card-list"></div>
+<button id="reset-layout" type="button">Återställ korten</button>
+{% else %}<p><a href="/oversikt?year={{year}}#personal">Anpassa översikten</a></p>{% endif %}
+</details>

@@ -5,6 +5,7 @@
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?year={{year}}" class="push">Till journalen</a>{% include 'theme.html' %}</header>
 <main>
 <h1 style="margin:22px 0">Inställningar</h1>
+{% include "personal.html" %}
 {% if notice %}<p role="status" class="ok">{{notice}}</p>{% endif %}
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 <section style="margin-bottom:16px"><details><summary style="display:flex;gap:12px;flex-wrap:wrap"><b>Byt användarnamn</b> · {{username}}</summary>

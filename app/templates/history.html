@@ -1,13 +1,15 @@
 {% if bars %}
-<small>Marknadsvärde vid månadsskifte · SEK</small>
-<div class="plot">
+<div class="legend"><span class="key">Marknad</span><span class="key SOL">Totala köp</span><span class="key basis">Omkostnad kvar</span></div>
+<div class="plot combined">
 {% for b in bars %}
-{% set label=b.month ~ ' · ' ~ ((b.value|fmt(2)) ~ ' kr' if b.value is not none else 'Kurs saknas') ~ (' · EUR/SEK ' ~ b.day if b.day and b.value is not none else '') %}
+{% set label=b.month ~ ' · ' ~ ('Marknad ' ~ (b.value|fmt(2)) ~ ' kr' if b.value is not none else 'Kurs saknas') ~ ' · Köp ' ~ b.invested|fmt(2) ~ ' kr · Omkostnad ' ~ b.cost|fmt(2) ~ ' kr' ~ (' · Orealiserat ' ~ b.unrealized|fmt(2) ~ ' kr' if b.unrealized is not none else '') ~ (' · EUR/SEK ' ~ b.day if b.day and b.value is not none else '') %}
 <button class="column" aria-label="{{label}}" aria-pressed="{{'true' if loop.last else 'false'}}">
-{% if b.value is none %}<strong>?</strong>{% else %}<span style="bottom:0;height:{{b.height}}%"></span>{% endif %}
+{% if b.value is none %}<strong title="Kurs saknas">?</strong>{% else %}<span style="height:{{b.compare_height}}%"></span>{% endif %}
+<span class="purchase" style="height:{{b.invested_height}}%"></span><span class="basis" style="height:{{b.cost_height}}%"></span>
 <small>{{b.month}}</small></button>
 {% endfor %}
 </div>
 <output></output>
-<small>Binance i EUR · Sista tillgängliga kurs från Riksbanken inom sju dagar. Förändringar inkluderar köp och sälj.</small>
+<small>SEK vid månadsskifte. Totala köp från journalens början, utan startsaldo och utan avdrag för sälj. Orealiserat resultat är marknadsvärdet minus kvarvarande omkostnad.</small>
+<p><small>Binance i EUR · Sista tillgängliga kurs från Riksbanken inom sju dagar. Frågetecken betyder att kurs saknas.</small></p>
 {% else %}<p>Inga avslutade månader med aktiverade marknadspriser.</p>{% endif %}

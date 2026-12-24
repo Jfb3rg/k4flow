@@ -14,3 +14,12 @@
 </div>
 <small>CoinGecko · Svensk tid · Uppdateras var femte minut. Kurser äldre än 15 minuter visas inte.</small>
 {% if market.total is none %}<p class="warn">En kurs saknas. Totalt marknadsvärde och orealiserat resultat visas när alla innehav har en kurs.</p>{% endif %}
+{% if market.total and market.total>0 %}
+<section class="allocation">
+<div class="ring" style="--btc:{{market.coins.BTC.share}}%" aria-hidden="true"></div>
+<div><h2>Fördelning efter marknadsvärde</h2>
+{% for coin,x in market.coins.items() %}
+<div class="line"><span class="key {{coin}}">{{coin}}</span><b>{{x.share|fmt(1)}} %</b></div>
+{% endfor %}</div>
+</section>
+{% endif %}

@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Utvecklingsplan](ROADMAP.md) · [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.15.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.15.0)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.16.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.16.0)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.16.0
+
+Välj **Översikt → Anpassa översikten** för att välja startsida, flytta kort och ändra accentfärg. Under **Utveckling → Jämför värde** ser du totala köp, marknadsvärde och kvarvarande omkostnad. [Guide](release-notes/0.16.0.md) · [Diagram med påhittade affärer och kurser](docs/utveckling.png)
 
 ## Nytt i 0.15.0
 

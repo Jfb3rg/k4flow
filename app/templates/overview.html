@@ -10,27 +10,23 @@
 <nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}" aria-current="true">Översikt</a>
 <form class="push"><label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
 <main>
-<div class="line"><b>Saldoavstämning · {{year}}</b>{% for c in ['BTC','SOL'] %}<a href="/avstamning?asset={{c}}&year={{year}}">{{c}} · Visa historik</a>{% endfor %}</div>
+{% set layout=true %}{% include 'personal.html' %}
+<div class="line balance-links"><b>Saldoavstämning · {{year}}</b>{% for c in ['BTC','SOL'] %}<a href="/avstamning?asset={{c}}&year={{year}}">{{c}} · Visa historik</a>{% endfor %}</div>
 {% if auto_error %}<p role="alert" class="loss">Automatisk säkerhetskopiering misslyckades. Kontrollera backupplatsen.</p>{% endif %}
+<div id="deck">
+<div data-card="market" data-title="Marknad och fördelning" {{'hidden' if year!=current}}>
 {% if year==current %}
 {% if enabled %}<div id="market" aria-live="polite">Hämtar marknadsvärde…</div>
 {% else %}<p>Marknadspriser är avstängda i Unraid.</p>{% endif %}
 {% endif %}
-{% if year==current %}
-{% from 'wallets.html' import balances %}
-<section style="margin-top:16px"><div class="line"><h2>Mina plånböcker</h2><a class="primary" href="/planbocker">Lägg till eller ändra</a><a href="/?asset=BTC#watch">BTC</a><a href="/?asset=SOL#watch">SOL</a></div>
-{% from 'balance.html' import compare %}
-{% for coin,items in groups.items() %}
-{% if comparisons[coin] %}<h3>Saldoavstämning · {{coin}}</h3>
-{{balances(coin,items)}}
-{{compare(coin, comparisons[coin], 'Bevakade plånböcker')}}
-{% endif %}{% endfor %}
-<p><small>Bekräftade saldon från nätverket vid angiven tid för namngivna adresser. Journalen och K4 bygger på dina bokförda transaktioner.</small></p></section>
-{% endif %}
-<div class="panels">
-<section>
-<div class="line"><h1>Utveckling · {{year}}</h1>
-<label>Visa <select id="measure">{% for chart in charts %}<option value="{{chart.key}}">{{chart.title}}</option>{% endfor %}{% if enabled %}<option value="market">Marknadsvärde</option>{% endif %}</select></label></div>
+</div>
+<section data-card="chart" data-title="Utveckling" class="panels" id="trends">
+<div class="line"><h1>Utveckling · {{year}}</h1><button id="full-privacy">Dölj</button><button id="enlarge" aria-haspopup="dialog">Helskärm ⤢</button></div>
+<div class="filters">
+<label>Diagram<select id="measure">{% for chart in charts %}<option value="{{chart.key}}">{{chart.title}}</option>{% endfor %}{% if enabled %}<option value="market">Jämför värde</option>{% endif %}</select></label>
+<label>Period<select id="period"><option value="12">Hela året</option><option value="6">Senaste 6 mån</option><option value="3">Senaste 3 mån</option>
+{% for q in range(4) if q*3 < charts[0].bars|length %}<option value="q{{q+1}}">Kvartal {{q+1}}</option>{% endfor %}</select></label>
+</div>
 {% for chart in charts %}
 <div data-chart="{{chart.key}}" {{'hidden' if not loop.first}}>
 <small>{{'Realiserat per månad' if chart.key=='result' else 'Kvarvarande omkostnad' if chart.key=='cost' else 'Innehav'}} · {{chart.unit}}</small>
@@ -46,9 +42,10 @@
 </div>
 {% endfor %}
 {% if enabled %}<div data-chart="market" data-year="{{year}}" hidden>Hämtar månadskurser…</div>{% endif %}
-<small>Välj månad för exakt värde. Marknadsvärde visas för avslutade månader.</small>
+<small>Perioden gäller valt år. Välj månad för exakt värde. Marknadsvärde visas för avslutade månader.</small>
+
 </section>
-<section class="year">
+<section class="year" data-card="annual" data-title="Årsrapport">
 <h2>Årsrapport · {{year}}</h2>
 <small>Realiserat resultat i SEK</small>
 {% set result=portfolio.values()|sum(attribute='result') %}
@@ -57,23 +54,46 @@
 <div class="line"><b>{{coin}}</b><span>{{d.result|fmt(2)}} kr</span></div>
 <small>Saldo {{d.qty|fmt}} {{coin}} · Omkostnad {{d.cost|fmt(2)}} kr</small>
 {% endfor %}
+<div class="line"><span>Totala köp hittills</span><strong>{{charts[0].bars[-1].invested|fmt(2)}} kr</strong></div>
+<small>Alla år till och med {{year}}. Exklusive startsaldo, före sälj.</small>
 <a class="primary" href="/utkast.xlsx?year={{year}}">Hämta Excel · {{year}}</a>
 <small>Preliminärt underlag från journalen. Marknadspriser ingår inte.</small>
+
 </section>
-</div>
-{% include "charges.html" %}
-{% include "tax.html" %}
-{% include "year.html" %}
-<section style="margin-bottom:16px">
+<section data-card="wallets" data-title="Mina plånböcker" {{'hidden' if year!=current}}>
+{% if year==current %}
+{% from 'wallets.html' import balances %}
+<div class="line"><h2>Mina plånböcker</h2><a class="primary" href="/planbocker?year={{year}}">Lägg till eller ändra</a><a href="/?asset=BTC&year={{year}}&scope=year#watch">BTC</a><a href="/?asset=SOL&year={{year}}&scope=year#watch">SOL</a></div>
+{% from 'balance.html' import compare %}
+{% for coin,items in groups.items() %}
+{% if comparisons[coin] %}<h3>Saldoavstämning · {{coin}}</h3>
+{{balances(coin,items)}}
+{% if comparisons[coin].total and not comparisons[coin].error %}
+<h3>Andel av bevakat {{coin}}-saldo</h3>
+{% for item in items %}
+{% set percent=item.balance*100/comparisons[coin].total %}
+<div class="line"><span>{{item.name}}</span><b>{{percent|fmt(1)}} %</b></div>
+<div class="track"><i style="width:{{percent}}%"></i></div>
+{% endfor %}
+{% endif %}
+{{compare(coin, comparisons[coin], 'Bevakade plånböcker')}}
+{% endif %}{% endfor %}
+<p><small>Bekräftade saldon från nätverket vid angiven tid för namngivna adresser. Journalen och K4 bygger på dina bokförda transaktioner.</small></p>{% endif %}</section>
+<div data-card="fees" data-title="Avgifter">{% include "charges.html" %}</div>
+<div data-card="tax" data-title="Skatteöversikt">{% include "tax.html" %}</div>
+<div data-card="status" data-title="Årsstatus">{% include "year.html" %}</div>
+<section data-card="check" data-title="Deklarationskontroll">
 <h2>Deklarationskontroll · {{year}}</h2>
 <small>Journalen för valt år och öppna frågor fram till årsskiftet, inklusive tidigare år. Kontrollera även att alla konton finns med.</small>
 {% for coin,issue,inbox in issues %}
 <p class="line"><span class="warn">{{coin}} · {{issue}}</span><a href="/?asset={{coin}}&year={{year}}{% if inbox is string %}&amp;review={{inbox}}#watch{% elif inbox %}#watch{% else %}#journal{% endif %}">Granska</a></p>
 {% else %}<p>Inga varningar i de här kontrollerna. Underlaget är preliminärt.</p>{% endfor %}
 </section>
-<section class="review"><div class="line"><h2>Att granska · {{year}}</h2>
+<section class="review" data-card="review" data-title="Att granska"><div class="line"><h2>Att granska · {{year}}</h2>
 {% for coin in portfolio %}<a href="/?asset={{coin}}&year={{year}}&scope=year#watch">{{coin}} · {{by_year[coin]}}</a>{% endfor %}</div>
 <small>Öppna inkorgen för respektive valuta. Obekräftade poster ingår inte i beräkningarna.</small></section>
-</main><footer>K4Flow {{version}} · Testversion</footer>
+</div>
+<dialog id="full-chart" aria-label="Utveckling i helskärm"></dialog>
+</main>{% include "mobilebar.html" %}<footer>K4Flow {{version}} · Testversion</footer>
 <script src="/static/overview.js"></script>
 </body></html>

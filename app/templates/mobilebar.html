@@ -1,0 +1,5 @@
+<nav class="mobilebar" aria-label="Snabbval">
+<a href="/oversikt?year={{year}}" {{'aria-current=true' if request.endpoint=='overview'}}>Översikt</a>
+{% for coin in ['BTC','SOL'] %}<a href="/?asset={{coin}}&year={{year}}" {{'aria-current=true' if request.endpoint=='index' and asset==coin}}>{{coin}}</a>{% endfor %}
+<a href="/?asset={{asset|default('BTC')}}&year={{year}}&scope=year#watch">Inkorg<small>{{asset|default("BTC")}}</small></a>
+</nav>

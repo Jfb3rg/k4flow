@@ -63,6 +63,8 @@ def valuation(portfolio, prices):
             total = None
         elif total is not None:
             total += value
+    for row in values.values():
+        row["share"] = row["value"]*100/total if total else None
     ttl = min((stamp + 900 - time.time() for _, stamp in prices.values()), default=300)
     return dict(coins=values, total=total, cost=cost,
                 percent=(total-cost)*100/cost if total is not None and cost else None,
@@ -79,15 +81,19 @@ def series(history, portfolio, year, months):
     for coin, data in portfolio.items():
         for row in reversed(data["entries"]):
             events[int(row["stamp"][5:7])-1].append((coin, row))
+    # Gross purchases never shrink on sales, unlike the remaining cost.
+    purchases = [(row["stamp"][:7], Decimal(row["sek"]))
+                 for c in ASSETS for row in history[c] if row["kind"] == "Köp"]
     points = []
-    for label, rows in zip(MONTHS[:months], events):
+    for month, (label, rows) in enumerate(zip(MONTHS[:months], events), 1):
         result = Decimal(0)
+        invested = sum((sek for period, sek in purchases if period <= f"{year}-{month:02}"), Decimal(0))
         for coin, row in rows:
             balances[coin] = row["balance"]
             costs[coin] = row["remaining"]
             result += row["change"] or 0
         points.append(dict(month=label, cost=money(sum(costs.values())),
-                           result=money(result), **balances))
+                           result=money(result), invested=money(invested), **balances))
     charts = []
     for key, title, unit in (("cost", "Omkostnad", "kr"), ("result", "Resultat", "kr"),
                              ("BTC", "BTC", "BTC"), ("SOL", "SOL", "SOL")):

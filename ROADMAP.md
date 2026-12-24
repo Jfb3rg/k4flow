@@ -53,11 +53,11 @@ Jämför journal, kontoutdrag och plånböcker per år och sammanlagt. Hitta fö
 
 Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är en märkning vid försäljning. Gåvor och okända typer behöver egen granskning. Vidare stöd för specialfall och fördelning av avgifter vid delning återstår.
 
+## 0.16.0 – översikt och design
+
+[Personlig startsida och diagram](release-notes/0.16.0.md). Flytta eller dölj kort, välj accentfärg och använd Dölj för att täcka skärmen. Mobilens snabbval behåller år. Jämför totala köp med marknadsvärde och kvarvarande omkostnad i helskärm. Se innehav, realiserat och orealiserat resultat, marknadsandel per tillgång och saldoandel per bevakad plånbok.
+
 ## Föreslagna etapper
-
-### 0.16.0 – översikt och design
-
-Valfri startsida och flyttbara kort som kan döljas. Mobilnavigation, helskärmsdiagram, historiskt innehav, investerat belopp mot marknadsvärde, realiserat och orealiserat resultat samt fördelning per plånbok och tillgång. Integritetsläge, accentfärger, befintliga teman och originalikon.
 
 ### 0.17.0 – priser och valuta
 
