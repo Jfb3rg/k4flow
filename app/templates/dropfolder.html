@@ -5,7 +5,9 @@
 <label>Importmapp<select name="import_folder" style="max-width:100%">
 {% for choice,label in [('off','Avstängd'),('local','Appdata · /data/import'),('external','Egen mapp · /imports')] %}
 <option value="{{choice}}" {{'selected' if folder.choice==choice}}>{{label}}</option>
-{% endfor %}</select></label><button>Spara importmapp</button></form>
+{% endfor %}</select></label>
+<label style="display:flex;gap:8px"><input type="checkbox" name="folder_archive" style="width:auto" value="yes" {{'checked' if folder.archive}}> Spara original i arkivet, även tidigare lästa filer som finns kvar i mappen. PDF och bilder sparas för manuell granskning.</label>
+<button>Spara importmapp</button></form>
 <p><small>För en egen mapp, koppla en skrivskyddad sökväg i Unraid till /imports. Håll rapporter och säkerhetskopior åtskilda från importen. Originalen lämnas kvar. Rensning och återställning stänger av importmappen.</small></p>
 {% if folder.choice!='off' %}
 {% if folder.error or not folder.available %}<p role="alert" class="warn">Kontrollera importmappens rättigheter och filerna. Du kan även importera manuellt.</p>{% endif %}

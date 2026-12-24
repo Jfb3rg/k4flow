@@ -3,11 +3,12 @@
 <style>main{max-width:920px;margin:auto}main form,main section{display:block}main section{margin:16px 0}.doc-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px}.doc-fields input,.doc-fields select{display:block;width:100%;margin-top:5px;min-width:0}main input[type=checkbox]{width:auto}</style>
 <body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/" class="push">Avbryt</a>{% include 'theme.html' %}</header>
 <main><h1>Kontrollera tolkningen · {{rows|length}} förslag</h1>
-<p class="warn">Jämför med originalet. Texttolkningen kan missa rader och läsa siffror fel. Kontrollera även klockslag. Datum utan tid kan visas som kl. 12. Inget har sparats.</p>
+<p class="warn">Jämför med originalet. Texttolkningen kan missa rader och läsa siffror fel. Kontrollera även klockslag. Datum utan tid kan visas som kl. 12. Inga affärer har bokförts.</p>
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 <form method="post" action="/import">
+{% if original_key %}<input type="hidden" name="original_key" value="{{original_key}}"><p>Originalet finns i <a href="/arkiv/{{original_key}}" download>Dokumentarkivet</a>.</p>{% endif %}
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="count" value="{{rows|length}}">
-<label>Källa <select name="provider">{% for name in ['Revolut','Kvitto'] %}<option {{'selected' if name==provider}}>{{name}}</option>{% endfor %}</select></label>
+<label>Källa <select name="provider">{% for name in ['Revolut','Exodus','MoonPay','Ramp','Kvitto'] %}<option {{'selected' if name==provider}}>{{name}}</option>{% endfor %}</select></label>
 {% for row in rows %}{% set i=loop.index0 %}
 <section><div class="line"><h2>Händelse {{loop.index}}</h2><label><input type="checkbox" name="skip_{{i}}" {{'checked' if row.skip}}> Hoppa över</label></div>
 <div class="doc-fields">

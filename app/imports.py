@@ -426,4 +426,7 @@ def resolve(db, asset, form):
         status = preview(db, [row], True)[0]["status"]
         if status not in ("Ny", "Kopplas"):
             raise ValueError("Möjlig dubblett eller konflikt. Kontrollera journal och inkorg först.")
+        reference = digest([row["source"],asset,row["ref"] or row["txid"] or digest(row)])
+        db.execute("""INSERT OR IGNORE INTO original_links SELECT digest,'receipt',?
+                      FROM original_links WHERE kind='incomplete' AND ref=?""",(reference,form["resolve"]))
     db.execute("UPDATE incomplete SET done=1 WHERE id=?", (form["resolve"],))

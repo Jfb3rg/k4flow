@@ -8,7 +8,7 @@
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <small class="push"><span>Lokal journal · </span>Testversion {{version}}</small><a href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
 <nav aria-label="Urval">
-<a href="/oversikt?year={{year}}">Översikt</a>
+<a href="/oversikt?year={{year}}">Översikt</a><a href="/arkiv">Dokumentarkiv</a>
 {% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}{{'&scope=year#watch' if request.args.scope=='year' else ''}}">{{coin}}</a>{% endfor %}
 <a href="/avstamning?asset={{asset}}&year={{year}}">Saldoavstämning</a><a href="/matchning?asset={{asset}}&year={{year}}">Matchning</a><a href="/planbocker?asset={{asset}}&year={{year}}">Mina plånböcker</a><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
 {% if request.args.scope=="year" %}<input type="hidden" name="scope" value="year">{% endif %}<label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
@@ -57,12 +57,14 @@
 <form method="post" action="/dokument" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{token}}">
 <label>Kvitto eller kontoutdrag<input name="file" type="file" required accept=".pdf,.png,.jpg,.jpeg"></label>
+<label style="display:flex;align-items:center;gap:6px"><input style="width:auto" type="checkbox" name="keep_original" value="1"> Spara originalet i arkivet vid läsning, även om jag avbryter importen</label>
 <button class="primary">Läs dokument</button></form>
-<p><small>PDF upp till sex sidor, PNG eller JPEG · högst 8 MB. Lokal texttolkning för Revolut och enkla kvitton. Dela upp större skanningar om läsningen tar för lång tid. Kontrollera alltid förslagen mot originalet.</small></p></details>
+<p><small>PDF upp till sex sidor, PNG eller JPEG · högst 8 MB. Svensk och engelsk texttolkning lokalt. Spara flera filer via Dokumentarkiv. Dela upp större skanningar om läsningen tar för lång tid. Kontrollera alltid förslagen mot originalet.</small></p></details>
 <details id="excel-import" class="tools"><summary>Importera Excel eller CSV</summary>
 <form method="post" action="/import" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{token}}">
 <label>Excel eller CSV<input type="file" name="file" required accept=".csv,.xlsx"></label>
+<label style="display:flex;align-items:center;gap:6px"><input style="width:auto" type="checkbox" name="keep_original" value="1"> Spara originalet i arkivet vid läsning, även om jag avbryter importen</label>
 <button>Förhandsgranska</button>
 <button name="check_balance" value="1">Kontrollera Exodus-saldo utan import</button>
 <button type="button" id="adjust-cols">Anpassa kolumner</button>
@@ -87,6 +89,9 @@
 {% if session.edit_notice %}<p role="status" class="ok">{{session.pop("edit_notice")}}</p>{% endif %}
 {% for r in d.entries %}
 <details id="affar-{{r.id}}"><summary><small>{{r.stamp}}</small><b>{{r.kind}}{% if comparisons.get(r.id) and comparisons[r.id].warning %} <small class="warn">Kontrollera pris</small>{% endif %}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
+<div class="bar" style="margin-top:12px">
+{% for key,name in originals.get(r.id,[]) %}<a download href="/arkiv/{{key}}">{{name}}</a>{% endfor %}
+<a href="/arkiv?event={{r.id}}">{{'Hantera original' if originals.get(r.id) else 'Koppla original'}}</a></div>
 {% set comparison=comparisons.get(r.id) %}
 {% if comparison and comparison.status=='ok' %}
 <p class="{{'warn' if comparison.warning}}">Marknadsvärde {{comparison.total|fmt(2)}} kr · Avvikelse {{'+' if comparison.percent>0}}{{comparison.percent|fmt(2)}} %<br><small>{{comparison.source}}</small></p>

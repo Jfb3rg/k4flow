@@ -6,6 +6,21 @@
   const box = document.querySelector('#fields')
   const status = document.querySelector('#col-status')
   let version = 0
+  let templateKey = ''
+  const options = [fields.provider, fields.fixed_currency, fields.fixed_asset, ...inputs]
+  document.querySelector('#keep-cols').onclick = () => {
+    try {
+      if (!templateKey) throw Error()
+      localStorage.setItem(templateKey, JSON.stringify(options.map(field => field.value)))
+      status.textContent = 'Kolumnmall sparad i webbläsaren.'
+    } catch { status.textContent = 'Kunde inte spara mallen.' }
+  }
+  document.querySelector('#forget-cols').onclick = () => {
+    try {
+      localStorage.removeItem(templateKey)
+      status.textContent = 'Mallen är borttagen. Aktuella val finns kvar tills du läser in filen igen.'
+    } catch { status.textContent = 'Kunde inte ta bort mallen.' }
+  }
   function invalidate() {
     version++
     box.hidden = true
@@ -31,6 +46,20 @@
         input.disabled = false
       }
       status.textContent = ''
+      const nextKey = 'k4.columns.' + data.signature
+      if (templateKey && templateKey !== nextKey) {
+        fields.provider.value = 'Tabell'
+        fields.fixed_currency.value = fields.fixed_asset.value = ''
+      }
+      templateKey = nextKey
+      try {
+        const saved = JSON.parse(localStorage.getItem(templateKey))
+        if (Array.isArray(saved) && saved.length === options.length &&
+            options.every((f,i) => [...f.options].some(o => o.value === saved[i]))) {
+          options.forEach((field,i) => {field.value = saved[i]})
+          status.textContent = 'Sparad mall hittad. Kontrollera att kolumnerna stämmer.'
+        }
+      } catch {}
       box.hidden = false
     } catch {
       if (id === version) status.textContent = 'Rubrikerna kunde inte läsas. Kontrollera filen och ladda om sidan.'

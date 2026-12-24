@@ -1,5 +1,5 @@
 """Map a selected worksheet to the same guarded reader as ordinary tables."""
-from . import readers as r
+from . import readers as r, imports
 
 SOURCES = ("Tabell", "QuickBit", "Proton Wallet", "Revolut")
 FIELDS = ("date", "type", "asset", "qty", "into", "out", "fee", "value", "currency", "txid", "ref")
@@ -44,7 +44,8 @@ def describe(data, form):
         field, tag = r.classify(value) or (ALIASES.get(r.norm(value)), None)
         if field in FIELDS and tag != "sat":
             guesses[field] = i if field not in guesses else None
-    return dict(sheets=[s.name or "CSV" for s in book], labels=labels, guesses=guesses)
+    return dict(sheets=[s.name or "CSV" for s in book], labels=labels, guesses=guesses,
+                signature=imports.digest([str(v) for v in sheet.rows[top]]))
 
 
 def parse(data, form):

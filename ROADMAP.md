@@ -61,11 +61,11 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 [Kurshistorik, inloggningssida och K4 som PDF](release-notes/0.17.0.md). Automatisk jämförelse för köp och sälj i journalen, avvikelsevarningar, prisreserv och återförsök. Klarmarkerade år kan hämtas som ett K4-underlag för avsnitt D. Fortsatt arbete med deklarationscentral och samlad export ligger kvar i 0.20 och 0.21.
 
+## 0.18.0 – dokumentarkiv och import
+
+[Lokala original, dokumentläsning och kolumnmallar](release-notes/0.18.0.md). Koppla flera filer till journalen, hitta köp och sälj utan underlag och spara original från importmappen. Svenska och engelska läsförslag behöver granskas. Bankutdrag med egna format kan kräva manuell kolumnmappning eller komplettering.
+
 ## Föreslagna etapper
-
-### 0.18.0 – dokumentarkiv och import
-
-Frivilligt lokalt arkiv med valfri sökväg, länkade original och markering av saknade kvitton. Identifiera dokumenttyp, förbättra svensk och engelsk texttolkning, läs flera dokument, bevaka mapp och känn igen tidigare filer. Prioritera Exodus, Revolut, MoonPay, Ramp, båda äldre projekten, sparade Excel-mallar, bankutdrag och kvitton.
 
 ### 0.19.0 – plånbokssynkronisering
 

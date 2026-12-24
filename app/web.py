@@ -24,7 +24,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import matching, diagnostics, login, edits
+from . import matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -74,6 +74,7 @@ def initialize():
     conn.execute("CREATE TABLE IF NOT EXISTS last_reset (stamp TEXT, kept INTEGER)")
     conn.execute("CREATE TABLE IF NOT EXISTS year_marks (year INTEGER PRIMARY KEY, fingerprint TEXT, marked TEXT)")
     edits.schema(conn)
+    archive.schema(conn)
     charges.schema(conn)
     dropfolder.schema(conn)
     watch.schema(conn)
@@ -161,7 +162,7 @@ def secure():
         if not allowed:
             if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
                 if request.endpoint in ("index","overview","copies","editor","match_history",
-                                         "balance_history","manage_wallets","k4_pdf","download"):
+                                         "archive_view","balance_history","manage_wallets","k4_pdf","download"):
                     query = urlencode(list(request.args.items(multi=True)))[:1024]
                     session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
                 return redirect(url_for("sign_in"),303)
@@ -176,7 +177,7 @@ def secure():
     ):
         abort(403)
     if request.method == "POST":
-        if request.endpoint in ("identify", "document_upload"):
+        if request.endpoint in ("identify","classify_original") or (request.endpoint=="document_upload" and not request.form.get("keep_original")):
             # A node lookup does not change the journal or the watch list.
             if session.get("generation") != GENERATION or backups.RESETTING.is_set():
                 abort(409)
@@ -715,6 +716,7 @@ def index():
             year=year,
             current=now.year,
             now=now.strftime("%Y-%m-%dT%H:%M"),
+            originals=archive.event_docs(conn),
             annotations={r["event"]:r for r in conn.execute("SELECT * FROM event_notes")},
             data=portfolio[asset],
             portfolio=portfolio,
@@ -851,15 +853,124 @@ def download():
     )
 
 
+@app.errorhandler(413)
+def too_large(error):
+    if request.endpoint == "archive_view":
+        return "Filerna är för stora. Välj högst 8 MB totalt per uppladdning.", 413
+    return error
+
+
+@app.route("/arkiv",methods=["GET","POST"])
+def archive_view():
+    error = None
+    with closing(connect()) as db:
+        if request.method=="POST":
+            try:
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    if request.form.get("action")=="upload":
+                        files = request.files.getlist("original")
+                        if not 1<=len(files)<=20:
+                            raise ValueError("Välj 1–20 filer.")
+                        added = total = 0
+                        keys = set()
+                        for file in files:
+                            data = file.read()
+                            total += len(data)
+                            if total > 8 * 1024 * 1024:
+                                raise ValueError("Välj högst 8 MB totalt per uppladdning.")
+                            key,new = archive.save(db,file.filename,data,request.form)
+                            keys.add(key)
+                            added += new
+                            if request.form.get("event"):
+                                archive.manage(db,key,dict(action="link",event=request.form["event"]))
+                        message = f"Sparade {added} nya dokument. Redan i arkivet: {len(files)-added}."
+                        if request.form.get("event"):
+                            message += f" Kopplade till journalposten: {len(keys)}."
+                    else:
+                        archive.manage(db,request.form["digest"],request.form)
+                        message = "Arkivet har uppdaterats."
+                session["archive_notice"] = message
+                return redirect(url_for("archive_view",event=request.args.get("event",type=int)),303)
+            except (ValueError,KeyError,OSError,sqlite3.Error) as exc:
+                error = str(exc) if isinstance(exc,ValueError) else archive.ERROR
+        db.execute("BEGIN")
+        try:
+            view = archive.catalogue(db,request.args)
+        except ValueError:
+            abort(404)
+        return render_template("archive.html",**view,error=error,notice=session.pop("archive_notice",None),
+                               token=session.setdefault("token",secrets.token_hex(24)))
+
+
+@app.get("/arkiv/<key>")
+def original_download(key):
+    try:
+        with closing(connect()) as db:
+            db.execute("BEGIN")
+            name,data = archive.read(db,key)
+    except (ValueError,sqlite3.Error,OSError):
+        return archive.ERROR,404
+    return send_file(BytesIO(data),download_name=name,mimetype="application/octet-stream",as_attachment=True)
+
+
+def import_file():
+    key = request.form.get("archived")
+    if key:
+        with closing(connect()) as db:
+            name,data = archive.read(db,key)
+    else:
+        file = request.files["file"]
+        name,data = file.filename,file.read()
+    return name,data,key
+
+
+def keep_original(name,data,key):
+    if request.form.get("keep_original") or key:
+        with closing(connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            if not key:
+                key,new = archive.save(db,name,data)
+            if archive.info(db,key)["applied"]:
+                raise ValueError("Originalet är redan importerat. Se Dokumentarkiv för tidigare kopplingar.")
+    return key
+
+
+@app.post("/arkiv/tolka")
+def classify_original():
+    from . import readers
+    key = request.form["digest"]
+    try:
+        with closing(connect()) as db:
+            db.execute("BEGIN")
+            name,data = archive.read(db,key)
+        if name.lower().endswith(archive.IMAGE):
+            text = documents.extract(data)
+            provider = documents.provider(text)
+            rows = documents.suggestions(text)
+            dates = [r["stamp"][:4] for r in rows if r["stamp"]]
+        else:
+            rows = readers.parse(data,name)
+            provider = ", ".join(sorted({r["source"] for r in rows}))[:60]
+            dates = [(r.get("month") or datetime.fromtimestamp(r["timestamp"],TZ).date().isoformat())[:4] for r in rows]
+        return dict(provider=provider,count=len(rows),years=sorted(set(dates)),
+                    assets=sorted({r["asset"] for r in rows if r["asset"]}))
+    except (ValueError,TypeError,KeyError,ArithmeticError,OverflowError,OSError,sqlite3.Error):
+        return {"error":"Kunde inte tolka automatiskt. Kontrollera originalet."},400
+
+
 @app.post("/dokument")
 def document_upload():
     try:
-        text = documents.extract(request.files["file"].read())
+        name,data,key = import_file()
+        text = documents.extract(data)
         proposals = documents.suggestions(text)
-    except ValueError as exc:
-        return render_template("preview.html", error=str(exc))
-    return render_template("documents.html", rows=proposals, token=session["token"],
-                           provider="Revolut" if "revolut" in text.lower() else "Kvitto")
+        key = keep_original(name,data,key)
+        session["document_key"] = key
+    except (ValueError,OSError,sqlite3.Error,KeyError) as exc:
+        return render_template("preview.html", error=str(exc) if isinstance(exc,ValueError) else archive.ERROR)
+    return render_template("documents.html", rows=proposals, token=session["token"],original_key=key,
+                           provider=documents.provider(text))
 
 
 @app.post("/kolumner")
@@ -878,9 +989,13 @@ def upload():
     error = None
     preview = []
     migration = None
+    original_key = None
     try:
         if "document_review" in request.form and "apply" not in request.form:
             try:
+                original_key = request.form.get("original_key") or None
+                if original_key!=session.get("document_key"):
+                    raise ValueError("Dokumentet har ändrats. Läs in originalet igen.")
                 records = documents.confirmed(request.form)
             except ValueError as exc:
                 count = request.form.get("count", 0, type=int)
@@ -888,11 +1003,12 @@ def upload():
                 proposals = [{k: request.form.get(f"{k}_{i}", "") for k in fields}
                              for i in range(min(count, 100))]
                 return render_template("documents.html", rows=proposals, error=str(exc),
-                                       provider=request.form.get("provider"), token=token)
+                                       provider=request.form.get("provider"), original_key=original_key, token=token)
         elif "apply" not in request.form:
-            file = request.files["file"]
-            data = file.read()
-            records = columns.parse(data, request.form) if "mapped" in request.form else parse(data, file.filename)
+            name,data,original_key = import_file()
+            records = columns.parse(data, request.form) if "mapped" in request.form else parse(data, name)
+            if "check_balance" not in request.form:
+                original_key = keep_original(name,data,original_key)
         with closing(connect()) as db, db:
             if "check_balance" in request.form and "apply" not in request.form:
                 checks = balances.exodus(records)
@@ -914,17 +1030,22 @@ def upload():
                     raise ValueError(
                         "Förhandsgranskningen har löpt ut. Läs in filen igen."
                     )
-                records, signature = json.loads(saved[0])
+                records, signature, original_key = json.loads(saved[0])
+                if original_key and archive.info(db,original_key)["applied"]:
+                    raise ValueError("Originalet är redan importerat.")
                 preview = imports.preview(db, records)
                 if imports.digest(preview) != signature:
                     raise ValueError("Underlaget ändrades. Läs in filen igen.")
                 historical = request.form.get("historical")
+                applied,prior = [],None
                 if historical:
+                    prior = db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
                     legacy.apply(legacy.plan(db, records), db, request.form.get("duplicates"))
                 else:
                     applied = imports.preview(db, records, True)
                     if request.form.get("batch"):
                         imports.book_verified(db, applied)
+                archive.record_import(db,original_key,records,applied,prior)
                 if historical or request.form.get("batch"):
                     for asset in ASSETS:
                         report(rows(db, asset), datetime.now(TZ).year)
@@ -945,7 +1066,7 @@ def upload():
             key = secrets.token_hex(24)
             db.execute(
                 "INSERT INTO previews(id,payload) VALUES (?,?)",
-                (key, json.dumps([records, imports.digest(preview)], default=str)),
+                (key, json.dumps([records, imports.digest(preview), original_key], default=str)),
             )
             session["preview"] = key
     except (
@@ -955,7 +1076,7 @@ def upload():
         OverflowError,
         OSError,
         ArithmeticError,
-        sqlite3.IntegrityError,
+        sqlite3.Error,
     ) as exc:
         error = (
             str(exc)
@@ -964,7 +1085,7 @@ def upload():
         )
     return render_template(
         "preview.html",
-        records=preview, migration=migration,
+        records=preview, migration=migration, original_key=original_key,
         token=token,
         error=error,
         key=session.get("preview"),
@@ -989,7 +1110,7 @@ def copies():
                     session["generation"] = GENERATION
                     session["notice"] = "Användarnamnet är sparat."
                 elif "import_folder" in request.form:
-                    dropfolder.configure(db, DB, request.form["import_folder"])
+                    dropfolder.configure(db, DB, request.form["import_folder"],request.form.get("folder_archive")=="yes")
                     session["notice"] = "Inställningen för importmappen är sparad."
                 elif "schedule" in request.form:
                     backups.save_schedule(DB, request.form.get("at", ""), request.form.get("days", ""))
@@ -1000,6 +1121,11 @@ def copies():
                     except OSError:
                         raise ValueError("Kan inte skriva till vald mapp. Kontrollera sökväg och rättigheter i Unraid. Valet är oförändrat.")
                     session["notice"] = "Skrivtest godkänt. Nya kopior sparas på vald plats."
+                elif "repair_archive" in request.form:
+                    if request.form.get("confirm")!="REPARERA":
+                        raise ValueError("Kontrollera mappen och skriv REPARERA.")
+                    count = backups.repair_archive(db,DB,request.form["repair_archive"])
+                    session["notice"] = f"Arkivet kontrollerat. Reparerade original: {count}."
                 elif "create" in request.form:
                     backups.create(db, DB)
                     session["notice"] = "Säkerhetskopian är skapad och kontrollerad."

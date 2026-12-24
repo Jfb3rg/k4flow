@@ -13,6 +13,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from .ledger import ASSETS, report
+from . import archive
 
 TABLES = ("events", "watches", "inbox", "evidence", "receipts", "quotes", "price_retry")
 NEW_TABLES = ("wallets", "incomplete")
@@ -101,7 +102,7 @@ def checked(path, name):
 
 
 def optional_tables(copy):
-    return tuple(name for name in ("year_marks", "cash_charges", "event_notes", "revisions") if copy.execute(
+    return tuple(name for name in ("year_marks", "cash_charges", "event_notes", "revisions", *archive.TABLES) if copy.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
 
 
@@ -121,6 +122,7 @@ def validate(copy, db):
             continue
         if not columns(copy) or columns(copy) != columns(db):
             raise ValueError("Kopians tabeller passar inte denna version.")
+    archive.validate(copy)
     from . import edits
     if "event_notes" in optional_tables(copy):
         for note in copy.execute("SELECT * FROM event_notes"):
@@ -228,7 +230,7 @@ def create(db, path, kind="manuell"):
                 return
             if not any(
                 db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()
-                for t in ("events", "watches", "inbox", "incomplete", "year_marks")
+                for t in ("events", "watches", "inbox", "incomplete", "year_marks", "originals")
             ):
                 return
         with tempfile.TemporaryDirectory(dir=folder(path)) as tmp:
@@ -236,6 +238,7 @@ def create(db, path, kind="manuell"):
             with closing(sqlite3.connect(part)) as copy:
                 copy.row_factory = sqlite3.Row
                 db.backup(copy)
+                archive.snapshot(db,copy)
                 copy.execute("PRAGMA secure_delete=ON")
                 copy.execute("DELETE FROM previews")
                 copy.execute("DELETE FROM wallet_moves")
@@ -254,6 +257,18 @@ def create(db, path, kind="manuell"):
                 if (by_age and expired) or (not by_age and rank >= keep):
                     (folder(path) / old["name"]).unlink(missing_ok=True)
         return name
+
+
+def repair_archive(db,path,name):
+    with FILES:
+        file = checked(path,name)
+        with closing(sqlite3.connect(file.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as copy:
+            copy.row_factory=sqlite3.Row
+            copy.execute("PRAGMA trusted_schema=OFF")
+            validate(copy,db)
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                return archive.repair(db,copy)
 
 
 def restore(db, path, name):
@@ -280,6 +295,7 @@ def restore(db, path, name):
                     db.execute("DELETE FROM alerts")
                 version = copy.execute("PRAGMA user_version").fetchone()[0]
                 dropfolder.reset(db)
+                archive.clear(db)
                 db.execute("DELETE FROM cash_charges")
                 db.execute("DELETE FROM year_marks")
                 db.execute("DELETE FROM revisions")
@@ -293,6 +309,7 @@ def restore(db, path, name):
                     if table == "events" and "legacy" not in [c[0] for c in rows.description]:
                         params += ",NULL"
                     db.executemany(f"INSERT INTO {table} VALUES ({params})", rows)
+                archive.restore_files(db,copy)
     finally:
         WORKER.release()
 
@@ -312,6 +329,7 @@ def reset(db, path, keep_wallets):
         with db:
             db.execute("BEGIN IMMEDIATE")
             dropfolder.reset(db)
+            archive.clear(db)
             for table in TABLES + NEW_TABLES + ("previews", "year_marks", "cash_charges", "wallet_moves", "revisions", "event_notes"):
                 if keep_wallets and table in ("wallets", "watches"):
                     continue

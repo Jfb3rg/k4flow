@@ -24,6 +24,8 @@
 <p>Synkintervall {{sync_seconds}} sekunder · Marknadspriser {{ "på" if market_enabled else "av" }}</p>
 <div class="bar"><a href="/planbocker?year={{year}}">Mina plånböcker</a><a href="/?asset=BTC&year={{year}}&scope=year#watch">Bevaka BTC</a><a href="/?asset=SOL&year={{year}}&scope=year#watch">Bevaka SOL</a></div>
 <small>Välj tema högst upp. Synkintervall och marknadspriser styrs i Unraid. För aktuella priser hämtas BTC och SOL i SEK från CoinGecko utan adresser eller saldon. För historiska jämförelser skickas tillgång och tidpunkt till kurstjänsterna. Bokförda belopp och plånboksadresser skickas inte för prisjämförelsen.</small></section>
+<section style="margin-top:16px"><div class="line"><h2>Dokumentarkiv</h2><a href="/arkiv">Visa original</a></div>
+<p>Sparade original ingår i säkerhetskopiorna. För egen lagringsplats, montera en privat skrivbar mapp till /data/arkiv i Unraid innan första uppladdningen. Behåll mappen vid uppdatering.</p></section>
 {% include "dropfolder.html" %}
 <h2 style="margin:22px 0">Säkerhetskopior</h2>
 {% if auto_error %}<p class="loss">Automatisk kopiering misslyckades. Kontrollera lagringsutrymmet.</p>{% endif %}
@@ -34,7 +36,7 @@
 <form method="post"><input type="hidden" name="token" value="{{token}}">
 <button name="reconcile" value="1">Matcha tidigare importer</button></form>
 <details><summary class="loss">Rensa och börja om</summary>
-<p>Gäller alla år, BTC och SOL. En kontrollerad skyddskopia skapas först. Befintliga säkerhetskopior, backupinställningar och lösenord behålls.</p>
+<p>Gäller alla år, BTC och SOL. Båda valen rensar också dokumentarkivet och kopplingarna. En kontrollerad skyddskopia skapas först. Befintliga säkerhetskopior, backupinställningar och lösenord behålls.</p>
 <form id="reset-form" method="post" action="/kopior"><input type="hidden" name="token" value="{{token}}">
 <label>Vad vill du rensa?<select name="scope" required>
 <option value="">Välj omfattning</option>
@@ -105,14 +107,19 @@ resetForm.addEventListener('submit', async event => {
 <p class="line">{{label}} <b>{{'Av' if key not in channels else 'Leveransfel' if key in failed else 'Aktiverad'}}</b></p>{% endfor %}
 <small>Styrs via miljövariabler. Endast antal öppna frågor och synkfel skickas.</small></section></div>
 <section><h2>Kopior i vald mapp</h2>
-<p class="warn">Filerna är okrypterade och kan innehålla kontonycklar, adresser och hela journalen. Förvara en kopia på en annan skyddad enhet.</p>
+<p class="warn">Filerna är okrypterade och kan innehålla kontonycklar, adresser, originaldokument och hela journalen. Förvara en kopia på en annan skyddad enhet.</p>
 {% for file in files %}
 <details><summary style="display:flex;justify-content:space-between"><b>{{file.date.strftime('%Y-%m-%d %H:%M:%S')}}</b> {{file.kind|capitalize}}</summary>
 <p><a href="{{url_for('download_copy',name=file.name)}}">Ladda ner</a></p>
-<p>Återställning ersätter journalen, inkorgen och bevakade adresser för alla år. En skyddskopia skapas först. Återställda adresser används vid nästa synk.</p>
+<p>Återställning ersätter journalen, dokumentarkivet, inkorgen och bevakade adresser för alla år. En äldre kopia utan arkiv ger ett tomt arkiv. En skyddskopia skapas först. Återställda adresser används vid nästa synk.</p>
 <form method="post"><input type="hidden" name="token" value="{{token}}">
 <label>Skriv ÅTERSTÄLL<input name="confirm" required autocomplete="off"></label>
 <button name="restore" value="{{file.name}}">Återställ denna kopia</button></form>
+<details><summary style="display:flex">Reparera bara arkiverade original</summary>
+<p>Kontrollera först att /data/arkiv är rätt monterad. Saknade eller skadade filer hämtas från kopian om innehållet matchar. Om arkivfilen saknas skapas en ny i den aktuella mappen. Journalen behålls.</p>
+<form method="post"><input type="hidden" name="token" value="{{token}}">
+<label>Skriv REPARERA<input name="confirm" required autocomplete="off"></label>
+<button name="repair_archive" value="{{file.name}}">Reparera arkivet</button></form></details>
 </details>
 {% else %}{% if not error %}<p>Inga kopior ännu.</p>{% endif %}{% endfor %}</section>
 </main></body></html>

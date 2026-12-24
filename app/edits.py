@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from . import charges, portions, years
+from . import archive, charges, portions, years
 from .imports import digest
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
@@ -458,6 +458,8 @@ def change(db, asset, data, f, now, candidate_fn, rates):
                 raise ValueError("En annan affär har samma tid. Kontrollera ordningen innan du delar.")
             write(db, a)
             write(db, b, True)
+            for original in archive.linked(db).get(r["id"], ()):
+                archive.link(db,original,"event",b["id"])
         elif op == "merge":
             if not f["duplicate"].isdecimal() or len(f["duplicate"]) > 19:
                 raise ValueError(STALE)
@@ -475,6 +477,9 @@ def change(db, asset, data, f, now, candidate_fn, rates):
                 raise ValueError(
                     "Behåll posten med underlag eller avgift. Kontrollera att båda affärerna stämmer överens."
                 )
+            files = archive.linked(db)
+            if files.get(other["id"],set()) - files.get(r["id"],set()):
+                raise ValueError("Dubbletten har egna original. Koppla dem även till posten du behåller i Dokumentarkiv.")
             cancel(db, other)
         elif op == "unlink":
             if not r["link"] or r["link"]["conflict"] or r["link"]["stale"]:
