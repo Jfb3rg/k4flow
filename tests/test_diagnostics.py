@@ -60,6 +60,68 @@ class History(TestCase):
         self.assertIn("avgiften saknas",self.page(2025))
         self.assertIn("Ingen skillnad",self.page(2024))
 
+    def test_empty_year_carries_balances_but_hides_older_dates(self):
+        self.buy()
+        self.seed()
+        page = self.page(2026)
+        main, earlier = page.split('<details id="earlier">')
+        self.assertIn("Ingående saldo · 2026", main)
+        self.assertIn("Inga journalposter under 2026", main)
+        self.assertIn("Inga rörelser i bevakade plånböcker under 2026", main)
+        self.assertIn("fanns redan vid årets början", main)
+        self.assertNotIn("2025-01-01", main)
+        self.assertIn("2025-01-01", earlier)
+        self.assertIn("year=2025&scope=all", earlier)
+        with closing(web.connect()) as db:
+            rows = web.rows(db, "BTC")
+            old = diagnostics.network(db, "BTC", 2025, rows, 600)
+            new = diagnostics.network(db, "BTC", 2026, rows, 600, year_view=True)
+            self.assertEqual(old["total"], new["opening"])
+            self.assertEqual(old["diff"], new["diff"])
+            self.assertFalse(new["this_year"])
+            self.assertEqual(web.report(rows, 2025)["qty"], web.report(rows, 2026)["opening"])
+
+    def test_show_matched_events_and_exclude_other_years(self):
+        self.buy()
+        self.seed()
+        page = self.page(2024)
+        section = page.split('id="events"')[1].split('</section>')[0]
+        self.assertIn("2024-06-07 12:00 · Köp", section)
+        self.assertIn("2024-06-07 · +1 BTC", section)
+        self.assertNotIn("2025-01-01", page)
+        self.assertIn("Ingen skillnad", page)
+        self.assertIn("Utgående saldo · 2024", page)
+        next_page = self.page(2025)
+        self.assertIn("2025-01-01 · -0,00001 BTC", next_page)
+        self.assertNotIn("2024-06-07", next_page)
+        self.assertNotIn('id="earlier"', next_page)
+
+    def test_start_during_year_and_missing_sync(self):
+        self.buy("Startsaldo")
+        page = self.page(2024)
+        self.assertIn("Saldot vid årets början är okänt", page)
+        self.assertIn("2024-06-07 12:00 · Startsaldo", page)
+        self.assertIn("Namnge alla", page)
+        self.assertNotIn("Ingen skillnad", page)
+
+    def test_journal_before_first_wallet_movement(self):
+        self.buy()
+        self.seed()
+        with closing(web.connect()) as db, db:
+            db.execute("UPDATE events SET stamp='2024-06-05 12:00'")
+        self.assertIn("Enbart journalhistorik", self.page(2024))
+        self.assertIn("Enbart journalhistorik", self.page(2025))
+
+    def test_month_only_keeps_actual_wallet_dates(self):
+        self.buy()
+        self.seed()
+        with closing(web.connect()) as db, db:
+            db.execute("UPDATE events SET stamp='2024-06'")
+        page = self.page(2024)
+        self.assertIn("2024-06 · Köp", page)
+        self.assertIn("2024-06-07 · +1 BTC", page)
+        self.assertIn("Ingen skillnad", page)
+
     def test_failed_or_incomplete_sync(self):
         self.assertIn("Namnge alla",self.page(2024))
         self.seed(bad=True)

@@ -1442,7 +1442,7 @@ def balance_history():
         events = rows(db, asset)
         try:
             journal = report(events, year)
-            analysis = diagnostics.network(db, asset, year, events, watch.INTERVAL)
+            analysis = diagnostics.network(db, asset, year, events, watch.INTERVAL, year_view=True)
         except ValueError as exc:
             journal = None
             analysis = dict(error=f"Kontrollera journalen. {exc}")

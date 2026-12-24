@@ -8,7 +8,33 @@ main summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 <nav><a href="/oversikt?year={{year}}">Översikt</a>{% for c in ['BTC','SOL'] %}<a aria-current="{{'true' if c==asset else 'false'}}" href="?asset={{c}}&year={{year}}">{{c}}</a>{% endfor %}
 <form class="push"><input type="hidden" name="asset" value="{{asset}}"><label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label></form></nav>
 <main><h1>Saldoavstämning · {{asset}}</h1>
-<section><h2>{{'Hittills' if year==current else 'Vid årets slut'}} · {{year}}</h2>
+{% set partial = journal and journal.entries and journal.entries[-1].kind=='Startsaldo' %}
+{% if journal %}
+<section><h2>Ingående saldo · {{year}}</h2>
+{% if partial %}<p>Journalen börjar med ett startsaldo {{journal.entries[-1].stamp}}. Saldot vid årets början är okänt.</p>
+<div class="line"><span>Startsaldo i journalen</span><b>{{journal.opening|fmt}} {{asset}}</b></div>
+{% else %}<div class="line"><span>Journalen</span><b>{{journal.opening|fmt}} {{asset}}</b></div>
+{% if not analysis.error %}<div class="line"><span>Bevakade plånböcker</span><b>{{analysis.opening|fmt}} {{asset}}</b></div>
+{% if analysis.opening!=journal.opening %}<p class="warn">En skillnad på {{(analysis.opening-journal.opening)|fmt}} {{asset}} fanns redan vid årets början. Se tidigare års avvikelser nedan.</p>{% endif %}
+{% endif %}{% endif %}</section>
+<section id="events"><h2>Händelser · {{year}}</h2>
+{% if journal.entries %}
+<details><summary><b>Journalposter · {{journal.entries|length}}</b></summary>
+{% for e in journal.entries %}
+{% set previous = journal.opening if loop.last else journal.entries[loop.index].balance %}
+<p><a href="/?asset={{asset}}&year={{year}}#affar-{{e.id}}">{{e.stamp}} · {{e.kind}}</a>
+{% if e.kind!='Startsaldo' %} · {{'+' if e.balance>previous}}{{(e.balance-previous)|fmt}} {{asset}}{% endif %}
+ · Saldo efteråt {{e.balance|fmt}} {{asset}}</p>
+{% endfor %}
+</details>{% else %}<p>Inga journalposter under {{year}}.</p>{% endif %}
+{% if not analysis.error %}
+{% if analysis.moves %}<details><summary><b>Plånboksrörelser · {{analysis.moves|length}}</b></summary>
+<small>Samma händelse kan synas både här och i journalen. Egna flyttar mellan bevakade konton visas som en sammanlagd förändring.</small>
+{% for move in analysis.moves %}<p>{{move.day}} · {{'+' if move.units>0}}{{move.units|fmt}} {{asset}}</p>{% endfor %}
+</details>{% else %}<p>Inga rörelser i bevakade plånböcker under {{year}}.</p>{% endif %}
+{% endif %}</section>
+{% endif %}
+<section><h2>{{'Aktuellt saldo' if year==current else 'Utgående saldo'}} · {{year}}</h2>
 {% if journal %}<div class="line"><span>Journalen</span><b>{{journal.qty|fmt}} {{asset}}</b></div>{% endif %}
 {% if analysis.error %}
 <p class="warn">{{analysis.error}}</p>
@@ -16,14 +42,28 @@ main summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 {% else %}
 <div class="line"><span>Bevakade plånböcker</span><b>{{analysis.total|fmt}} {{asset}}</b></div>
 <div class="line"><b>Skillnad</b><b class="{{'warn' if analysis.diff else 'ok'}}">{{'+' if analysis.diff>0}}{{analysis.diff|fmt}} {{asset}}</b></div>
-<p>Historiken bygger på dagens bevakade adresser och nodens tillgängliga transaktioner. Kontrollerad mot saldo {{analysis.observed}}. Andra konton, ofullständig historik och olika affärsdatum kan ge skillnader.</p>
+<p>Historiken bygger på dagens bevakade adresser och nodens tillgängliga transaktioner. Andra konton, ofullständig historik och olika affärsdatum kan ge skillnader.</p>
+<details><summary>Senaste synkronisering</summary><p>{{analysis.observed}}</p></details>
 {% for g in analysis.groups %}<details><summary><b>{{g.name}}</b><span>{{g.total|fmt}} {{asset}}</span></summary>
 <p>Ingående {{g.opening|fmt}} {{asset}} · Förändring {{(g.total-g.opening)|fmt}} {{asset}}</p></details>{% endfor %}
 {% endif %}</section>
-{% if not analysis.error %}<section><h2>Historik till och med {{year}}</h2>
-<p>Jämförelsen görs vid dagens slut i svensk tid och för pågående dag vid senaste kontroll. En egen flytt mellan bevakade konton räknas ihop.</p>
-{% from 'timeline.html' import timeline %}{{timeline(asset,analysis)}}
-</section>{% endif %}
+{% if not analysis.error %}
+{% from 'timeline.html' import points %}
+<section id="changes"><h2>Avvikelser · {{year}}</h2>
+{% if analysis.this_year %}
+<p>Här visas när skillnaden ändrades. Plus betyder mer i plånböckerna än i journalen. Jämförelsen görs vid dagens slut i svensk tid eller vid senaste kontroll. Saknas en dag jämförs hela månaden.</p>
+{{points(asset,analysis.this_year,analysis.current,analysis.first_seen)}}
+{% elif analysis.diff %}<p>Skillnaden fanns redan vid årets början och har inte ändrats under {{year}}.</p>
+{% elif analysis.moves or journal.entries %}<p class="ok">Ingen skillnad vid jämförda periodslut.</p>
+{% else %}<p>Inga händelser att jämföra under {{year}}.</p>{% endif %}
+</section>
+{% if analysis.earlier %}
+<section><details id="earlier"><summary><b>Tidigare års avvikelser</b></summary>
+<p>Här visas även skillnader som senare jämnats ut. Historiken ingår i saldot för {{year}}.</p>
+{% if analysis.current and analysis.current.day[:4]|int < year %}<p>Nuvarande skillnad syns från {{analysis.current.day}}.</p>{% endif %}
+{{points(asset,analysis.earlier,analysis.current,analysis.first_seen)}}
+</details></section>
+{% endif %}{% endif %}
 <section><h2>Fortsätt granska</h2>
 <a href="/matchning?asset={{asset}}&year={{year}}">Matchning och möjliga dubbletter</a> · <a href="/?asset={{asset}}&year={{year}}#excel-import">Kontrollera en Exodus-fil</a>
 <p>Avstämningen ändrar inga belopp eller årsmarkeringar.</p></section></main></body></html>

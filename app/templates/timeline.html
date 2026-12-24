@@ -18,13 +18,18 @@
 {% if data.changes %}
 <h3>När skillnaden ändrades</h3>
 <small>Plus betyder mer i plånböckerna än i journalen. Förslagen är möjliga förklaringar. Kontrollera underlagen innan du ändrar något.</small>
-{% for p in data.changes|reverse %}
-<details {{'open' if p==data.current or (p==data.first and not data.current)}}>
-<summary style="display:flex;gap:8px;flex-wrap:wrap"><b>{{p.day}}</b> {% if p.outside %}<small>Enbart journalhistorik</small>{% elif p.own_count %}<small>Egen överföring granskad</small>{% endif %}<span class="{{'ok' if not p.diff else '' if (p.outside and data.first_seen) or p.only_own else 'warn'}}">{{'+' if p.diff>0}}{{p.diff|fmt}} {{asset}}</span></summary>
+{{points(asset,data.changes,data.current or data.first,data.first_seen)}}
+{% endif %}
+{% endmacro %}
+
+{% macro points(asset, changes, expanded, first_seen) %}
+{% for p in changes|reverse %}
+<details {{'open' if p==expanded}}>
+<summary style="display:flex;gap:8px;flex-wrap:wrap"><b>{{p.day}}</b> {% if p.outside %}<small>Enbart journalhistorik</small>{% elif p.own_count %}<small>Egen överföring granskad</small>{% endif %}<span class="{{'ok' if not p.diff else '' if (p.outside and first_seen) or p.only_own else 'warn'}}">{{'+' if p.diff>0}}{{p.diff|fmt}} {{asset}}</span></summary>
 <p>Plånbokssaldo {{p.total|fmt}} {{asset}} · Journal {{p.journal|fmt}} {{asset}}</p>
 {% for hint in p.hints %}<p>{{hint}}</p>{% endfor %}
 {% for o in p.observations %}<p>{{'Egen överföring' if o.own else 'Rörelse'}} {{'+' if o.units>0}}{{o.units|fmt}} {{asset}} {% if o.txid %}<a href="/?asset={{asset}}&year={{p.day[:4]}}&scope=all#post-{{o.txid|postref}}">Visa i inkorgen</a>{% endif %}</p>{% endfor %}
 {% for e in p.entries %}<p><a href="/?asset={{asset}}&year={{p.day[:4]}}#affar-{{e.id}}">{{e.kind}} · {{e.stamp}} · Visa i journalen</a></p>{% endfor %}
 </details>
-{% endfor %}{% endif %}
+{% endfor %}
 {% endmacro %}

@@ -85,6 +85,10 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 [Nio rättningar](release-notes/0.22.1.md) för överlappande försäljningar och överföringar, Excel- och Exodus-import, dubblettkontroller, belopp och K4-PDF. Inga automatiska ombokningar av äldre poster.
 
+## 0.22.2 – saldoavstämning per inkomstår
+
+[Årsvy för BTC och SOL](release-notes/0.22.2.md) med ingående saldo, årets händelser, aktuellt eller utgående saldo och separat historik.
+
 ## Föreslagna etapper
 
 ### 0.23.0 – aviseringar (pausad)

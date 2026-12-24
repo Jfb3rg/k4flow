@@ -108,7 +108,7 @@ def analyze(db, asset, year, rows, movements, *, until=None, file_fees=None):
                 months=bool(months), first_seen=first_seen, outside_count=sum(p["outside"] for p in changes))
 
 
-def network(db, asset, year, rows, interval):
+def network(db, asset, year, rows, interval, *, year_view=False):
     groups = wallets.groups(db, asset)
     check = balances.watched(db, asset, groups, 0, interval)
     if not check or check.get("error"):
@@ -120,6 +120,18 @@ def network(db, asset, year, rows, interval):
     if any(r["kind"] == "Startsaldo" and int(r["stamp"][:4]) > year for r in rows):
         return dict(error="Valt år ligger före journalens startsaldo.")
     result = analyze(db, asset, year, rows, movements)
+    if not year_view:
+        return dict(result, groups=accounts, observed=groups[0]["observed"])
+    # Compare full balances first. Only the presentation is limited to the selected year.
+    selected = str(year)
+    result["earlier"] = [p for p in result["changes"] if p["day"][:4] < selected]
+    result["this_year"] = [p for p in result["changes"] if p["day"][:4] == selected]
+    result["opening"] = sum(g["opening"] for g in accounts)
+    result["moves"] = [
+        dict(day=day, units=units) for day, _, units in sorted(
+            (move for move in movements if move[0][:4] == selected), reverse=True
+        )
+    ]
     return dict(result, groups=accounts, observed=groups[0]["observed"])
 
 
