@@ -127,7 +127,7 @@ def checked(path, name):
 
 
 def optional_tables(copy):
-    return tuple(name for name in ("sync_control", "year_activity", "year_marks", "cash_charges", "event_notes", "revisions", *archive.TABLES) if copy.execute(
+    return tuple(name for name in ("swaps", "fx_checks", "sync_control", "year_activity", "year_marks", "cash_charges", "event_notes", "revisions", *archive.TABLES) if copy.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
 
 
@@ -156,6 +156,13 @@ def validate(copy, db):
     if "year_activity" in optional_tables(copy):
         from . import declarations
         declarations.validate(copy)
+    if "swaps" in optional_tables(copy):
+        from . import exchanges
+        if "fx_checks" not in optional_tables(copy):
+            raise ValueError("Kopians växlingsuppgifter saknas.")
+        exchanges.validate(copy)
+    elif "fx_checks" in optional_tables(copy):
+        raise ValueError("Kopians byten saknas.")
     archive.validate(copy)
     from . import edits
     if "event_notes" in optional_tables(copy):
@@ -175,6 +182,13 @@ def validate(copy, db):
                         if not set(edits.FIELDS).issubset(item):
                             raise ValueError
                         edits.defaults(item)
+                        if "fx" in item:
+                            from . import exchanges
+                            value = item["fx"]
+                            evidence = {"fx_later": True} if value=="later" else {"fx_date": value}
+                            if not value or exchanges.settlement(evidence,item["kind"],item["currency"],item["stamp"],
+                                item["verified"],datetime.now(TZ).date()) != value:
+                                raise ValueError
         except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError):
             raise ValueError("Kontrollera ändringshistoriken i kopian.") from None
     if "cash_charges" in optional_tables(copy):
@@ -414,6 +428,8 @@ def install(db, copy, *, trial=False):
         if not trial:
             dropfolder.reset(db)
         archive.clear(db)
+        db.execute("DELETE FROM swaps")
+        db.execute("DELETE FROM fx_checks")
         db.execute("DELETE FROM cash_charges")
         db.execute("DELETE FROM year_activity")
         db.execute("DELETE FROM year_marks")
@@ -471,7 +487,7 @@ def reset(db, path, keep_wallets):
             dropfolder.reset(db)
             archive.clear(db)
             from . import syncstate
-            for table in TABLES + NEW_TABLES + syncstate.TEMP + ("sync_control","previews", "year_activity", "year_marks", "cash_charges", "wallet_moves", "revisions", "event_notes"):
+            for table in TABLES + NEW_TABLES + syncstate.TEMP + ("swaps","fx_checks","sync_control","previews", "year_activity", "year_marks", "cash_charges", "wallet_moves", "revisions", "event_notes"):
                 if keep_wallets and table in ("wallets", "watches","sync_control"):
                     continue
                 db.execute(f"DELETE FROM {table}")

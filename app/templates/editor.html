@@ -31,7 +31,8 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 {% if r.cancelled %}<b class="loss">Utanför beräkningen</b>{% endif %}
 <small>{{r.original|fmt}} {{r.currency}} · {{r.sek|fmt(2)}} kr {{'· Faktiskt SEK' if r.verified}}</small>
 {% if r.rate and r.currency!='SEK' %}<small>Kurs {{r.rate|fmt}} · {{r.observed}}</small>{% endif %}
-{% if helper.units(r,'fee_atoms') %}<small>Avgift {{helper.units(r,'fee_atoms')|fmt}} {{asset}} · {{'Ingår i Excel' if r.legacy else (r.fee_value|fmt ~ ' kr')}}</small>{% endif %}
+{% if helper.units(r,'fee_atoms') %}<small>Avgift {{helper.units(r,'fee_atoms')|fmt}} {{asset}} · {{'Ingår i Excel' if r.legacy and not r.fee_value|float else (r.fee_value|fmt ~ ' kr')}}</small>{% endif %}
+{% if r.fx %}<small>{{helper.exchanges.fx_label(r.fx)}}</small>{% endif %}
 {% if r.charge %}<small>{{r.charge.category}} · {{r.charge.amount|fmt}} {{r.charge.currency}}</small>{% endif %}
 {% if r.wallet or r.tag or r.note %}<small>{{r.wallet}} {{r.tag}} {{r.note}}</small>{% endif %}
 {% if r.link %}<small>Underlag · {{r.link.source or 'Bevakning'}} · {{r.link.txid[:12]}}… {% if r.link.original %}{{r.link.original|fmt}} {{r.link.currency}}{% endif %}</small>{% endif %}
@@ -49,6 +50,7 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 {% for warning in preview.warnings %}<p class="warn">{{warning}}</p>{% endfor %}
 {% if request.form.action=='merge' %}<p class="warn">Endast dubbletten tas ur beräkningen. Den valda originalposten behålls.</p>{% endif %}
 {% for old,new in preview.changes %}
+{% if new.kind=='Sälj' and new.fee_atoms and request.form.sale_basis=='after' %}<p>Nettobeloppet {{request.form.original}} kr + nätverksavgiften {{new.fee_value|fmt}} kr ger bruttobeloppet {{new.original|fmt}} kr.</p>{% endif %}
 {% if new.kind=='Egen flytt' %}<p>Endast en eventuell nätverksavgift påverkar saldot vid egen flytt.</p>{% endif %}
 {% if new.tag in helper.REVIEW %}<p class="warn">{{new.tag}} kräver egen granskning. Beräkningen använder fortfarande typen {{new.kind}}.</p>{% endif %}
 {% if old and old.link and not new.link %}<p class="warn">Underlaget kopplas loss. Kontrollera inkorgen efteråt.</p>{% endif %}
@@ -79,11 +81,23 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 <label>Köp- eller säljbelopp<input name="original" inputmode="decimal" value="{{values.original}}"></label>
 <label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR'] %}<option {{'selected' if values.currency==c}}>{{c}}</option>{% endfor %}</select></label>
 <label>Faktiskt SEK vid USD eller EUR<input name="verified" inputmode="decimal" value="{{values.verified}}"></label>
+{% from 'fx.html' import conversion %}{{conversion(values.fx_date,values.fx_later)}}
 <label>Nätverksavgift i {{asset}}<input name="fee" inputmode="decimal" value="{{values.fee}}"></label>
 <label>Avgiftens värde i SEK<input name="fee_value" inputmode="decimal" value="{{values.fee_value}}"></label>
+{% if not row.legacy %}{% set basis=request.form.get('sale_basis','before' if row.kind=='Sälj' and row.fee_atoms else '') %}
+<label>Säljbeloppet är angivet<select name="sale_basis"><option value="">Välj vid sälj med nätverksavgift</option>
+<option value="before" {{'selected' if basis=='before'}}>Före nätverksavgiften (brutto)</option>
+<option value="after" {{'selected' if basis=='after'}}>Efter nätverksavgiften (netto, bara SEK)</option></select></label>{% endif %}
 </div>
+{% if not row.legacy %}<p><small>{% if row.kind=='Sälj' and row.fee_atoms %}Sparat bruttobelopp före nätverksavgiften är {{row.original|fmt}} {{row.currency}}. Välj Efter bara om du skriver in ett nytt nettobelopp. {% endif %}Före betyder värdet av såld mängd innan nätverksavgiften drogs. Efter betyder nettot du fick kvar. Då lägger K4Flow till avgiftens värde, så att netto + avgift ger bruttobeloppet som sparas. Efter går bara att välja i SEK, eftersom avgiftens värde anges i kronor. Vid USD eller EUR anger du belopp och faktiskt SEK före avgiften. Handelsavgift i pengar ska redan vara avdragen i båda fallen.</small></p>{% endif %}
 {% if row.stamp|length==7 %}<p>Dag saknas. Lämna tiden tom för att behålla månaden.</p>{% endif %}
-{% if row.legacy %}<p class="warn">Äldre Excel-underlag. Vid sälj ingår nätverksavgiften i den samlade avyttringen. Behåll originalets precision.</p>{% endif %}
+{% if row.legacy %}<p class="warn">Äldre Excel-underlag. Behåll originalets precision.</p>
+{% if row.kind=='Sälj' and helper.units(row,'fee_atoms') %}
+{% if row.fee_value|float %}<label class="pick"><input type="checkbox" name="legacy_bundle" value="yes"> Återgå till samlad avgift. Töm också avgiftens värde i SEK.</label>
+{% else %}<p>Avgiften ingår i den samlade försäljningen. Om originalet visar ett separat avgiftsvärde kan du dela upp resultatet utan att dra av antalet igen.</p>{% endif %}
+<label class="pick"><input type="checkbox" name="legacy_split" value="yes"> Jag har fyllt i avgiftens värde i SEK och kontrollerat att säljbeloppet är före den avgiften.</label>
+{% elif row.kind=='Justering' %}<p>Kontrollera vad justeringen avser. Om hela posten är en styrkt avgift, välj Avgift och ange tjänstens värde i SEK i beloppsfältet. Kontrollera att avgiften inte redan finns.</p>{% endif %}
+{% endif %}
 <small>Ange antal utan avgift. För startsaldo anger du kvarvarande omkostnadsbelopp i SEK. För en egen flytt påverkar bara avgiften innehavet. Vid separat avgift anger du antal 0 och fyller i avgiftsfälten.</small>
 <div class="fields">
 <label>Plånbok eller handelsplats<input list="names" name="wallet" maxlength="40" value="{{values.wallet}}"></label>
@@ -92,9 +106,11 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 </div>
 <small>Namnet gäller journalposten. Bevakade adresser ändras inte. Märk betalningar under Sälj. Gåvor och okända händelser flaggas för granskning. Märkningen ändrar inte beräkningen.</small>
 <details {{'open' if row.charge}}><summary>Avgift som redan ingår i beloppet</summary>
+<p>Handelsavgift i pengar ingår redan. Vid sälj ska den redan vara avdragen från säljbeloppet. Den dras inte av igen. Ange inte samma avgift i både pengar och krypto.</p>
 <div class="fields"><label>Avgiftstyp<select name="charge_category">{% for c in helper.charges.CATEGORIES %}<option {{'selected' if values.charge_category==c}}>{{c}}</option>{% endfor %}</select></label>
 <label>Avgift i affärens valuta<input name="cash_charge" inputmode="decimal" value="{{values.cash_charge}}"></label></div></details>
 {% if row.link %}<label class="pick"><input type="checkbox" name="release" value="yes"> Koppla loss underlaget om tid, typ eller mängd ändras</label>{% endif %}
+{% if error and 'bekräfta avgiften i kryssrutan' in error %}<label class="pick warn"><input type="checkbox" name="confirm_charge" value="1"> Jag har kontrollerat avgiften. Den stämmer och är inte angiven två gånger.</label>{% endif %}
 {% if error and 'årets justering' in error %}<label class="pick"><input type="checkbox" name="distinct_fee" value="1"> Jag har kontrollerat att avgiften är separat</label>{% endif %}
 <button class="primary">Förhandsgranska ändring</button></form></section>
 <section><h2>Underlag</h2>
@@ -130,4 +146,4 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 {% for log in logs %}<details><summary><b>{{log.stamp}} · {{helper.ACTIONS[log.action]}}</b><span>{{log.changes|length}} poster</span></summary>
 {{compare(log.changes)}}<form method="post">{{auth('undo')}}<input type="hidden" name="version" value="{{log.id}}"><button>Förhandsgranska ångra</button></form></details>
 {% else %}<p>Inga ändringar registrerade sedan uppdateringen.</p>{% endfor %}</section>
-{% endif %}</main></body></html>
+{% endif %}</main><script src="/static/settlement.js"></script></body></html>

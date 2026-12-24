@@ -35,7 +35,7 @@
 <small class="{{'warn' if state.changed or (state.date and not state.done) else 'ok' if state.done}}">{{'Granska igen' if state.changed or (state.date and not state.done) else 'Klarmarkerat' if state.done else 'Öppet'}}{{' · Inlämnat¹' if state.filed}}</small></a>
 {% endfor %}</div>
 {% if year_states.values()|selectattr('filed')|list %}<small>¹ Din egen anteckning om inlämning.</small>{% endif %}
-<div class="jump"><a href="#checklist">Checklista · {{flags}} att se över</a><a href="#k4">K4 avsnitt D</a><a href="#tax">Skatt</a><a href="#year-status">Årsstatus</a><a href="#changes">Historik</a><a href="/rapporter?year={{year}}">Hämta deklarationspaket</a></div>
+<div class="jump"><a href="#checklist">Checklista · {{flags}} att se över</a><a href="#k4">K4 avsnitt D</a><a href="#tax">Skatt</a><a href="/byten?year={{year}}">Kryptobyten</a><a href="#year-status">Årsstatus</a><a href="#changes">Historik</a><a href="/rapporter?year={{year}}">Hämta deklarationspaket</a></div>
 </section>
 {% if mark.done and old_mark and not mark.filed and k4 %}
 <p class="warn">Året klarmarkerades före den nya avrundningen. Din markering finns kvar. Jämför K4-raderna med tidigare underlag och hämta en ny PDF om du behöver den.</p>
@@ -57,6 +57,10 @@
 {% if issues %}<details><summary>Kontrollera enskilda poster · {{issues|length}}</summary>
 {% for coin,issue,code in issues %}<p><a href="/?asset={{coin}}&year={{year}}{% if code is string %}&review={{code}}{% endif %}#{{'watch' if code else 'journal'}}">{{coin}} · {{issue}}</a></p>{% endfor %}</details>{% endif %}
 </section>
+{% if checks %}
+<section id="fee-review"><h2>Kontrollera avgifter och växlingar · {{year}}</h2>
+{% for r in checks %}<p><a href="/andra?asset={{r.asset}}&year={{year}}&id={{r.id}}">{{r.stamp}} · {{r.asset}} · {{r.kind}} · {{r.original|fmt}} {{r.currency}}</a><br>{{r.reason}}</p>{% endfor %}
+</section>{% endif %}
 <section id="k4"><div class="line"><h2>K4 · Avsnitt D</h2><a href="/utkast.xlsx?year={{year}}">Hämta Excel · {{year}}</a></div>
 <p class="warn">Utkast · Belopp i svenska kronor. Kontrollera underlaget innan du lämnar in.</p>
 {{amounts(k4)}}

@@ -68,14 +68,15 @@ def report(rows, year, *, timeline=None):
                     totals["bought"] += units
             elif kind not in ("Sälj", "Avgift", "Egen flytt"):
                 raise ValueError("Okänd händelse.")
-            if legacy and kind in ("Sälj", "Avgift"):
+            split_fee = bool(legacy and kind=="Sälj" and fee and fee_value>0)
+            if legacy and kind in ("Sälj", "Avgift") and not split_fee:
                 # The original worksheet uses one proceeds figure for G + H.
                 details.append((kind, units + fee, sek))
             elif kind == "Sälj":
                 if fee_value > sek:
                     raise ValueError("Kontrollera avgiften och försäljningspriset.")
                 details.append(("Sälj", units, sek - fee_value))
-            if fee and not legacy:
+            if fee and (not legacy or split_fee):
                 details.append(("Avgift", fee, fee_value))
             parts = []
             for label, volume, proceeds in details:
@@ -97,7 +98,7 @@ def report(rows, year, *, timeline=None):
                 )
                 if when == year:
                     totals["sold" if label == "Sälj" else "fees"] += volume
-                    if legacy and label == "Sälj":
+                    if legacy and not split_fee and label == "Sälj":
                         totals["sold"] -= fee
                         totals["fees"] += fee
                     totals["price"] += proceeds

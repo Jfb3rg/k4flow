@@ -1,5 +1,7 @@
-<details class="wide charge-input"><summary style="display:flex;justify-content:space-between">Specificera avgift i pengar (valfritt)</summary>
+{% set charge_retry = request.form.get('txid')==charge_txid %}
+{% if not charge_locked %}<details class="wide charge-input" {{'open' if error and charge_retry and request.form.cash_charge}}><summary style="display:flex;justify-content:space-between">Specificera avgift i pengar (valfritt)</summary>
 <label>Avgiftstyp<select name="charge_category">{% for name in ['Handelsavgift','Växlingsavgift','Uttagsavgift','Nätverksavgift'] %}<option {{'selected' if request.form.charge_category==name}}>{{name}}</option>{% endfor %}</select></label>
-<label>Avgift i affärens valuta<input inputmode="decimal" name="cash_charge" value="{{request.form.cash_charge if request.form.get('txid')==charge_txid else ''}}"></label>
-<p>Fyll bara i avgifter som redan ingår i vad du betalade eller fick ut. Beloppet används i avgiftsöversikten och räknas inte av igen. Kontrollera att en uttags- eller växlingsavgift faktiskt hör till affären. Ange inte samma avgift i både pengar och krypto.</p>
-</details>
+<label>Avgift i affärens valuta<input inputmode="decimal" name="cash_charge" value="{{request.form.cash_charge if charge_retry else ''}}"></label>
+<p><b>Handelsavgift i pengar ingår redan i beloppet.</b> Vid sälj ska den redan vara avdragen från säljbeloppet. Fyll bara i avgifter som redan ingår i vad du betalade eller fick ut. Beloppet används i avgiftsöversikten och räknas inte av igen. Kontrollera att en uttags- eller växlingsavgift faktiskt hör till affären. Ange inte samma avgift i både pengar och krypto.</p>
+</details>{% endif %}
+{% if error and charge_retry and 'bekräfta avgiften i kryssrutan' in error %}<label class="wide warn"><input style="width:auto;display:inline" type="checkbox" name="confirm_charge" value="1"> Jag har kontrollerat avgiften. Den stämmer och är inte angiven två gånger.</label>{% endif %}

@@ -1,0 +1,50 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kryptobyten · K4Flow</title>{% include 'style.html' %}
+<style>
+main{max-width:860px;margin:auto}section{margin-bottom:16px;overflow-wrap:anywhere}
+main form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));align-items:end;margin-top:12px}
+main input:not([type=checkbox]),main select{display:block;width:100%;margin-top:5px}
+main input[type=checkbox]{width:auto}main .full{grid-column:1/-1}main article{margin-top:16px;border-top:1px solid var(--edge);padding-top:12px}
+</style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
+<a class="push" href="/?year={{year}}">Journal</a><a href="/deklaration?year={{year}}">Deklaration</a>{% include 'theme.html' %}</header>
+<nav><h1>Kryptobyten · BTC och SOL</h1><form class="push"><label>Inkomstår <select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label></form></nav>
+{% macro auth(action) %}
+<input type="hidden" name="token" value="{{token}}"><input type="hidden" name="revision" value="{{data.revision}}"><input type="hidden" name="action" value="{{action}}">
+{% endmacro %}
+{% macro entry(r) %}<a href="/andra?asset={{r.asset}}&year={{year}}&id={{r.id}}">{{r.stamp}} · {{r.kind}} {{r.quantity|fmt}} {{r.asset}} · {{r.sek|fmt}} kr · #{{r.id}}</a>{% endmacro %}
+{% macro pair(action,a,b,title) %}
+<form method="post">{{auth(action)}}<input type="hidden" name="sale" value="{{a.id}}"><input type="hidden" name="purchase" value="{{b.id}}">
+<button name="confirm" value="yes">{{title}}</button></form>
+{% endmacro %}
+<main>
+{% if error %}<p role="alert" class="warn">{{error}}</p>{% endif %}
+{% if message %}<p class="ok" role="status">{{message}}</p>{% endif %}
+{% if data.suggestions %}<section><h2>Möjliga byten · {{year}}</h2>
+<p>Kontrollera att det verkligen är samma byte innan du kopplar ihop affärerna.</p>
+{% for a,b,equal in data.suggestions %}<article>{{entry(a)}} → {{entry(b)}}
+{% if equal %}{{pair('link',a,b,'Bekräfta och koppla ihop')}}{% else %}<p class="warn">Beloppen skiljer sig. Öppna affären och kontrollera avgifterna mot originalet.</p>{% endif %}
+</article>{% endfor %}</section>{% endif %}
+<section><h2>Registrera ett nytt byte · {{year}}</h2>
+<p>Har du redan bokfört bytet? Koppla då ihop posterna nedan. För ett nytt byte skapas en försäljning och ett köp med samma värde i kronor.</p>
+<form method="post">{{auth('create')}}
+<label>Tid i Stockholm<input name="stamp" type="datetime-local" value="{{request.form.stamp}}" required></label>
+<label>Riktning<select name="asset"><option value="BTC">BTC → SOL</option><option value="SOL" {{'selected' if request.form.asset=='SOL'}}>SOL → BTC</option></select></label>
+<label>Antal du bytte bort<input name="sold" required inputmode="decimal" value="{{request.form.sold}}"></label>
+<label>Antal du fick<input name="received" required inputmode="decimal" value="{{request.form.received}}"></label>
+<label class="full">Marknadsvärde i SEK för det du fick vid bytet<input name="value" required inputmode="decimal" value="{{request.form.value}}"></label>
+<small class="full">Är avgiften separat? Ange sålt antal utan avgift. Registrera avgiften en gång på säljsidan via Redigera eller koppla två befintliga poster.</small>
+<label class="full"><input type="checkbox" required name="confirm" value="yes"> Jag har kontrollerat att ingen sida redan finns i journalen eller inkorgen.</label>
+{% if error and ('Nästan samma antal' in error or request.form.distinct_trade) %}<label class="full wide"><input type="checkbox" required name="distinct_trade" value="yes"> Jag har kontrollerat att detta är en annan affär.</label>{% endif %}
+<button class="primary">Spara båda affärerna</button></form></section>
+<section><h2>Koppla befintliga poster</h2>
+<p>Välj ett köp och en försäljning i SEK på samma dag. Kopplingen ändrar inga belopp.</p>
+{% if data.free['Sälj'] and data.free['Köp'] %}
+<form method="post">{{auth('link')}}
+{% for key,kind in [('sale','Sälj'),('purchase','Köp')] %}
+<label>{{kind}}<select name="{{key}}" required><option value="">Välj post</option>
+{% for r in data.free[kind] %}<option value="{{r.id}}">{{r.stamp}} · {{r.quantity|fmt}} {{r.asset}} · {{r.sek|fmt}} kr · #{{r.id}}</option>{% endfor %}</select></label>
+{% endfor %}<button class="primary" name="confirm" value="yes">Koppla ihop</button></form>
+{% else %}<small>Inga lediga köp och försäljningar med känd dag att koppla.</small>{% endif %}</section>
+<section><h2>Kopplade byten · {{year}}</h2>
+{% for a,b in data.bound %}<article>{{entry(a)}} → {{entry(b)}}{{pair('unlink',a,b,'Koppla loss och behåll båda posterna')}}</article>
+{% else %}<p>Inga kopplade byten.</p>{% endfor %}</section></main></body></html>

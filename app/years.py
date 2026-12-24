@@ -26,6 +26,12 @@ def states(db, current, capture=None):
                            FROM events WHERE cancelled=0 ORDER BY id"""
     ):
         collect(int(row["stamp"][:4]), "Journal", tuple(row))
+    for row in db.execute("""SELECT e.stamp,f.event,f.settlement FROM fx_checks f
+        JOIN events e ON e.id=f.event WHERE NOT e.cancelled ORDER BY f.event"""):
+        collect(int(row["stamp"][:4]), "Journal", tuple(row))
+    for row in db.execute("""SELECT e.stamp,s.sale,s.purchase FROM swaps s
+        JOIN events e ON e.id=s.sale ORDER BY s.sale"""):
+        collect(int(row["stamp"][:4]), "Journal", tuple(row))
     for row in db.execute(
         """SELECT i.asset,i.txid,i.timestamp,i.atoms,i.fee,i.kind,
             i.stale,i.conflict,i.event,i.ignored,e.timestamp AS trade_time, e.original, e.currency, e.source, i.network_only

@@ -24,7 +24,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
+from . import exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report, k4_view
 from .rates import quote
 
@@ -89,6 +89,7 @@ def initialize(location=None):
     edits.schema(conn)
     archive.schema(conn)
     charges.schema(conn)
+    exchanges.schema(conn)
     dropfolder.schema(conn)
     watch.schema(conn)
     prices.schema(conn)
@@ -180,7 +181,7 @@ def secure():
         if not allowed:
             if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
                 if request.endpoint in ("index","overview","copies","editor","match_history",
-                                         "reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
+                                         "swaps","reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
                     query = urlencode(list(request.args.items(multi=True)))[:1024]
                     session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
                 return redirect(url_for("sign_in"),303)
@@ -353,14 +354,16 @@ def insert(conn, asset, now):
     atoms = int(units.scaleb(ASSETS[asset]))
     if atoms + fee_atoms > 2**63 - 1:
         raise ValueError("För stort antal.")
+    value = charges.sale_amount(f, kind, f["currency"], value, fee_value, fee_atoms)
     verified = f.get("verified", "").strip()
+    fx = exchanges.settlement(f, kind, f["currency"], stamp.isoformat(), verified, now.date())
     if verified and f["currency"] != "SEK":
         sek = amount(verified, 2)
-        rate, day = None, None
+        rate, day = None, date.fromisoformat(fx) if fx and fx!='later' else None
     else:
         verified = ""
         rate, day = quote(f["currency"], stamp.date())
-        sek = money(rate * value)
+        sek = value if kind=="Sälj" and f["currency"]=="SEK" else money(rate * value)
     if txid and (f.get("estimate") or fee_atoms):
         suggestion = prices.suggest(conn, dict(item))
         if suggestion and (
@@ -391,6 +394,8 @@ def insert(conn, asset, now):
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
     check_outgoing(conn,asset,kind,atoms,fee_atoms,int(local.timestamp()),item if txid else None)
+    if not txid and kind=="Sälj" and f.get("distinct_trade")!="yes" and exchanges.near_trade(conn,asset,kind,atoms,int(local.timestamp())):
+        raise ValueError(exchanges.NEAR_TRADE)
     if fee_atoms and f.get("distinct_fee") != "1":
         adjusted = conn.execute("""SELECT 1 FROM events WHERE asset=? AND NOT cancelled
              AND kind='Justering' AND substr(stamp,1,4)=? LIMIT 1""", (asset, str(stamp.year))).fetchone()
@@ -422,6 +427,8 @@ def insert(conn, asset, now):
             source,
         ),
     )
+    if fx:
+        exchanges.set_fx(conn, created.lastrowid, fx)
     charges.save(conn, created.lastrowid, f, kind, value, source)
     if txid:
         conn.execute(
@@ -713,6 +720,7 @@ def index():
                             raise ValueError(edits.STALE)
                         log_action = "cancel"
                         edits.cancel(conn,row)
+                        exchanges.validate(conn,fx=False)
                         target = year
                     else:
                         target = insert(conn, asset, now)
@@ -775,6 +783,7 @@ def index():
                 item["matches"] = candidates(conn, asset, item)
         return render_template(
             "index.html", price_notice=session.pop("price_notice",False), comparisons=prices.comparisons(conn,asset,year), market_enabled=dashboard.enabled(),
+            paired=exchanges.linked(conn), fx_labels=exchanges.labels(conn),
             cash_fees={r["event"]:r for r in conn.execute("SELECT * FROM cash_charges")},
             estimates=tax.overview(portfolio), year_states=years.states(conn, now.year),
             auto_error=backups.AUTO_ERROR,
@@ -842,6 +851,7 @@ def declaration():
             return redirect(url_for("declaration",year=year,_anchor="filing"),303)
         checklist=annual_checks.build(db,year,portfolio)
         activity=declarations.history(db,year)
+        checks=exchanges.review(db,year)
         last_mark = db.execute(
             "SELECT rules FROM year_activity WHERE year=? AND action='mark' ORDER BY id DESC LIMIT 1",
             (year,),
@@ -855,7 +865,7 @@ def declaration():
     return render_template("declaration.html",year=year,current=today.year,today=today.isoformat(),
         year_states=states,visible=sorted(visible.intersection(states),reverse=True),
         portfolio=portfolio,estimates=tax.overview(portfolio),checklist=checklist,
-        issues=issues,activity=activity,previous=previous,rules=declarations.RULE,old_mark=old_mark,
+        issues=issues,checks=checks,activity=activity,previous=previous,rules=declarations.RULE,old_mark=old_mark,
         k4=declarations.groups(portfolio),entry_quantity=declarations.entry_quantity,
         token=session.setdefault("token",secrets.token_hex(24)))
 
@@ -1436,6 +1446,32 @@ def match_history():
                                **matching.scan(db, asset))
 
 
+@app.route("/byten", methods=["GET", "POST"])
+def swaps():
+    year = selected_year()
+    now = datetime.now(TZ)
+    error = None
+    with closing(connect()) as db:
+        if request.method == "POST":
+            try:
+                backups.protect(db, DB)
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    message = exchanges.apply(db, year, request.form, now)
+                session.pop("token", None)
+                session["export_error"] = not excel.refresh(db, DB)
+                session["swap_message"] = message
+                return redirect(url_for("swaps", year=year), 303)
+            except ValueError as exc:
+                error = str(exc)
+            except sqlite3.IntegrityError:
+                error = exchanges.STALE
+        db.execute("BEGIN")
+        return render_template("swaps.html", year=year, current=now.year, error=error,
+                               message=session.pop("swap_message", None), data=exchanges.view(db,year),
+                               token=session.setdefault("token",secrets.token_hex(24)))
+
+
 @app.get("/avstamning")
 def balance_history():
     asset = request.args.get("asset", "BTC")
@@ -1536,6 +1572,7 @@ def editor():
         values = edits.defaults(row) if row else {}
         if request.form.get("action")=="edit" and error and error!=edits.STALE:
             values.update({k:request.form[k] for k in values if k in request.form})
+            values["fx_later"]=request.form.get("fx_later","")
         return render_template("editor.html",asset=asset,year=year,row=row,values=values,
             entries=[r for r in reversed(list(data.values())) if int(r["stamp"][:4])==year],
             logs=logs, options=options, duplicates=duplicates, helper=edits, error=error, preview=preview,

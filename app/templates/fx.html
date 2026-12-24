@@ -1,0 +1,8 @@
+{% macro conversion(day='',later=false) %}
+<div class="wide fx-fields">
+<label>Växlingsdatum till SEK<input type="date" name="fx_date" value="{{day}}"></label>
+<small>Vid försäljning i EUR eller USD som du växlat helt till kronor inom 30 dagar, ange även faktiskt SEK från växlingen. Vid senare växling används säljdagens kurs. Kontrollera valutavinsten separat.</small>
+<label style="display:block"><input type="checkbox" style="width:auto" name="fx_later" value="yes" {{'checked' if later}}> Hela 30-dagarsperioden har gått utan växling till SEK.</label>
+<small>Vid delvis växling, kontrollera respektive belopp separat.</small>
+</div>
+{% endmacro %}

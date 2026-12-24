@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from . import archive, charges, overlap, portions, years
+from . import exchanges, archive, charges, overlap, portions, years
 from .imports import digest
 from .ledger import ASSETS, amount, money, report, k4_view
 from .rates import quote
@@ -77,6 +77,9 @@ def states(db, asset):
     for r in db.execute("SELECT * FROM cash_charges"):
         if r["event"] in result:
             result[r["event"]]["charge"] = dict(r)
+    for event, settlement in db.execute("SELECT event,settlement FROM fx_checks"):
+        if event in result:
+            result[event]["fx"] = settlement
     for r in links(db, asset):
         if r["event"] in result:
             result[r["event"]]["link"] = dict(r)
@@ -138,6 +141,8 @@ def defaults(r):
         units=format(units(r), "f"),
         currency=r["currency"],
         original=r["original"],
+        fx_date="" if r.get("fx")=="later" else r.get("fx",""),
+        fx_later="yes" if r.get("fx")=="later" else "",
         verified=r["sek"] if r["verified"] and r["currency"] != "SEK" else "",
         fee=format(units(r, "fee_atoms"), "f") if units(r, "fee_atoms") else "",
         fee_value=r["fee_value"] if Decimal(r["fee_value"] or 0) else "",
@@ -152,9 +157,13 @@ def defaults(r):
 def update_values(r, form, now, rates):
     initial = defaults(r)
     f = {**initial, **form}
-    if all(
+    if f["currency"]=="SEK" or f["kind"]!="Sälj":
+        f.update(fx_date=form.get("fx_date",""),fx_later=form.get("fx_later",""))
+    if "fx_date" in form and "fx_later" not in form:
+        f["fx_later"]=""
+    if f.get("sale_basis") != "after" and all(
         f[k] == initial[k]
-        for k in ("kind", "currency", "stamp", "units", "fee", "fee_value", "original", "verified")
+        for k in ("kind", "currency", "stamp", "units", "fee", "fee_value", "original", "verified", "fx_date", "fx_later")
     ):
         return
     kind, currency = f["kind"], f["currency"]
@@ -176,7 +185,7 @@ def update_values(r, form, now, rates):
         and currency == "SEK"
         and all(
             f[k] == initial[k]
-            for k in ("kind", "currency", "units", "fee", "fee_value", "original", "verified")
+            for k in ("kind", "currency", "units", "fee", "fee_value", "original", "verified", "fx_date", "fx_later")
         )
     ):
         # Keep imported sub-öre values and original source precision for time-only repairs.
@@ -209,7 +218,12 @@ def update_values(r, form, now, rates):
         raise ValueError("Ange flyttat antal eller nätverksavgift.")
     if legacy and kind == "Avgift" and not (units(r) or fee):
         raise ValueError("Avgiften måste vara större än noll.")
-    bundled = legacy and kind in ("Sälj", "Avgift")
+    split = legacy and kind=="Sälj" and fee and f["fee_value"].strip()
+    if split and f.get("legacy_split")!="yes" and any(f[k]!=initial[k] for k in ("fee","units","fee_value","original","currency")):
+        raise ValueError("Bekräfta först att avgiftsvärdet och säljbeloppet före avgift stämmer med originalet.")
+    if legacy and initial["fee_value"] and not split and f.get("legacy_bundle")!="yes":
+        raise ValueError("Bekräfta återgång till den samlade Excel-avgiften.")
+    bundled = legacy and kind in ("Sälj", "Avgift") and not split
     if bundled and f["fee_value"].strip():
         raise ValueError(
             "Excel-postens avgift ingår i den samlade avyttringen. Ange inget separat avgiftsvärde."
@@ -222,7 +236,7 @@ def update_values(r, form, now, rates):
     elif kind in ("Justering", "Mottaget") and f["original"] in ("", "0", "0.00"):
         value = Decimal(0)
     elif (
-        legacy
+        (legacy or kind == r["kind"] == "Sälj")
         and r["currency"] == currency == "SEK"
         and f["original"] == r["original"]
         and Decimal(r["original"]) > 0
@@ -230,15 +244,22 @@ def update_values(r, form, now, rates):
         value = Decimal(r["original"])
     else:
         value = amount(f["original"], 2)
+    if not legacy:
+        value = charges.sale_amount(f, kind, currency, value, fee_value, r["fee_atoms"])
     if kind == "Justering" and value:
         raise ValueError("En historisk justering har inget köpbelopp.")
     verified = f["verified"].strip()
+    fx = exchanges.settlement(f, kind, currency, r["stamp"], verified, now.date())
+    if fx:
+        r["fx"] = fx
+    else:
+        r.pop("fx",None)
     if verified and currency == "SEK":
         raise ValueError("Töm faktiskt SEK när beloppet redan anges i kronor.")
     if verified:
-        sek, rate, observed = amount(verified, 2), None, None
+        sek, rate, observed = amount(verified, 2), None, fx if fx and fx!="later" else None
     elif currency == "SEK":
-        sek = value if legacy else money(value)
+        sek = value if legacy or kind=="Sälj" else money(value)
         rate, observed = "1", "" if legacy else r["stamp"][:10]
     else:
         if len(r["stamp"]) == 7:
@@ -303,6 +324,7 @@ def write(db, r, new=False):
         sql = ",".join(k + "=:" + k for k in FIELDS)
         if db.execute("UPDATE events SET " + sql + " WHERE id=:id AND asset=:asset", data).rowcount != 1:
             raise ValueError(STALE)
+    exchanges.set_fx(db,r["id"],r.get("fx"))
     db.execute("DELETE FROM event_notes WHERE event=?", (r["id"],))
     if r["wallet"] or r["tag"] or r["note"]:
         db.execute("INSERT INTO event_notes VALUES(:id,:wallet,:tag,:note)", r)
@@ -318,7 +340,7 @@ def write(db, r, new=False):
             ),
             r["kind"],
             Decimal(r["original"]),
-            r["source"],
+            r["source"], stored=True,
         )
 
 
@@ -435,6 +457,13 @@ def change(db, asset, data, f, now, candidate_fn, rates):
                     )
                 detach(db, r)
             write(db, r)
+            previous=data[r["id"]]
+            charge_changed=any((r["charge"] or {}).get(k)!=(previous["charge"] or {}).get(k)
+                               for k in ("category","amount"))
+            if charge_changed or any(r[k] != previous[k] for k in ("kind","fee_value","fee_atoms","sek","original","currency")):
+                check_form = dict(f.to_dict(), cash_charge=r["charge"]["amount"] if r["charge"] else "",
+                                  charge_category=r["charge"]["category"] if r["charge"] else "")
+                charges.check(db, r["id"], check_form, r["kind"], Decimal(r["original"]))
         elif op == "batch":
             annotate(r, {"wallet": f["wallet"]})
             write(db, r)
@@ -501,6 +530,7 @@ def preview(db, asset, data, f, now, candidate_fn, rates):
         raise ValueError(STALE)
     marks = years.states(db, now.year)
     change(db, asset, data, f, now, candidate_fn, rates)
+    exchanges.validate(db)
     updated = states(db, asset)
     changes = save_log(db, asset, f["action"], data, updated)
     if not changes:

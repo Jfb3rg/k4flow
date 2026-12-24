@@ -93,6 +93,10 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 [Avrundning och importkontroller](release-notes/0.22.3.md). [Deklarationsprov med testdata och kvarstående avgiftsfrågor](docs/Avgifter-och-deklarationsprov.md).
 
+## 0.22.4 – avgifter och kryptobyten
+
+Kontroll av dubbla och höga avgifter, säljbelopp före eller efter nätverksavgift, granskning av Excel-avgifter, växlingsdatum för EUR och USD samt kopplade BTC- och SOL-affärer. [Läs om kontrollerna](release-notes/0.22.4.md).
+
 ## Föreslagna etapper
 
 ### 0.23.0 – aviseringar (pausad)

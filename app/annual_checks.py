@@ -229,7 +229,7 @@ def fees(f):
         attention = True
         parts.append("Kontrollera att avgiften i pengar hör direkt till köpet eller försäljningen "
                      "och bara ingår en gång i beloppet.")
-    if any(e["kind"] == "Sälj" and e["fee"] and e["legacy"] for e in entries):
+    if any(e["kind"] == "Sälj" and e["fee"] and e["legacy"] and not Decimal(e["fee_value"] or 0) for e in entries):
         attention = True
         parts.append("Historisk försäljning med samlad avgift. Jämför med originalet innan du lägger till en avgift.")
     imported = sum(bool(charges.IMPORTED.search(e["source"])) for e in entries)
@@ -248,6 +248,12 @@ def fees(f):
     if unbooked:
         parts.append(f"{count(len(unbooked), 'öppen post', 'öppna poster')} med nätverksavgift "
                      f"till och med {year} är inte bokförda.")
+    pending_fx = f["db"].execute("""SELECT count(*) FROM events e LEFT JOIN fx_checks x ON e.id=x.event
+        WHERE e.asset=? AND NOT e.cancelled AND e.kind='Sälj' AND e.currency IN ('EUR','USD')
+        AND substr(e.stamp,1,4)=? AND x.event IS NULL""",(asset,str(year))).fetchone()[0]
+    if pending_fx:
+        attention=True
+        parts.append(f"Kontrollera 30-dagarsregeln för {pending_fx} försäljningar i utländsk valuta under Deklaration.")
     in_journal = attention or imported or estimated or adjusted
     href = inbox_link(f, codes_of(f, unbooked)) if unbooked and not in_journal else link(f, anchor="#journal")
     return " ".join(parts), in_journal or unbooked, href

@@ -25,6 +25,7 @@ from . import (
     watch,
     years,
 )
+from . import exchanges
 from .ledger import ASSETS, money, report, k4_view, line_result
 
 LIMIT = 100 * 1024 * 1024
@@ -105,6 +106,8 @@ def k4_document(db, year, portfolio, mark, current):
 def sections(db, year, history, portfolio):
     journal, transfers, rates, balances, missing, questions, calculations = [], [], [], [], [], [], []
     docs = archive.linked(db)
+    fx_labels = exchanges.labels(db)
+    paired = exchanges.linked(db)
     for coin, d in portfolio.items():
         comp = prices.comparisons(db, coin, year)
         network = diagnostics.network(db, coin, year, history[coin], watch.INTERVAL)
@@ -155,6 +158,10 @@ def sections(db, year, history, portfolio):
                 desc = q.get("source") or (
                     "Dag saknas" if q["status"] == "month" else "Jämförelsepris saknas"
                 )
+                if r["id"] in fx_labels:
+                    desc += " · " + fx_labels[r["id"]]
+                if r["id"] in paired:
+                    desc += f" · Kryptobyte med journalpost {paired[r['id']]}"
                 rates.append((*key[:3], r["currency"], rate, r["observed"], q.get("price"), desc))
                 if not docs.get(r["id"]):
                     missing.append((*key, r["units"], money(Decimal(r["sek"]))))
