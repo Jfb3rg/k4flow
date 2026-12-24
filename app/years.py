@@ -30,6 +30,9 @@ def states(db, current):
     for row in db.execute("""SELECT e.stamp,c.* FROM cash_charges c JOIN events e ON e.id=c.event
                              WHERE NOT e.cancelled ORDER BY c.event"""):
         changes[int(row["stamp"][:4])].append(tuple(row))
+    for row in db.execute("""SELECT e.stamp,n.event,n.tag FROM event_notes n JOIN events e ON e.id=n.event
+                             WHERE NOT e.cancelled AND n.tag IN ('Gåva mottagen','Gåva skickad','Okänd') ORDER BY n.event"""):
+        changes[int(row["stamp"][:4])].append(tuple(row))
     saved = {r["year"]: r for r in db.execute("SELECT * FROM year_marks")}
     result = {}
     fingerprint = previous = RULES

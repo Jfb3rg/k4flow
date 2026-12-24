@@ -1,0 +1,131 @@
+<!doctype html><html lang="sv">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ändra journalen · K4Flow</title>{% include 'style.html' %}
+<style>
+main{max-width:880px;margin:auto}section{margin-bottom:16px;overflow-wrap:anywhere}
+main form{display:block}main .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:13px;margin:14px 0}
+main input:not([type=checkbox]),main select{display:block;width:100%;margin-top:5px;color:var(--fg)}
+main input[type=checkbox]{display:inline;width:auto;accent-color:var(--gold)}
+main summary{display:flex;justify-content:space-between;flex-wrap:wrap}
+main button{margin:8px 0}article{border-top:1px solid var(--edge);margin-top:14px;padding-top:12px}
+main .pick{display:block;font-size:15px;color:var(--fg);padding:10px 0;cursor:pointer}
+main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:10px;margin:8px 0}
+.review>div{padding:14px;border:1px solid var(--edge);border-radius:12px}
+.review small{display:block;margin-top:6px}main .line{margin:6px 0}
+</style>
+<body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
+<a class="push" href="/?asset={{asset}}&year={{year}}#journal">Till journalen</a>{% include 'theme.html' %}</header>
+<nav><h1>{{asset}} · {{year}}</h1>
+<a href="/andra?asset={{asset}}&year={{year}}">Ändra flera</a>
+<a href="/andra?asset={{asset}}&year={{year}}#historik">Ändringshistorik</a>
+<a href="/matchning?asset={{asset}}&year={{year}}">Matchning</a></nav>
+{% macro auth(action,entry=none) %}
+<input type="hidden" name="token" value="{{token}}"><input type="hidden" name="revision" value="{{revision}}">
+{% if action %}<input type="hidden" name="action" value="{{action}}">{% endif %}
+{% if entry %}<input type="hidden" name="entry" value="{{entry}}">{% endif %}
+{% endmacro %}
+{% macro describe(r) %}
+{% if r %}
+<small>{{r.stamp}} · {{r.source}}</small>
+<b>{{r.kind}} · {{helper.units(r)|fmt}} {{asset}}</b>
+{% if r.cancelled %}<b class="loss">Utanför beräkningen</b>{% endif %}
+<small>{{r.original|fmt}} {{r.currency}} · {{r.sek|fmt(2)}} kr {{'· Faktiskt SEK' if r.verified}}</small>
+{% if r.rate and r.currency!='SEK' %}<small>Kurs {{r.rate|fmt}} · {{r.observed}}</small>{% endif %}
+{% if helper.units(r,'fee_atoms') %}<small>Avgift {{helper.units(r,'fee_atoms')|fmt}} {{asset}} · {{'Ingår i Excel' if r.legacy else (r.fee_value|fmt ~ ' kr')}}</small>{% endif %}
+{% if r.charge %}<small>{{r.charge.category}} · {{r.charge.amount|fmt}} {{r.charge.currency}}</small>{% endif %}
+{% if r.wallet or r.tag or r.note %}<small>{{r.wallet}} {{r.tag}} {{r.note}}</small>{% endif %}
+{% if r.link %}<small>Underlag · {{r.link.source or 'Bevakning'}} · {{r.link.txid[:12]}}… {% if r.link.original %}{{r.link.original|fmt}} {{r.link.currency}}{% endif %}</small>{% endif %}
+{% else %}<small>Ingen post</small>{% endif %}
+{% endmacro %}
+{% macro compare(changes) %}
+{% for old,new in changes %}<div class="review"><div><strong>Före</strong><br>{{describe(old)}}</div><div><strong class="ok">Efter</strong><br>{{describe(new)}}</div></div>{% endfor %}
+{% endmacro %}
+<main>
+{% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
+{% if preview %}
+<section><h2>Förhandsgranskning · {{helper.ACTIONS[request.form.action]}}</h2>
+<p>Inget har sparats. Jämför uppgifterna och kontrollera årsresultaten nedan.</p>
+{{compare(preview.changes)}}
+{% for warning in preview.warnings %}<p class="warn">{{warning}}</p>{% endfor %}
+{% if request.form.action=='merge' %}<p class="warn">Endast dubbletten tas ur beräkningen. Den valda originalposten behålls.</p>{% endif %}
+{% for old,new in preview.changes %}
+{% if new.kind=='Egen flytt' %}<p>Endast en eventuell nätverksavgift påverkar saldot vid egen flytt.</p>{% endif %}
+{% if new.tag in helper.REVIEW %}<p class="warn">{{new.tag}} kräver egen granskning. Beräkningen använder fortfarande typen {{new.kind}}.</p>{% endif %}
+{% if old and old.link and not new.link %}<p class="warn">Underlaget kopplas loss. Kontrollera inkorgen efteråt.</p>{% endif %}
+{% if new.link and new.link.original and (new.currency!=new.link.currency or new.original|fmt!=new.link.original|fmt) %}<p class="warn">Beloppet skiljer sig från underlaget. Kontrollera originalet.</p>{% endif %}
+{% endfor %}</section>
+<section><h2>Påverkan på inkomstår</h2>
+{% for y in preview.impact %}<article><b>{{y.year}}</b>
+{% if y.reopens %}<strong class="warn"> · Klarmarkerat år behöver granskas igen</strong>{% endif %}
+{% for key,label in [('qty','Utgående saldo'),('cost','Kvarvarande omkostnad'),('gain','Vinst'),('loss','Förlust'),('result','Resultat')] %}
+{% set unit=asset if key=='qty' else 'kr' %}{% set places=none if key=='qty' else 2 %}
+<div class="line"><small>{{label}}</small><span>{{y.before[key]|fmt(places)}} → <b class="{{'warn' if y.before[key]!=y.after[key]}}">{{y.after[key]|fmt(places)}} {{unit}}</b></span></div>
+{% endfor %}</article>{% endfor %}</section>
+<section><form method="post">
+{% for name,value in request.form.items(multi=true) %}{% if name!='confirm' %}<input type="hidden" name="{{name}}" value="{{value}}">{% endif %}{% endfor %}
+<button class="primary" name="confirm" value="yes">Bekräfta och spara</button>
+<a href="{{request.full_path}}">Avbryt</a></form></section>
+{% else %}
+<datalist id="names">{% for name in names %}<option value="{{name}}">{% endfor %}</datalist>
+{% if row and not row.cancelled %}
+<section><h2>Redigera transaktion</h2><p>{{row.source}} · {{row.stamp}}</p>
+<form method="post">{{auth('edit',row.id)}}
+<div class="fields">
+<label>Typ<select name="kind">{% for kind in helper.KINDS + ((row.kind,) if row.kind not in helper.KINDS else ()) %}<option {{'selected' if values.kind==kind}}>{{kind}}</option>{% endfor %}</select></label>
+<label>Tid i Stockholm<input name="stamp" type="datetime-local" value="{{values.stamp}}" {{'required' if row.stamp|length>7}}></label>
+<label>Antal {{asset}}<input name="units" inputmode="decimal" value="{{values.units}}"></label>
+<label>Köp- eller säljbelopp<input name="original" inputmode="decimal" value="{{values.original}}"></label>
+<label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR'] %}<option {{'selected' if values.currency==c}}>{{c}}</option>{% endfor %}</select></label>
+<label>Faktiskt SEK vid USD eller EUR<input name="verified" inputmode="decimal" value="{{values.verified}}"></label>
+<label>Nätverksavgift i {{asset}}<input name="fee" inputmode="decimal" value="{{values.fee}}"></label>
+<label>Avgiftens värde i SEK<input name="fee_value" inputmode="decimal" value="{{values.fee_value}}"></label>
+</div>
+{% if row.stamp|length==7 %}<p>Dag saknas. Lämna tiden tom för att behålla månaden.</p>{% endif %}
+{% if row.legacy %}<p class="warn">Äldre Excel-underlag. Vid sälj ingår nätverksavgiften i den samlade avyttringen. Behåll originalets precision.</p>{% endif %}
+<small>Ange antal utan avgift. För startsaldo anger du kvarvarande omkostnadsbelopp i SEK. För en egen flytt påverkar bara avgiften innehavet. Vid separat avgift anger du antal 0 och fyller i avgiftsfälten.</small>
+<div class="fields">
+<label>Plånbok eller handelsplats<input list="names" name="wallet" maxlength="40" value="{{values.wallet}}"></label>
+<label>Märkning<select name="tag">{% for tag in helper.TAGS %}<option value="{{tag}}" {{'selected' if values.tag==tag}}>{{tag or 'Ingen'}}</option>{% endfor %}</select></label>
+<label>Anteckning<input name="note" maxlength="200" value="{{values.note}}"></label>
+</div>
+<small>Namnet gäller journalposten. Bevakade adresser ändras inte. Märk betalningar under Sälj. Gåvor och okända händelser flaggas för granskning. Märkningen ändrar inte beräkningen.</small>
+<details {{'open' if row.charge}}><summary>Avgift som redan ingår i beloppet</summary>
+<div class="fields"><label>Avgiftstyp<select name="charge_category">{% for c in helper.charges.CATEGORIES %}<option {{'selected' if values.charge_category==c}}>{{c}}</option>{% endfor %}</select></label>
+<label>Avgift i affärens valuta<input name="cash_charge" inputmode="decimal" value="{{values.cash_charge}}"></label></div></details>
+{% if row.link %}<label class="pick"><input type="checkbox" name="release" value="yes"> Koppla loss underlaget om tid, typ eller mängd ändras</label>{% endif %}
+{% if error and 'årets justering' in error %}<label class="pick"><input type="checkbox" name="distinct_fee" value="1"> Jag har kontrollerat att avgiften är separat</label>{% endif %}
+<button class="primary">Förhandsgranska ändring</button></form></section>
+<section><h2>Underlag</h2>
+{% if row.link %}<p>{{row.link.source or 'Bevakning'}} · {{row.link.txid}}</p>
+<form method="post">{{auth('unlink',row.id)}}<button>Koppla loss underlag</button></form>
+{% else %}{% for o in options %}<form method="post">{{auth('link',row.id)}}<input type="hidden" name="txid" value="{{o.txid}}">
+<button>Koppla · {{o.time}} · {{o.source or 'Bevakning'}} {{o.original or ''}} {{o.currency or ''}} · {{o.txid[:10]}}…</button></form>
+{% else %}<p>Inga matchande öppna underlag.</p>{% endfor %}{% endif %}</section>
+<section id="dubletter"><h2>Dubbletter</h2>
+{% for other in duplicates %}<article>{{describe(other)}}
+<form method="post">{{auth('merge',row.id)}}<input type="hidden" name="duplicate" value="{{other.id}}">
+<button>Behåll redigerad post och ta bort denna dubblett</button> <a href="?asset={{asset}}&year={{other.stamp[:4]}}&id={{other.id}}">Öppna den andra posten</a></form></article>
+{% else %}<p>Inga identiska affärer inom tre dygn.</p>{% endfor %}</section>
+<section><details id="split"><summary>Dela upp affären</summary>
+<p>För fristående köp och försäljningar i SEK utan separat avgift eller kopplat underlag. Ange första delen. Resten bildar en andra post.</p>
+<form method="post">{{auth('split',row.id)}}<div class="fields"><label>Antal {{asset}}<input name="part_units" inputmode="decimal" required></label><label>Belopp i SEK<input name="part_value" inputmode="decimal" required></label></div><button>Förhandsgranska delning</button></form></details>
+<form method="post">{{auth('cancel',row.id)}}<button class="loss">Ta bort ur beräkningen</button></form></section>
+{% elif row %}
+<section>{{describe(row)}}{% if logs %}<p>Öppna senaste ändringen nedan för att ångra och kontrollera eventuella kopplingar.</p>{% else %}<form method="post">{{auth('restore',row.id)}}<button>Återställ post utan koppling</button></form>{% endif %}</section>
+{% else %}
+<section><h2>Ändra flera · {{year}}</h2>
+<p>Välj upp till 200 affärer. Plånboksnamnet gäller journalen. Det ändrar inte vilka adresser du bevakar.</p>
+<form method="post">{{auth('')}}
+{% for r in entries %}<article>
+{% if not r.cancelled %}<label class="pick"><input type="checkbox" name="entry" value="{{r.id}}"> {{r.stamp}} · {{r.kind}} · {{helper.units(r)|fmt}} {{asset}} · {{r.sek|fmt(2)}} kr {{r.wallet}}</label>
+{% else %}<small>{{r.stamp}} · {{r.kind}} · Utanför beräkningen</small>{% endif %}
+<a href="?asset={{asset}}&year={{year}}&id={{r.id}}">{{'Återställ' if r.cancelled else 'Redigera'}}</a></article>{% endfor %}
+<div class="fields"><label>Nytt plånboksnamn<input name="wallet" list="names" maxlength="40"></label></div>
+<button name="action" value="batch">Förhandsgranska namnbyte</button>
+<button class="loss" name="action" value="cancel">Ta bort valda ur beräkningen</button></form></section>
+{% endif %}
+<section id="historik"><h2>Ändringshistorik · {{'vald post' if row else asset ~ ' · alla år'}}</h2>
+{% for log in logs %}<details><summary><b>{{log.stamp}} · {{helper.ACTIONS[log.action]}}</b><span>{{log.changes|length}} poster</span></summary>
+{{compare(log.changes)}}<form method="post">{{auth('undo')}}<input type="hidden" name="version" value="{{log.id}}"><button>Förhandsgranska ångra</button></form></details>
+{% else %}<p>Inga ändringar registrerade sedan uppdateringen.</p>{% endfor %}</section>
+{% endif %}</main></body></html>

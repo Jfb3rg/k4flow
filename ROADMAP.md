@@ -47,11 +47,13 @@ Jämför journal, kontoutdrag och plånböcker per år och sammanlagt. Hitta fö
 
 [Separat historik för händelser utan SOL-rörelse eller SOL-avgift](release-notes/0.14.2.md).
 
+## 0.15.0 – transaktionshantering
+
+[Redigering, förhandsgranskning och historik](release-notes/0.15.0.md). Rätta en affär, ändra plånboksnamn på flera poster, hantera kopplingar och dubbletter samt ångra ändringar. Se följderna för senare år innan du sparar.
+
+Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är en märkning vid försäljning. Gåvor och okända typer behöver egen granskning. Vidare stöd för specialfall och fördelning av avgifter vid delning återstår.
+
 ## Föreslagna etapper
-
-### 0.15.0 – transaktionshantering
-
-Redigera tid, belopp, plånbok och typ. Koppla underlag, dela poster, sammanfoga bekräftade dubbletter och ändra flera poster. Visa ändringshistorik, ångra och förhandsgranska följder för senare år. Hantera köp, försäljningar, egna flyttar, betalningar, avgifter, gåvor, ingående saldo, rättelser och okända typer. Granska specialfall separat.
 
 ### 0.16.0 – översikt och design
 

@@ -23,7 +23,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import matching, diagnostics, login
+from . import matching, diagnostics, login, edits
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -69,6 +69,7 @@ def initialize():
             conn.execute(f"ALTER TABLE events ADD COLUMN {name} {spec}")
     conn.execute("CREATE TABLE IF NOT EXISTS last_reset (stamp TEXT, kept INTEGER)")
     conn.execute("CREATE TABLE IF NOT EXISTS year_marks (year INTEGER PRIMARY KEY, fingerprint TEXT, marked TEXT)")
+    edits.schema(conn)
     charges.schema(conn)
     dropfolder.schema(conn)
     watch.schema(conn)
@@ -438,7 +439,8 @@ def inbox_action(db, asset, f):
             (asset, f["ignore"]),
         )
     elif "link" in f:
-        db.execute("BEGIN IMMEDIATE")
+        if not db.in_transaction:
+            db.execute("BEGIN IMMEDIATE")
         item = pending(db, asset, f["txid"])
         if not any(str(r["id"]) == f["link"] for r in candidates(db, asset, item)):
             raise ValueError("Kontrollera matchningen igen.")
@@ -562,22 +564,28 @@ def index():
         if request.method == "POST":
             try:
                 with conn:
+                    log_action = None
                     if "inbox" in request.form:
+                        if "link" in request.form or "unlink" in request.form:
+                            log_action = "link" if "link" in request.form else "unlink"
+                            conn.execute("BEGIN IMMEDIATE")
+                            original_rows = edits.states(conn,asset)
                         inbox_action(conn, asset, request.form)
                         target = year
                     elif "cancel" in request.form:
-                        conn.execute(
-                            "UPDATE inbox SET event=NULL,conflict=0 WHERE asset=? AND event=?",
-                            (asset, request.form["cancel"]),
-                        )
-                        conn.execute(
-                            "UPDATE events SET cancelled=1 WHERE asset=? AND id=?",
-                            (asset, request.form["cancel"]),
-                        )
+                        conn.execute("BEGIN IMMEDIATE")
+                        original_rows = edits.states(conn,asset)
+                        row = original_rows.get(request.form.get("cancel",type=int))
+                        if not row or row["cancelled"]:
+                            raise ValueError(edits.STALE)
+                        log_action = "cancel"
+                        edits.cancel(conn,row)
                         target = year
                     else:
                         target = insert(conn, asset, now)
                     report(rows(conn, asset), now.year)
+                    if log_action:
+                        edits.save_log(conn,asset,log_action,original_rows,edits.states(conn,asset))
                 if "save_wallets" in request.form and "inbox" in request.form:
                     watch.WAKE.set()
                     session["watch_saved"] = asset
@@ -641,6 +649,7 @@ def index():
             year=year,
             current=now.year,
             now=now.strftime("%Y-%m-%dT%H:%M"),
+            annotations={r["event"]:r for r in conn.execute("SELECT * FROM event_notes")},
             data=portfolio[asset],
             portfolio=portfolio,
             error=error,
@@ -995,7 +1004,10 @@ def match_history():
             keys = request.form.getlist("pair")
             try:
                 with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    original_rows = edits.states(db,asset)
                     matching.apply(db, asset, keys)
+                    edits.save_log(db,asset,"link",original_rows,edits.states(db,asset))
                 session.pop("token", None)
                 session["matched"] = len(keys)
                 return redirect(url_for("match_history", asset=asset, year=year), 303)
@@ -1030,3 +1042,73 @@ def balance_history():
         return render_template("reconciliation.html", asset=asset, year=year,
                                current=datetime.now(TZ).year, analysis=analysis,
                                journal=journal)
+
+
+@app.route("/andra", methods=["GET","POST"])
+def editor():
+    asset, year = request.args.get("asset","BTC"), selected_year()
+    if asset not in ASSETS:
+        abort(400)
+    key = request.args.get("id",type=int)
+    now = datetime.now(TZ)
+    error = preview = None
+    with closing(connect()) as db:
+        if request.method == "POST":
+            try:
+                db.execute("BEGIN IMMEDIATE")
+                rates = session.get("edit_rates", {}) if "confirm" in request.form else {}
+                result = edits.preview(db,asset,edits.states(db,asset),request.form,now,candidates,rates)
+                if "confirm" in request.form:
+                    if request.form["confirm"] != "yes" or result["signature"] != session.get("edit_preview"):
+                        raise ValueError(edits.STALE)
+                    db.commit()
+                    session.pop("edit_preview",None)
+                    session.pop("edit_rates",None)
+                    session.pop("token",None)
+                    session["export_error"] = not excel.refresh(db,DB)
+                    session["edit_notice"] = "Sparat. Du kan ångra ändringen i Ändringshistorik."
+                    target = next((r for _,r in result["changes"] if not r["cancelled"]),None)
+                    return redirect(url_for("index",asset=asset,year=target["stamp"][:4] if target else year,
+                                            _anchor="journal"),303)
+                preview = result
+                session["edit_preview"] = result["signature"]
+                session["edit_rates"] = rates
+            except ValueError as exc:
+                error = str(exc)
+            except (KeyError, TypeError, ArithmeticError, OverflowError, sqlite3.Error):
+                error = "Kontrollera uppgifterna och försök igen. Inget sparades."
+            finally:
+                db.rollback()
+        db.execute("BEGIN")
+        data = edits.states(db,asset)
+        row = data.get(key)
+        if key and not row:
+            abort(404)
+        logs = edits.logbook(db,asset)
+        if row:
+            logs = [entry for entry in logs if any(new["id"]==key for _,new in entry["changes"])]
+        options, duplicates = [], []
+        if row and not row["cancelled"] and not preview:
+            for other in data.values():
+                if row["kind"] in ("Köp","Sälj") and other["kind"]==row["kind"] and not other["cancelled"]:
+                    try:
+                        if edits.portions.duplicate(row,other):
+                            duplicates.append(other)
+                    except ValueError:
+                        continue
+            if not row["link"]:
+                for item in edits.links(db,asset):
+                    if item["conflict"] or item["ignored"] or item["event"] or item["stale"]:
+                        continue
+                    if row["atoms"] != abs(item["atoms"]+item["fee"]) or row["fee_atoms"] != item["fee"]:
+                        continue
+                    if any(m["id"]==key for m in candidates(db,asset,item)):
+                        options.append(dict(item,time=datetime.fromtimestamp(item["timestamp"],TZ).strftime("%Y-%m-%d %H:%M")))
+        values = edits.defaults(row) if row else {}
+        if request.form.get("action")=="edit" and error and error!=edits.STALE:
+            values.update({k:request.form[k] for k in values if k in request.form})
+        return render_template("editor.html",asset=asset,year=year,row=row,values=values,
+            entries=[r for r in reversed(list(data.values())) if int(r["stamp"][:4])==year],
+            logs=logs, options=options, duplicates=duplicates, helper=edits, error=error, preview=preview,
+            names=sorted(set(wallets.labels(db,asset).values())), revision=edits.revision(db,asset,data),
+            token=session.setdefault("token",secrets.token_hex(24)))

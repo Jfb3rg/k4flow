@@ -32,5 +32,5 @@ main label{cursor:pointer;width:100%}main input[type=checkbox]{width:auto;margin
 <section><h2>Möjliga dubbletter i journalen · {{duplicates|length}}</h2>
 <p>Likadana affärer inom tre dygn kan vara separata köp eller försäljningar. Kontrollera originalen. Ingenting tas bort automatiskt.</p>
 {% for a,b in duplicates %}<article><b>{{trade(a)}}</b>
-{% for e in [a,b] %}<small><a href="/?asset={{asset}}&year={{e.time[:4]}}">{{e.time}}</a> · {{e.source}}</small>{% endfor %}</article>{% endfor %}</section>
+{% for e in [a,b] %}<small><a href="/andra?asset={{asset}}&year={{e.time[:4]}}&id={{e.id}}#dubletter">{{e.time}} · Granska</a> · {{e.source}}</small>{% endfor %}</article>{% endfor %}</section>
 </main></body></html>

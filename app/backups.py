@@ -1,6 +1,7 @@
 """Local, single-worker SQLite snapshots. Never replace a live database file."""
 
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -100,7 +101,7 @@ def checked(path, name):
 
 
 def optional_tables(copy):
-    return tuple(name for name in ("year_marks", "cash_charges") if copy.execute(
+    return tuple(name for name in ("year_marks", "cash_charges", "event_notes", "revisions") if copy.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
 
 
@@ -120,6 +121,26 @@ def validate(copy, db):
             continue
         if not columns(copy) or columns(copy) != columns(db):
             raise ValueError("Kopians tabeller passar inte denna version.")
+    from . import edits
+    if "event_notes" in optional_tables(copy):
+        for note in copy.execute("SELECT * FROM event_notes"):
+            if note["tag"] not in edits.TAGS or not all(isinstance(note[k],str) for k in ("wallet","note")):
+                raise ValueError("Kontrollera journalens anteckningar i kopian.")
+    if "revisions" in optional_tables(copy):
+        try:
+            for log in copy.execute("SELECT * FROM revisions"):
+                changes = json.loads(log["payload"])
+                if log["asset"] not in ASSETS or log["action"] not in edits.ACTIONS or not isinstance(changes,list) or not changes:
+                    raise ValueError
+                for old,new in changes:
+                    for item in ([old,new] if old is not None else [new]):
+                        if item["asset"]!=log["asset"] or item["id"]!=new["id"] or item["tag"] not in edits.TAGS:
+                            raise ValueError
+                        if not set(edits.FIELDS).issubset(item):
+                            raise ValueError
+                        edits.defaults(item)
+        except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError):
+            raise ValueError("Kontrollera ändringshistoriken i kopian.") from None
     if "cash_charges" in optional_tables(copy):
         from .charges import CATEGORIES
         from .ledger import amount
@@ -261,6 +282,8 @@ def restore(db, path, name):
                 dropfolder.reset(db)
                 db.execute("DELETE FROM cash_charges")
                 db.execute("DELETE FROM year_marks")
+                db.execute("DELETE FROM revisions")
+                db.execute("DELETE FROM event_notes")
                 for table in TABLES + NEW_TABLES + optional_tables(copy):
                     db.execute(f"DELETE FROM {table}")
                     if version == 1 and table in NEW_TABLES:
@@ -289,7 +312,7 @@ def reset(db, path, keep_wallets):
         with db:
             db.execute("BEGIN IMMEDIATE")
             dropfolder.reset(db)
-            for table in TABLES + NEW_TABLES + ("previews", "year_marks", "cash_charges", "wallet_moves"):
+            for table in TABLES + NEW_TABLES + ("previews", "year_marks", "cash_charges", "wallet_moves", "revisions", "event_notes"):
                 if keep_wallets and table in ("wallets", "watches"):
                     continue
                 db.execute(f"DELETE FROM {table}")

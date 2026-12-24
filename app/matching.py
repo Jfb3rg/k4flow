@@ -104,7 +104,8 @@ def scan(db, asset):
 
 
 def apply(db, asset, keys):
-    db.execute("BEGIN IMMEDIATE")
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
     pairs = {key: (e["id"], asset, i["txid"]) for key, i, e, _ in scan(db, asset)["ready"]}
     if not keys:
         raise ValueError("Välj minst en koppling.")

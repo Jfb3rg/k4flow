@@ -67,6 +67,7 @@ def workbook(db, selected_year=None):
                        "Realiserat SEK", "Status"])
     fee_sheet = wb.create_sheet("Avgifter")
     fee_sheet.append(["Inkomstår", "Datum", "Tillgång", "Typ", "Belopp", "Valuta", "Resultat i SEK", "Förklaring"])
+    notes = {r["event"]: tuple(r)[1:] for r in db.execute("SELECT event,wallet,tag,note FROM event_notes")}
     portfolios = {}
     for asset in ASSETS:
         sheet = wb.create_sheet(asset)
@@ -86,7 +87,7 @@ def workbook(db, selected_year=None):
                 "Resultat",
                 "Kurs",
                 "Kursdatum",
-                "ID",
+                "ID", "Plånbok", "Märkning", "Anteckning",
             ]
         )
         rows = db.execute(
@@ -176,7 +177,7 @@ def workbook(db, selected_year=None):
                         money(r["change"]) if r["change"] is not None else None,
                         r["rate"],
                         r["observed"],
-                        r["id"],
+                        r["id"], *notes.get(r["id"], ("", "", "")),
                     ]
                 )
     estimates = wb.create_sheet("Skatteöversikt")

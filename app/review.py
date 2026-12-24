@@ -20,6 +20,10 @@ def checks(db, year, portfolio):
                 issues.append((asset, f"Inköpsvärde saknas · journalpost {row['id']}", False))
             if "uppskattning" in row["source"]:
                 issues.append((asset, f"Uppskattat belopp · journalpost {row['id']}", False))
+        for note in db.execute("""SELECT e.stamp,n.tag FROM event_notes n JOIN events e ON e.id=n.event
+                WHERE NOT e.cancelled AND e.asset=? AND substr(e.stamp,1,4)=?
+                AND n.tag IN ('Gåva mottagen','Gåva skickad','Okänd')""",(asset,str(year))):
+            issues.append((asset, f"{note['stamp']} · {note['tag']} · granska beräkningen",False))
         historical = [r for r in totals["entries"] if r.get("legacy")]
         if historical:
             issues.append((asset, "Krypto-K4 · kontrollera historikens datum, belopp och justeringar", False))
