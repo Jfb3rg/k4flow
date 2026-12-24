@@ -19,15 +19,32 @@ main textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid
 <main>
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 {% if notice %}<p class="ok" role="status">{{notice}}</p>{% endif %}
-<section><h2>Lägg till plånbok eller konto</h2>
-<p>Använd samma namn för flera konton i samma plånbok. Andra bevakningar finns kvar.</p>
-<form method="post">{{auth('add')}}<label>Plånbokens namn<input name="name" maxlength="40" required list="names" placeholder="Exodus"></label>
-<datalist id="names">{% for name in groups if name %}<option value="{{name}}">{% endfor %}</datalist>
-<label>Publik {{asset}}-adress{% if asset=='BTC' %} eller kontonyckel (xpub, ypub, zpub){% endif %} · en per rad<textarea rows="2" name="addresses" required maxlength="8192" autocomplete="off" spellcheck="false"></textarea></label>
-<button class="primary">Lägg till</button></form>
-<small>Ange aldrig privata nycklar eller återställningsord. Kontonycklar sparas lokalt. Publika adresser skickas till din nod vid synk. Jämför första mottagaradressen när du lägger till en kontonyckel.</small></section>
+{% if groups %}
+<section id="sync" data-asset="{{asset}}">
+<div class="line"><h2>Synkronisering</h2><span class="push ok">{{'Egen nod' if sync.custom else 'mempool.space' if asset=='BTC' else 'Solanas publika RPC'}}</span></div>
+<p role="status" id="running">{{sync.running}}</p>
+<p class="warn" id="feedback">{{sync.message}}</p>
+<p id="cache" {{'hidden' if not sync.cached}}>Vid avbrott kan sparade nodsvar återanvändas i upp till 30 minuter.</p>
+<details><summary>Väntande transaktioner · <span id="pending-count">{{sync.pending|length}}</span></summary>
+<p>Senaste nodkontrollen. Listan kan vara ofullständig. Väntande transaktioner påverkar varken journal eller K4.</p>
+<div id="pending">{% for tx in sync.pending %}<p><code>{{tx}}</code></p>{% endfor %}</div></details>
+<details><summary>Hur fungerar synken?</summary>
+<p>Varje aktiv plånbok kontrolleras automatiskt. Paus stoppar nya frågor för plånboken efter pågående anrop. Överföringar kan även synas hos andra egna plånböcker. Saldon från pausade konton kan vara gamla.</p>
+<p>För egen nod, ändra <code>{{sync.node}}</code> i Unraid till din {{'Esplora-adress' if asset=='BTC' else 'Solana RPC-adress'}} och starta om containern. Adressen visas aldrig här.</p></details>
+</section>
+<script src="/static/sync.js" defer></script>
+{% endif %}
 {% for name,members in groups.items() %}
 <section><div class="line"><h2>{{name or 'Utan namn'}} · {{asset}}</h2><b>{{members|length}} {{'bevakning' if members|length==1 else 'bevakningar'}}</b></div>
+{% set paused=namespace(any=false,all=true) %}
+{% for field in members %}
+{% if sync.accounts.get(field.key,{}).paused %}{% set paused.any=true %}{% else %}{% set paused.all=false %}{% endif %}
+{% endfor %}
+<div class="line">
+{% if not paused.any %}<form method="post">{{auth('sync',members[0].key)}}<button class="primary">Synka nu</button></form>{% endif %}
+{% if not paused.all %}<form method="post">{{auth('pause',members[0].key)}}<button>Pausa</button></form>{% endif %}
+{% if paused.any %}<form method="post">{{auth('resume',members[0].key)}}<button class="primary">Återuppta och synka</button></form>{% endif %}
+</div>
 {% if name and members|length>1 %}
 <details><summary>Byt namn på hela plånboken</summary>
 <form method="post">{{auth('rename_group',members[0].key)}}<label>Nytt namn<input name="name" required maxlength="40" value="{{name}}"></label><button>Spara namn</button></form></details>
@@ -35,6 +52,8 @@ main textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid
 {% endif %}
 {% for field in members %}
 <hr style="border:0;border-top:1px solid var(--edge)">
+{% set status=sync.accounts.get(field.key,{}) %}
+<div data-account="{{field.key}}" class="ok">{{'Pausad' if status.paused else 'Köad' if status.queued else 'Aktiv'}} · {{'Senast ' ~ status.last if status.last else 'Inväntar synk'}}{{' · Ingen aktivitet hittad' if status.used==0}}</div>
 <code>{{field.label}}</code><br><small>Mottagaradress · {{field.first}}</small>
 <details><summary>Ändra namn eller adress</summary>
 <form method="post">{{auth('edit',field.key)}}
@@ -44,5 +63,12 @@ main textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid
 {{remove('remove',field.key,'Ta bort bevakning')}}
 {% endfor %}</section>
 {% else %}<p>Du har inga bevakningar för {{asset}} ännu.</p>{% endfor %}
+<section><h2>Lägg till plånbok eller konto</h2>
+<p>Använd samma namn för flera konton i samma plånbok. Andra bevakningar finns kvar.</p>
+<form method="post">{{auth('add')}}<label>Plånbokens namn<input name="name" maxlength="40" required list="names" placeholder="Exodus"></label>
+<datalist id="names">{% for name in groups if name %}<option value="{{name}}">{% endfor %}</datalist>
+<label>Publik {{asset}}-adress{% if asset=='BTC' %} eller kontonyckel (xpub, ypub, zpub){% endif %} · en per rad<textarea rows="2" name="addresses" required maxlength="8192" autocomplete="off" spellcheck="false"></textarea></label>
+<button class="primary">Lägg till</button></form>
+<small>Ange aldrig privata nycklar eller återställningsord. Kontonycklar sparas lokalt. Publika adresser skickas till din nod vid synk. Jämför första mottagaradressen när du lägger till en kontonyckel.</small></section>
 <p><small>Ändrat adressurval kan påverka saldot och vilka överföringar som räknas som egna. Kontrollera inkorgen efter synk.</small></p>
 </main></body></html>

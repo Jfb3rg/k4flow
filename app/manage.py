@@ -71,7 +71,7 @@ def change(db, asset, form, session):
             if new.intersection(data) or len(new) != sum(bool(s) for s in entries):
                 raise ValueError("Adressen finns redan. Ändra det befintliga kontot i stället.")
             data.update(dict.fromkeys(new, name))
-    watch.configure(db, asset, " ".join(data), names=data)
+    watch.configure(db, asset, " ".join(data), names=data, replaced=target if action=="edit" else None)
     session.pop("checked", None)
     session.pop("manage_key", None)
     watch.WAKE.set()

@@ -65,11 +65,11 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 [Lokala original, dokumentläsning och kolumnmallar](release-notes/0.18.0.md). Koppla flera filer till journalen, hitta köp och sälj utan underlag och spara original från importmappen. Svenska och engelska läsförslag behöver granskas. Bankutdrag med egna format kan kräva manuell kolumnmappning eller komplettering.
 
+## 0.19.0 – plånbokssynkronisering
+
+[Synk per plånbok, paus och väntande transaktioner](release-notes/0.19.0.md). Automatisk synk med tillfälliga kontrollpunkter, löpande status och tidsstämplar för konton. Kontroll av tidigare bekräftelser vid full synk, varningar för misslyckade SOL-transaktioner och tydligare besked när BTC-sökningen saknar träffar. Egna noder konfigureras i Unraid.
+
 ## Föreslagna etapper
-
-### 0.19.0 – plånbokssynkronisering
-
-Hämta nya händelser och återuppta avbrott. Kontrollera tidigare bekräftelser, visa väntande händelser och förbättra upptäckt av oanvända konton. Visa framsteg och fel, pausa eller synka en plånbok, stöd egna noder och hantera misslyckade SOL-transaktioner.
 
 ### 0.20.0 – deklarationscentral
 

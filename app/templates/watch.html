@@ -28,7 +28,10 @@
 {% if inbox.addresses %}
 {% from 'wallets.html' import balances %}
 <section>
-<div class="line"><h2>Mina plånböcker · {{asset}}</h2><a href="/planbocker?asset={{asset}}&year={{year}}">Lägg till eller ändra</a></div>
+<div class="line"><h2>Mina plånböcker · {{asset}}</h2><a href="/planbocker?asset={{asset}}&year={{year}}">Lägg till eller ändra · Synk</a></div>
+{% if inbox.sync.message %}<p class="warn">{{inbox.sync.message}}</p>{% endif %}
+{% if inbox.sync.pending %}<p><a href="/planbocker?asset={{asset}}&year={{year}}#sync">Väntande transaktioner · {{inbox.sync.pending|length}}</a> · Ingår inte i journalen</p>{% endif %}
+{% if inbox.sync.accounts.values()|selectattr('paused')|list %}<p class="warn">Pausad bevakning. Saldon kan vara gamla.</p>{% endif %}
 {{balances(asset, inbox.groups)}}
 <details {{'open' if not inbox.groups or request.form.save_wallets is defined}}>
 <summary>Namnge plånböcker</summary>
@@ -77,14 +80,16 @@
 {% for i in inbox['items'] %}
 <details id="post-{{i.txid|postref}}" {% if request.form.txid==i.txid %}open{% endif %}>
 <summary><small>{{i.time}}</small><b>{{i.label}}{% if i.own %}{{' · avgift ' ~ (i.booked_sek|fmt) ~ ' kr' if i.booked_sek is not none}}{% elif i.booked_sek is not none %} · {{i.booked_sek|fmt}} kr{% elif i.imported and i.imported.original %} · {{i.imported.original|fmt}} {{i.imported.currency}}{% elif i.matches|length==1 %} · Förslag {{i.matches[0].sek|fmt}} kr{% elif i.suggestions|length==1 %} · Förslag {{i.suggestions[0].original|fmt}} {{i.suggestions[0].currency}}{% endif %}</b><span>{{i.atoms_units|fmt}} {{asset}}</span>
-<span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Flytt granskad' if i.own or i.ignored and i.kind=='transfer' and not i.atoms and not i.fee else 'Ignorerad' if i.ignored else 'Möjlig egen flytt' if i.origin or i.other_time else 'Granska'}}</span></summary>
+<span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Bekräftelse saknas' if i.lost else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Flytt granskad' if i.own or i.ignored and i.kind=='transfer' and not i.atoms and not i.fee else 'Ignorerad' if i.ignored else 'Möjlig egen flytt' if i.origin or i.other_time else 'Granska'}}</span></summary>
 {% if i.own and not i.event %}<p>Egen överföring bekräftad. Journal, saldo och K4 är oförändrade.</p>{% endif %}
+{% if i.unsuccessful %}<p class="warn">Misslyckad SOL-transaktion. {{'Endast nätverksavgiften drogs.' if i.kind=='fee' else 'Kontrollera saldoförändringen.'}}</p>{% endif %}
 <p>{% if i.kind=='in' and not i.fee %}Ingen avgift syns på mottagarsidan{% else %}Netto inklusive avgift · Avgift {{i.fee_units|fmt}} {{asset}}{% endif %}<br><code>{{i.txid}}</code></p>
 {% if i.booked_sek is not none %}<p>Journalpost {{i.event}} · {{i.booked_source}} · {{i.booked_sek|fmt}} kr</p>{% endif %}
 {% if i.imported and i.imported.source.startswith('Revolut') %}<p class="warn">Kontrollera avgiften i Revolut. Den läggs inte till automatiskt.</p>{% endif %}
 {% if i.imported %}<p>Underlag · {{i.imported.source}} · {{i.imported.original or 'Belopp saknas'}} {{i.imported.currency}}</p>{% endif %}
 {% if i.proposal and i.booked_sek is none and not (i.imported and i.imported.original) %}<p {{'data-action=trade' if i.kind in ('in','out') and not i.ignored and not i.stale}}>Uppskattat marknadsvärde {{i.proposal.total|fmt}} kr · {{i.proposal.source}}</p>{% endif %}
 {% if i.conflict %}<p class="warn">Belopp, tid eller typ har ändrats. Kontrollera journalpost {{i.event}}. Ny bokföring är spärrad tills den gamla posten har ångrats.</p>
+{% elif i.lost %}<p class="loss">Noden kan inte längre bekräfta transaktionen. Kontrollera journalen. Inga affärer har tagits bort.</p>
 {% elif i.stale %}<p>Tidigare adressurval. Kontrollera journalen om du har ändrat vilka adresser du följer.</p>
 {% elif i.event %}
 <form method="post">{{auth()}}<button name="unlink" value="{{i.txid}}">Ta bort koppling</button> <small>Journalposten finns kvar.</small></form>

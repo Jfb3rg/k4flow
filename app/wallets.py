@@ -61,7 +61,7 @@ def groups(db, asset):
     return list(result.values())
 
 
-def update(db, asset, members, stats):
+def update(db, asset, members, stats, active=None):
     names = labels(db, asset)
     if not names:
         return
@@ -77,6 +77,8 @@ def update(db, asset, members, stats):
     for spec, name in sorted(names.items()):
         addresses = members[spec] - seen
         seen.update(addresses)
+        if active is not None and spec not in active:
+            continue
         if name in clashes:
             balance = None
         elif asset == "BTC":

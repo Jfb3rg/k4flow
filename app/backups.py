@@ -102,7 +102,7 @@ def checked(path, name):
 
 
 def optional_tables(copy):
-    return tuple(name for name in ("year_marks", "cash_charges", "event_notes", "revisions", *archive.TABLES) if copy.execute(
+    return tuple(name for name in ("sync_control", "year_marks", "cash_charges", "event_notes", "revisions", *archive.TABLES) if copy.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
 
 
@@ -122,6 +122,12 @@ def validate(copy, db):
             continue
         if not columns(copy) or columns(copy) != columns(db):
             raise ValueError("Kopians tabeller passar inte denna version.")
+    if "sync_control" in optional_tables(copy):
+        from .wallets import field
+        valid={(a,field(spec)) for a,raw in copy.execute("SELECT asset,addresses FROM watches") for spec in raw.split()}
+        if any((a,key) not in valid or paused not in (0,1) or queued!=0
+               for a,key,paused,queued in copy.execute("SELECT * FROM sync_control")):
+            raise ValueError("Kontrollera kopians synkinställningar.")
     archive.validate(copy)
     from . import edits
     if "event_notes" in optional_tables(copy):
@@ -241,6 +247,10 @@ def create(db, path, kind="manuell"):
                 archive.snapshot(db,copy)
                 copy.execute("PRAGMA secure_delete=ON")
                 copy.execute("DELETE FROM previews")
+                from . import syncstate
+                for table in syncstate.TEMP:
+                    copy.execute(f"DELETE FROM {table}")
+                copy.execute("UPDATE sync_control SET queued=0")
                 copy.execute("DELETE FROM wallet_moves")
                 copy.execute("PRAGMA user_version=2")
                 copy.commit()
@@ -287,6 +297,10 @@ def restore(db, path, name):
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute("DELETE FROM previews")
+                from . import syncstate
+                paused=set(db.execute("SELECT asset,account FROM sync_control WHERE paused").fetchall())
+                for table in (*syncstate.TEMP,"sync_control"):
+                    db.execute(f"DELETE FROM {table}")
                 db.execute("DELETE FROM wallet_moves")
                 db.execute("DELETE FROM last_reset")
                 if db.execute(
@@ -309,6 +323,12 @@ def restore(db, path, name):
                     if table == "events" and "legacy" not in [c[0] for c in rows.description]:
                         params += ",NULL"
                     db.executemany(f"INSERT INTO {table} VALUES ({params})", rows)
+                # Restoring a pre-pause snapshot must not silently restart requests.
+                from .wallets import field
+                restored={(a,field(spec)) for a,raw in db.execute("SELECT asset,addresses FROM watches")
+                          for spec in raw.split()}
+                db.executemany("INSERT OR REPLACE INTO sync_control VALUES(?,?,1,0)",
+                               [tuple(r) for r in paused if tuple(r) in restored])
                 archive.restore_files(db,copy)
     finally:
         WORKER.release()
@@ -330,8 +350,9 @@ def reset(db, path, keep_wallets):
             db.execute("BEGIN IMMEDIATE")
             dropfolder.reset(db)
             archive.clear(db)
-            for table in TABLES + NEW_TABLES + ("previews", "year_marks", "cash_charges", "wallet_moves", "revisions", "event_notes"):
-                if keep_wallets and table in ("wallets", "watches"):
+            from . import syncstate
+            for table in TABLES + NEW_TABLES + syncstate.TEMP + ("sync_control","previews", "year_marks", "cash_charges", "wallet_moves", "revisions", "event_notes"):
+                if keep_wallets and table in ("wallets", "watches","sync_control"):
                     continue
                 db.execute(f"DELETE FROM {table}")
             db.execute("DELETE FROM last_reset")

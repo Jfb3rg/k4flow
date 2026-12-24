@@ -24,7 +24,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import matching, diagnostics, login, edits, archive
+from . import syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report
 from .rates import quote
 
@@ -435,7 +435,14 @@ def inbox_action(db, asset, f):
     if "save_wallets" in f:
         db.execute("BEGIN IMMEDIATE")
         wallets.save(db, asset, f)
-        db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=?", (asset,))
+        state=syncstate.controls(db,asset)
+        names=wallets.labels(db,asset)
+        paused={name for spec,name in names.items() if wallets.field(spec) in state and state[wallets.field(spec)]["paused"]}
+        for spec,name in names.items():
+            if name in paused:
+                db.execute("INSERT OR REPLACE INTO sync_control VALUES(?,?,1,0)",(asset,wallets.field(spec)))
+            else:
+                db.execute("UPDATE wallets SET atoms=NULL,observed=NULL WHERE asset=? AND spec=?",(asset,spec))
     elif "resolve" in f:
         imports.resolve(db, asset, f)
     elif "save_addresses" in f:
@@ -584,6 +591,14 @@ def exchange_rate():
     return {"rate": format(rate, "f"), "observed": observed.isoformat()}
 
 
+@app.get("/synk/<asset>")
+def sync_status(asset):
+    if asset not in ASSETS:
+        abort(404)
+    with closing(connect()) as db:
+        return syncstate.view(db,asset)
+
+
 @app.route("/planbocker", methods=["GET", "POST"])
 def manage_wallets():
     year = selected_year()
@@ -594,6 +609,14 @@ def manage_wallets():
     with closing(connect()) as db:
         if request.method == "POST":
             try:
+                action=request.form.get("action")
+                if action in ("sync","pause","resume"):
+                    data=manage.current(db,asset)
+                    if imports.digest(data)!=request.form.get("revision"):
+                        raise ValueError("Plånböckerna har ändrats. Ladda om sidan.")
+                    session["wallet_notice"]=syncstate.change(db,asset,data,action,request.form.get("target"))
+                    watch.WAKE.set()
+                    return redirect(url_for("manage_wallets", asset=asset,year=year),303)
                 cards = manage.change(db, asset, request.form, session)
                 if cards:
                     return render_template("confirm_keys.html", cards=cards, managed=True,
@@ -607,7 +630,7 @@ def manage_wallets():
         groups = {}
         for field in wallets.fields(db, asset, data):
             groups.setdefault(field["name"], []).append(field)
-        return render_template("manage.html", year=year, asset=asset, groups=groups, error=error,
+        return render_template("manage.html", year=year, asset=asset, groups=groups, error=error, sync=syncstate.view(db,asset),
                                notice=session.pop("wallet_notice", None), revision=imports.digest(data),
                                token=session.setdefault("token", secrets.token_hex(24)))
 

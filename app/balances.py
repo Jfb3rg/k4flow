@@ -9,6 +9,8 @@ def watched(db, asset, groups, journal, interval):
     watch = db.execute("SELECT * FROM watches WHERE asset=?", (asset,)).fetchone()
     if not watch or not watch["addresses"]:
         return None
+    if db.execute("SELECT 1 FROM sync_control WHERE asset=? AND paused",(asset,)).fetchone():
+        return dict(error="Pausad bevakning. Återuppta alla plånböcker för att jämföra saldon.")
     if watch["failed"]:
         return dict(error="Synken misslyckades. Väntar på ny kontroll.")
     specs = set(watch["addresses"].split())

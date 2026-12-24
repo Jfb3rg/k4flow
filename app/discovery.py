@@ -77,12 +77,13 @@ def first(spec: str) -> str:
 
 
 def _counts(base, address, stats=None, **options):
+    from .syncstate import Stopped
     try:
         reply = chains._fetch(f"{base}/address/{quote(address, safe='')}", **options)
         counts = [reply[part]["tx_count"] for part in ("chain_stats", "mempool_stats")]
         if not all(isinstance(c, int) and not isinstance(c, bool) and c >= 0 for c in counts):
             raise ValueError()
-    except chains.ChainError:
+    except (chains.ChainError, Stopped):
         raise
     except Exception:
         raise chains.ChainError("Ogiltigt svar från BTC-nod") from None
@@ -113,7 +114,15 @@ def formats(value):
     return (44, 49, 84, 86) if key.startswith("xpub") else (84, 86) if key.startswith("zpub") else (49,)
 
 
-def discover(specs: set[str], base: str, gap: int = 20, stats=None) -> set[str]:
+def local_window(spec, gap):
+    """Recognize a new or paused account's first receive and change addresses offline."""
+    if not 1 <= gap <= 1000:
+        raise ValueError("Ogiltigt gap.")
+    purpose, key = _parse(spec)
+    return {_address(purpose, branch, i) for branch in (key.child(0),key.child(1)) for i in range(gap)}
+
+
+def discover(specs: set[str], base: str, gap: int = 20, stats=None, owned=None) -> set[str]:
     """Söker mottagnings- (0) och växelkedjan (1) tills `gap` oanvända adresser i rad.
 
     Returnerar använda adresser (bekräftade eller i mempool). Endast adresser skickas.
@@ -132,6 +141,8 @@ def discover(specs: set[str], base: str, gap: int = 20, stats=None) -> set[str]:
                 if index >= MAX_INDEX:
                     raise chains.ChainError("För många adresser i BTC-konto")
                 address = _address(purpose, branch, index)
+                if owned is not None:
+                    owned.add(address)
                 if _used(base, address, stats):
                     found.add(address)
                     unused = 0
