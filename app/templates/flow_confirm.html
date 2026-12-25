@@ -1,0 +1,29 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Förhandsgranska · K4Flow</title>{% include 'style.html' %}
+<style>main{max-width:870px;margin:auto}section{margin-bottom:16px;overflow-wrap:anywhere}article{border-top:1px solid var(--edge);padding:10px 0}main input[type=checkbox]{display:inline;width:auto}main label{display:block;width:100%}</style>
+<body><main><h1>Kontrollera före ändring · BTC {{year}}</h1><section><h2>Föreslagna ändringar</h2>
+<p>Inget har sparats. K4Flow skapar en skyddskopia innan du sparar. Hela journaländringen går att ångra via Ändringshistorik.</p>
+{% for old,new in preview.changes %}<article>
+<b>{{new.kind}} · {{'Journalpost '+(new.id|string) if old else new.wallet}}</b>
+{% if new.cancelled %}<p>{{units(new)|fmt}} BTC · Tas bort ur beräkningen</p>
+{% else %}<div>{{(old.stamp+' → ') if old and old.stamp!=new.stamp}}{{new.stamp}} ·
+{% if old and units(old)!=units(new) %}{{units(old)|fmt}} → {% endif %}{{units(new,'fee_atoms')|fmt if new.kind=='Egen flytt' else units(new)|fmt}} BTC ·
+{% if old and old.sek!=new.sek %}{{old.sek|fmt(2)}} → {% endif %}{{new.sek|fmt}} kr</div>
+{% if new.kind=='Egen flytt' %}<small>Endast avgiften · {{new.source}}</small>{% endif %}{% endif %}</article>{% endfor %}
+{% for warning in preview.warnings %}<p class="warn">{{warning}}</p>{% endfor %}</section>
+<section><h2>K4 och saldo före → efter</h2>
+{% for y in preview.impact %}<article><b>{{y.year}}</b>
+{% if y.filed %}<strong class="loss"> · Berör tidigare inlämning {{y.filed}}</strong>{% endif %}
+{% if y.reopens %}<strong class="warn"> · Klarmarkerat år behöver granskas igen</strong>{% endif %}
+{% for key,label in [('qty','Utgående saldo'),('cost','Kvarvarande omkostnad'),('price','Försäljningspris'),('basis','Omkostnadsbelopp'),('gain','Vinst'),('loss','Förlust'),('result','Resultat')] %}
+{% set places=none if key=='qty' else 2 %}
+<div class="line"><small>{{label}}</small><span>{{y.before[key]|fmt(places)}} → <b class="{{'warn' if y.before[key]!=y.after[key]}}">{{y.after[key]|fmt(places)}} {{'BTC' if key=='qty' else 'kr'}}</b></span></div>
+{% endfor %}</article>{% endfor %}</section>
+<section><form method="post">
+{% for name,value in request.form.items() if name not in ('confirm','separate','checked') %}<input type="hidden" name="{{name}}" value="{{value}}">{% endfor %}
+{% if preview.overlaps %}<label><input type="checkbox" required name="separate" value="yes"> Jag har granskat överlappningen och kontrollerat att det gäller separata händelser.</label>{% endif %}
+<label><input required type="checkbox" name="checked" value="yes"> Jag har kontrollerat belopp, datum, ordning och avgifter mot originalen. Egna flyttar och avgifter räknas bara en gång.</label>
+<button name="confirm" value="yes" class="primary">Bekräfta och spara</button>
+<button type="submit" form="cancel">Avbryt</button></form>
+<form id="cancel" method="post"><input type="hidden" name="token" value="{{token}}"><input type="hidden" name="action" value="cancel"></form></section>
+</main></body></html>

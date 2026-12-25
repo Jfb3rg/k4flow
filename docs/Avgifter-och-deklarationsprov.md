@@ -37,3 +37,9 @@ Kör `python -m unittest tests.test_reference_calculation tests.test_declaration
 2. Köp av två enheter för 200,01 kr ger exakt 100,005 kr per enhet. Vid försäljning av en enhet för 150 kr visas 100,01 kr i omkostnad och 49,99 kr i vinst. Kvarvarande omkostnad är fortfarande exakt 100,005 kr. Två lika försäljningar summeras före avrundning.
 3. I deklarationsprovet ger BTC 49,99 kr i vinst och SOL 10,01 kr i förlust. Resultatet före skatt är 39,98 kr. Provet omfattar återimport, klarmarkering, webbsida, K4-PDF, årsrapport, Excel, CSV, ZIP, lokal inlämningsanteckning, återställning och ändring av en tidigare affär.
 4. I avgiftsprovet ger fyra köp om 100 kr vardera, en försäljning och tre avgifter i krypto ett slutsaldo på 2,7 BTC. Vinsten är 40 kr och förlusten 2 kr. De fyra avgifterna i pengar är redan inräknade i köpen.
+
+## Plånboksflöden i 0.23.4
+
+Kontroll 25 december 2026. Skatteverkets sida [Kryptovalutor](https://www.skatteverket.se/privat/skatter/vardepapper/andratillgangar/kryptovalutor) beskriver genomsnittsmetoden över samtliga plånböcker för samma valuta samt betalning med krypto för tjänster och hur dessa värderas. Sidan hänvisar till en [särskild vägledning om transaktionsavgifter](https://www4.skatteverket.se/rattsligvagledning/409288.html). Den var fortfarande inte åtkomlig vid kontrollen. Den specifika tolkningen för avgift vid egen flytt har stöd i [Divlys genomgång](https://divly.com/sv/guides/sweden), en sekundärkälla. En saldoavstämning kan inte fastställa avdragsrätt, ägande, ersättning i kronor eller om en viss differens var en nätverksavgift.
+
+Programmet behåller separata vinst- och förlustgrupper i K4. Den gamla justeringen tas ur beräkningen samtidigt som avgifterna läggs in. Samma slutsaldo kan ge ändrat omkostnadsbelopp och påverka flera år. Kontrollera särskilt transaktionsordning, tidszoner, köpavgifter, tidigare innehav och överföringar till andra personer. Uppskattade värden märks i avgiftsöversikten.

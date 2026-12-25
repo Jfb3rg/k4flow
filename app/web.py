@@ -90,6 +90,8 @@ def initialize(location=None):
     archive.schema(conn)
     charges.schema(conn)
     exchanges.schema(conn)
+    from . import flows
+    flows.schema(conn)
     past.schema(conn)
     dropfolder.schema(conn)
     watch.schema(conn)
@@ -182,7 +184,7 @@ def secure():
         if not allowed:
             if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
                 if request.endpoint in ("index","overview","copies","editor","match_history",
-                                         "revolut","swaps","reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
+                                         "revolut","wallet_flows","swaps","reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
                     query = urlencode(list(request.args.items(multi=True)))[:1024]
                     session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
                 return redirect(url_for("sign_in"),303)
@@ -650,6 +652,159 @@ def sync_status(asset):
         abort(404)
     with closing(connect()) as db:
         return syncstate.view(db,asset)
+
+
+@app.route("/floden", methods=["GET", "POST"])
+def wallet_flows():
+    from . import flows
+
+    now = datetime.now(TZ)
+    year = selected_year()
+    action = request.form.get("action")
+    target = url_for("wallet_flows", year=year)
+    token = session.setdefault("token", secrets.token_hex(24))
+    with closing(connect()) as db:
+        try:
+            if request.method == "POST":
+                if action == "cancel":
+                    session.pop("flow_preview", None)
+                    return redirect(target, 303)
+                if action in ("upload", "remove"):
+                    if action == "upload":
+                        files = request.files.getlist("files")
+                        if not 1 <= len(files) <= 4:
+                            raise ValueError("Välj en till fyra filer.")
+                        incoming = {}
+                        for file in files:
+                            wallet, payload = flows.parse(file.read(), file.filename)
+                            if wallet in incoming:
+                                raise ValueError("Välj bara ett utdrag per källa.")
+                            flows.unpack(wallet, payload)
+                            incoming[wallet] = payload
+                    db.execute("BEGIN IMMEDIATE")
+                    old = flows.load(db)
+                    if request.form.get("sources") != imports.digest(old):
+                        raise ValueError(edits.STALE)
+                    if action == "remove":
+                        if request.form.get("remove") != "yes":
+                            raise ValueError("Bekräfta borttagningen av utdraget.")
+                        db.execute(
+                            "DELETE FROM flow_files WHERE wallet=?",
+                            (request.form.get("wallet"),),
+                        )
+                        session["flow_notice"] = (
+                            "Utdraget togs bort. Journalen är oförändrad."
+                        )
+                    else:
+                        for wallet, payload in incoming.items():
+                            if (
+                                wallet in old
+                                and old[wallet] != flows.unpack(wallet, payload)
+                                and request.form.get("replace") != "yes"
+                            ):
+                                raise ValueError(
+                                    "Utdrag finns redan för "
+                                    + wallet
+                                    + ". Bekräfta ersättning om det nya utdraget är komplett."
+                                )
+                            db.execute(
+                                "INSERT OR REPLACE INTO flow_files VALUES (?,?)",
+                                (wallet, payload),
+                            )
+                        session["flow_notice"] = (
+                            "Utdrag inlästa. Inga affärer har bokförts. Välj inkomstår för att se matchningarna."
+                        )
+                    db.commit()
+                    session.pop("flow_preview", None)
+                    return redirect(target, 303)
+                if action == "prices":
+                    info = revx_sync.view(DB, PASSWORD)
+                    plan = flows.analyse(
+                        db, (info["result"] or {}).get("records", []), year
+                    )
+                    left = flows.fetch_prices(db, plan["fees"])
+                    session["flow_notice"] = (
+                        f"Kontrollera kursförslagen. {left} avgifter saknar ännu värde i kronor."
+                    )
+                    return redirect(target + "#split", 303)
+                if action != "review":
+                    abort(400)
+                with revx_sync.LOCK:
+                    info = revx_sync.view(DB, PASSWORD)
+                    if info["busy"]:
+                        raise ValueError("Vänta tills Revolut är färdigsynkat.")
+
+                    def stage():
+                        db.execute("BEGIN IMMEDIATE")
+                        plan = flows.analyse(
+                            db, (info["result"] or {}).get("records", []), year
+                        )
+                        return flows.stage(db, plan, request.form, now)
+
+                    preview = stage()
+                    if request.form.get("confirm") != "yes":
+                        db.rollback()
+                        session["flow_preview"] = preview["signature"]
+                        return render_template(
+                            "flow_confirm.html",
+                            year=year,
+                            preview=preview,
+                            units=edits.units,
+                            token=token,
+                        )
+                    signature = session.pop("flow_preview", None)
+                    if (
+                        signature != preview["signature"]
+                        or request.form.get("checked") != "yes"
+                    ):
+                        raise ValueError(edits.STALE)
+                    if preview["overlaps"] and request.form.get("separate") != "yes":
+                        raise ValueError(
+                            "Kontrollera överlappningen och bekräfta att händelserna är separata."
+                        )
+                    db.rollback()
+                    backups.protect(db, DB)
+                    if stage()["signature"] != signature:
+                        raise ValueError(edits.STALE)
+                    db.commit()
+                session["export_error"] = not excel.refresh(db, DB)
+                session.pop("token", None)
+                session["flow_notice"] = (
+                    "Journalen uppdaterades. Se Ändringshistorik för att ångra."
+                )
+                return redirect(target, 303)
+            info = revx_sync.view(DB, PASSWORD)
+            db.execute("BEGIN")
+            plan = flows.analyse(db, (info["result"] or {}).get("records", []), year)
+            return render_template(
+                "flows.html",
+                p=plan,
+                year=year,
+                token=token,
+                info=info,
+                units=edits.units,
+                sources=imports.digest(plan["files"]),
+                notice=session.pop("flow_notice", None),
+                error=session.pop("flow_error", None),
+            )
+        except (
+            ValueError,
+            ArithmeticError,
+            KeyError,
+            TypeError,
+            sqlite3.Error,
+            OSError,
+            OverflowError,
+        ) as exc:
+            msg = (
+                str(exc)
+                if isinstance(exc, ValueError)
+                else "Kontrollera filerna och journalen."
+            )
+            if request.method == "GET":
+                return msg, 400, {"Content-Type": "text/plain; charset=utf-8"}
+            session["flow_error"] = msg[:400]
+            return redirect(target, 303)
 
 
 @app.route("/revolut", methods=["GET", "POST"])

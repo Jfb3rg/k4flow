@@ -1,0 +1,64 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plånboksflöden · K4Flow</title>{% include 'style.html' %}
+<style>
+main{max-width:950px;margin:auto}section{margin-bottom:18px;overflow-wrap:anywhere}
+article{border-top:1px solid var(--edge);padding:14px 0}article p{margin:5px 0}
+main input{max-width:100%;min-width:0}main input[type=checkbox]{width:auto;display:inline}
+article small{display:block;margin:4px 0}main label{max-width:100%}.flow{border-left:3px solid var(--ok);padding-left:12px}
+.flow.check{border-left-color:var(--gold)}.pill{padding:5px 10px;border:1px solid var(--edge);border-radius:8px}
+</style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
+<a class="push" href="/?asset=BTC&year={{year}}">Journal</a><a href="/revolut">Revolut X</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
+<nav><h1>Plånboksflöden · BTC</h1>{% for y in p.years %}<a class="pill" href="?year={{y}}" {% if year==y %}aria-current="true"{% endif %}>{{y}}</a>{% endfor %}</nav>
+{% macro auth(action) %}<input type="hidden" name="token" value="{{token}}"><input type="hidden" name="action" value="{{action}}">{% endmacro %}
+{% macro edit(op) %}{{auth('review')}}<input type="hidden" name="revision" value="{{p.revision}}"><input type="hidden" name="operation" value="{{op}}">{% endmacro %}
+<main>
+{% if notice %}<p role="status" class="ok">{{notice}}</p>{% endif %}{% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
+<section><h2>Jämför kontoutdrag</h2>
+<p>Välj Safello CSV, QuickBit Koinly CSV, Proton Wallet PDF eller Exodus BTC CSV. Du kan välja flera filer samtidigt. En komplett historik per källa gäller för alla år.</p>
+<small>Uppgifterna sparas lokalt i journalens säkerhetskopior. Originalen sparas inte här. Importen ändrar inga saldon eller K4-belopp.</small>
+<form method="post" enctype="multipart/form-data">{{auth('upload')}}<input type="hidden" name="sources" value="{{sources}}">
+<label>Kontoutdrag<input name="files" type="file" accept=".csv,.pdf" multiple required></label>
+{% if p.files %}<label><input type="checkbox" name="replace" value="yes"> Ersätt tidigare utdrag från samma källa</label>{% endif %}
+<button class="primary">Läs in och jämför</button></form>
+{% for wallet,items in p.files.items() %}<details><summary>{{wallet}} · {{items|length}} händelser · {{(items|map(attribute='date')|min)[:4]}}–{{(items|map(attribute='date')|max)[:4]}}</summary>
+<form method="post">{{auth('remove')}}<input type="hidden" name="sources" value="{{sources}}"><input name="wallet" type="hidden" value="{{wallet}}">
+<label><input required type="checkbox" name="remove" value="yes"> Ta bort utdraget och behåll bokförda poster</label><button>Ta bort</button></form></details>{% endfor %}
+<p>Revolut X · {{'Synkroniserar' if info.busy else 'Hämtade uppgifter ingår' if info.result else 'Inga hämtade uppgifter'}}</p>
+{% if info.error or (info.result and (info.result.incomplete or info.result.retry or info.result.unsupported)) %}<p class="warn">Kontrollera saknade händelser i Revolut X innan du går vidare.</p>{% endif %}
+</section>
+<section><div class="line"><h2>Överföringar · {{year}}</h2><a href="#split">Kontrollera justering ↓</a></div>
+<p>Matchningen visar möjliga egna flyttar. Kontrollera ägarskap och belopp. Skillnaden kan vara en avgift.</p>
+{% for m in p.moves %}<article class="flow {{'check' if m.conflict or m.fee is none}}">
+<div class="line"><b>{{m.wallet}} → {{m.peer}}</b><small>{{m.date}}{{' → '+m.received if m.date!=m.received}}</small></div>
+<p>{{m.qty|fmt}} BTC ut · {{m.net|fmt}} BTC in</p><b>{{'Beräknad skillnad' if m.fee is none else 'Avgift enligt uttag'}} · {{m.difference|fmt}} BTC</b>
+<small>{{m.reason}}</small>{% if m.booked %}<small class="ok">Flyttavgiften finns i journalen.</small>{% elif m.conflict %}<p class="warn">En journalpost kan redan omfatta beloppet. Kontrollera innan du bokför.</p>{% endif %}
+</article>{% else %}<small>Inga entydiga par hittades för valt år.</small>{% endfor %}</section>
+<section id="split"><h2>Saldojustering · {{year}}</h2>
+{% for e in p.adjustments %}<p>Journalpost {{e.id}} · {{units(e)|fmt}} BTC</p>{% else %}<p>Ingen aktiv saldojustering för året.</p>{% endfor %}
+{% for r in p.corrections %}<p class="warn">{{r.wallet}} {{r.date}} · Köpet ändras vid uppdelning från {{r.old|fmt}} till {{r.qty|fmt}} BTC. Köpbeloppet i kr behålls.</p>{% endfor %}
+<p>Summa flyttskillnader <b>{{p.total|fmt}} BTC</b>{% if p.adjustments %} · Justering efter eventuella köprättelser <b>{{p.expected|fmt}} BTC</b>{% endif %}</p>
+{% if p.ready %}
+<p class="ok">Antalet går ihop. Det bekräftar inte i sig att alla skillnader är avgifter.</p>
+<p>Förslaget tar bort justeringen ur beräkningen och bokför avgifterna en gång var. Bara avgiften i BTC räknas som betalning för en tjänst. Flytten av resten påverkar inte K4. Kontrollera behandlingen mot <a href="https://www.skatteverket.se/privat/skatter/vardepapper/andratillgangar/kryptovalutor">Skatteverket</a>.</p>
+<form method="post">{{auth("prices")}}<button>Hämta uppskattade SEK-värden</button><small>Utdragets klockslag tolkas i svensk tid. När det saknas används kl. 12 för kursförslaget. Kontrollera mot kvitto. Högst åtta nya kursförslag åt gången.</small></form>
+<form method="post" style="display:block">{{edit("split")}}
+{% for m in p.fees %}<article><b>{{m.date}} · {{m.wallet}} → {{m.peer}} · {{m.difference|fmt}} BTC</b>
+<label>Avgiftens värde i SEK <input required name="fee_{{m.key}}" inputmode="decimal" value="{{m.fee_sek|fmt if m.fee_sek else ''}}"></label>
+<small>{{m.price_label or 'Ange värdet vid överföringen.'}}</small></article>{% endfor %}
+<p>Kontrollera att rätt affärer får datum. Journalposter med bara månad får utdragets dag. QuickBits tid tolkas som svensk tid. Vid saknat klockslag sorteras uttag sist på dagen kl. 23.59 och köp först kl. 00.00.</p>
+<button class="primary">Förhandsgranska uppdelning och K4</button></form>
+{% elif p.adjustments %}<p class="warn">Automatisk uppdelning kräver en enda justering som stämmer exakt, utan konflikt med tidigare poster.</p>{% endif %}</section>
+<section><h2>Köp · {{year}}</h2>
+{% for r in p.buys %}<article><b>{{r.date}} · {{r.wallet}} · {{r.qty|fmt}} BTC</b>
+<p>Utdrag · {{r.sek|fmt(2)}} kr</p>
+{% if r.hit %}<p>Journalpost {{r.hit.id}} · {{r.old|fmt}} BTC · {{r.hit.sek|fmt(2)}} kr</p>
+{% if r.hit.sek|fmt(2)!=r.sek|fmt(2) or r.old!=r.qty %}<p class="warn">Beloppen skiljer sig. Kontrollera köpavgifter och vad du faktiskt betalade.</p>
+{% else %}<small class="ok">Finns redan. Registrera inte igen.</small>{% endif %}
+{% elif r.ambiguous %}<small class="warn">Flera möjliga träffar. Kontrollera journalen.</small>{% else %}<small>Ingen säker träff i journalen.</small>{% endif %}
+{% if not r.ambiguous and r.wallet in ('Safello','QuickBit') and (not r.hit or r.hit.sek|fmt(2)!=r.sek|fmt(2)) %}
+<details><summary>{{'Kontrollera köpbelopp' if r.hit else 'Registrera saknat köp'}}</summary><form method="post">{{edit("paid" if r.hit else "purchase")}}<input type="hidden" name="key" value="{{r.key}}"><label>Faktiskt betalt i SEK inklusive köpavgift<input required name="paid" inputmode="decimal"></label><button>Förhandsgranska</button></form></details>{% endif %}
+</article>{% else %}<p>Inga köp i utdragen för året.</p>{% endfor %}</section>
+<section><h2>Andra insättningar och uttag</h2><p>Ett uttag i ett utdrag bevisar inte att du har sålt. Kontrollera mottagaren och ersättningen.</p>
+{% for r in p.rest %}<article>{{r.date}} · {{r.wallet}} · {{'In' if r.kind=='in' else 'Ut'}} {{r.qty|fmt}} BTC
+{% if r.hit %}<small>Antalet stämmer med journalpost {{r.hit.id}} · {{r.hit.kind}} · {{r.hit.sek|fmt(2)}} kr.</small>{% else %}<small class="warn">Kontrollera mot journalen och tidigare konton.</small>{% endif %}</article>{% endfor %}</section>
+</main></body></html>

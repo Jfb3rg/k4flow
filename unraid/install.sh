@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prepare an Unraid template and local image. Does not start or replace containers.
 set -euo pipefail
-version=0.23.3
+version=0.23.4
 base="https://github.com/Jfb3rg/k4flow/releases/download/v$version"
 image="ghcr.io/jfb3rg/k4flow:$version"
 templates=/boot/config/plugins/dockerMan/templates-user

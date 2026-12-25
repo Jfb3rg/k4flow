@@ -10,7 +10,7 @@
 <nav aria-label="Urval">
 <a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}">Deklaration</a><a href="/rapporter?year={{year}}">Rapporter</a><a href="/arkiv">Dokumentarkiv</a>
 {% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}{{'&scope=year#watch' if request.args.scope=='year' else ''}}">{{coin}}</a>{% endfor %}
-<a href="/revolut">Revolut X</a><a href="/byten?year={{year}}">Kryptobyten</a><a href="/avstamning?asset={{asset}}&year={{year}}">Saldoavstämning</a><a href="/matchning?asset={{asset}}&year={{year}}">Matchning</a><a href="/planbocker?asset={{asset}}&year={{year}}">Mina plånböcker</a><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
+<a href="/revolut">Revolut X</a><a href="/floden?year={{year}}">Plånboksflöden</a><a href="/byten?year={{year}}">Kryptobyten</a><a href="/avstamning?asset={{asset}}&year={{year}}">Saldoavstämning</a><a href="/matchning?asset={{asset}}&year={{year}}">Matchning</a><a href="/planbocker?asset={{asset}}&year={{year}}">Mina plånböcker</a><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
 {% if request.args.scope=="year" %}<input type="hidden" name="scope" value="year">{% endif %}<label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
 <main>
 {% if auto_error %}<p role="alert" class="loss">Automatisk säkerhetskopiering misslyckades. Kontrollera vald mapp under Säkerhetskopior.</p>{% endif %}
@@ -68,6 +68,7 @@
 <label style="display:flex;align-items:center;gap:6px"><input style="width:auto" type="checkbox" name="keep_original" value="1"> Spara originalet i arkivet vid läsning, även om jag avbryter importen</label>
 <button class="primary">Läs dokument</button></form>
 <p><small>PDF upp till sex sidor, PNG eller JPEG · högst 8 MB. Svensk och engelsk texttolkning lokalt. Spara flera filer via Dokumentarkiv. Dela upp större skanningar om läsningen tar för lång tid. Kontrollera alltid förslagen mot originalet.</small></p></details>
+<p><a href="/floden?year={{year}}">Importera Safello, QuickBit, Proton Wallet eller Exodus för avstämning →</a></p>
 <details id="excel-import" class="tools"><summary>Importera Excel eller CSV</summary>
 <form method="post" action="/import" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{token}}">

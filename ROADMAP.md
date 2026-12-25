@@ -117,6 +117,10 @@ Sparade kopplingar till journalen, namngivna egna överföringar, försäljninga
 
 Avbryt i Revolut X går tillbaka till valt filter och stänger förhandsgranskningen utan att spara.
 
+## 0.23.4 – plånboksflöden och saldojusteringar
+
+Import av BTC-utdrag, jämförelse av köp, flyttar och avgifter, kursförslag och uppdelning med skyddskopia, K4-förhandsvisning och ångra. [Läs om versionen](release-notes/0.23.4.md).
+
 ## Föreslagna etapper
 
 ### Aviseringar (pausade, inget versionsnummer bestämt)

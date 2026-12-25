@@ -13,7 +13,7 @@ article p{margin:8px 0}article b{font-size:16px}article small{display:block}main
 .pills a{border:1px solid var(--edge);padding:7px 10px;border-radius:12px;text-decoration:none}.pills a[aria-current]{border-color:currentColor;font-weight:bold}
 </style><script src="/static/revx.js" defer></script><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/planbocker">Mina plånböcker</a><a href="/">Journal</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
-<nav><h1>Revolut X</h1></nav>
+<nav><h1>Revolut X</h1><a href="/floden">Jämför med andra plånböcker</a></nav>
 {% macro auth(action) %}
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="version" value="{{info.version}}"><input type="hidden" name="action" value="{{action}}">
 {% endmacro %}
