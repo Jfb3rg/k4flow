@@ -1,0 +1,33 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bekräfta · Revolut X</title>{% include 'style.html' %}
+<style>input[type=checkbox]{display:inline;width:auto}</style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/revolut">Revolut X</a></header>
+<main style="max-width:780px;margin:auto;overflow-wrap:anywhere">
+<section><h1>{{preview.title}}</h1>
+<p>{{r.stamp}} · {{r.quantity|fmt}} {{r.asset}}</p>
+{% if r.fee %}<p>Avgift enligt Revolut · {{r.fee|fmt}} {{r.asset}}</p>{% endif %}
+{% if request.form.choice=='own' and r.candidates %}<p class="warn">En möjlig försäljning finns redan i journalen. Den finns kvar i K4. Kontrollera försäljningen separat.</p>{% endif %}
+{% if not preview.changes %}<p>Endast ditt val sparas. Saldo och K4 ändras inte.</p>
+{% if request.form.choice in ('unknown','gift') %}<p>Händelsen ligger kvar under Behöver granskas.</p>{% endif %}
+{% else %}
+{% for old,new in preview.changes %}
+<p>{{new.stamp}} · {{new.kind}} · {% if old %}{{units(old)|fmt}} → {% endif %}<b>{{units(new)|fmt}} {{new.asset}}</b> · {{new.sek|fmt(2)}} kr</p>
+{% if new.fee_atoms %}<p>Avgift {{units(new,'fee_atoms')|fmt}} {{new.asset}} · {{new.fee_value|fmt}} kr</p>{% endif %}
+{% endfor %}
+<p>En skyddskopia skapas före ändringen. Du kan ångra journaländringen i Ändringshistorik.</p>
+{% for warning in preview.warnings %}<p class="warn">{{warning}}</p>{% endfor %}
+{% set asset=r.asset %}
+<section><h2>Påverkan på inkomstår</h2>
+{% for y in preview.impact %}<article><b>{{y.year}}</b>
+{% if y.filed %}<strong class="loss"> · Ändringen berör en antecknad inlämning från {{y.filed}}. Jämför underlagen.</strong>{% endif %}
+{% if y.reopens %}<strong class="warn"> · Klarmarkerat år behöver granskas igen</strong>{% endif %}
+{% for key,label in [('qty','Utgående saldo'),('cost','Kvarvarande omkostnad'),('gain','Vinst'),('loss','Förlust'),('result','Resultat')] %}
+{% set unit=asset if key=='qty' else 'kr' %}{% set places=none if key=='qty' else 2 %}
+<div class="line"><small>{{label}}</small><span>{{y.before[key]|fmt(places)}} → <b class="{{'warn' if y.before[key]!=y.after[key]}}">{{y.after[key]|fmt(places)}} {{unit}}</b></span></div>
+{% endfor %}</article>{% endfor %}</section>
+{% endif %}
+<form method="post">
+{% for name,value in request.form.items(multi=true) if name not in ('confirm','separate','checked') %}<input type="hidden" name="{{name}}" value="{{value}}">{% endfor %}
+{% if preview.overlaps %}<label><input type="checkbox" required name="separate" value="yes"> Jag har kontrollerat att det är separata händelser.</label>{% endif %}
+{% if preview.fee_check %}<p class="warn"><label><input type="checkbox" required name="checked" value="yes"> {{preview.fee_check}}</label></p>{% endif %}
+<button name="confirm" value="yes" class="primary">Bekräfta och spara</button> <a href="{{request.full_path}}#history">Avbryt</a>
+</form></section></main></body></html>

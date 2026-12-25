@@ -530,6 +530,11 @@ def preview(db, asset, data, f, now, candidate_fn, rates):
         raise ValueError(STALE)
     marks = years.states(db, now.year)
     change(db, asset, data, f, now, candidate_fn, rates)
+    return evaluate(db, asset, data, f, now, marks)
+
+
+def evaluate(db, asset, data, f, now, marks):
+    """Validate a staged journal edit, record the undo data and compare all affected years."""
     exchanges.validate(db)
     updated = states(db, asset)
     changes = save_log(db, asset, f["action"], data, updated)

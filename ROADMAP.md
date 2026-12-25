@@ -109,6 +109,10 @@ Tidigare handelsplatser utan bevakning, år för tömning, mottagande plånbok, 
 
 Revolut X hämtar hela historiken vid anslutning och därefter nya och väntande händelser. Hämtningen kan återupptas efter avbrott. [Läs om versionen](release-notes/0.23.1.md).
 
+## 0.23.2 – granska Revolut X
+
+Sparade kopplingar till journalen, namngivna egna överföringar, försäljningar, betalningar, avgiftskontroll, rättelser med förhandsvisning och filter. [Läs om versionen](release-notes/0.23.2.md).
+
 ## Föreslagna etapper
 
 ### Aviseringar (pausade, inget versionsnummer bestämt)

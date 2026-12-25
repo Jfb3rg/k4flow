@@ -9,7 +9,9 @@ textarea{background:var(--bg);color:var(--fg);border:1px solid var(--edge);borde
 .wide{width:100%}.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 article{border-top:1px solid var(--edge);margin-top:16px;padding-top:16px}
 article p{margin:8px 0}article b{font-size:16px}article small{display:block}main h2{margin-bottom:10px}
-</style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
+.decision{display:block}.decision input[type=checkbox],.decision input[type=radio]{display:inline}.decision label{display:block;margin:12px 0}.decision input:not([type=checkbox],[type=radio]),.decision select{display:block;width:100%;margin-top:5px}.decision input[type=radio]{width:auto}.decision [hidden]{display:none}
+.pills a{border:1px solid var(--edge);padding:7px 10px;border-radius:12px;text-decoration:none}.pills a[aria-current]{border-color:currentColor;font-weight:bold}
+</style><script src="/static/revx.js" defer></script><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/planbocker">Mina plånböcker</a><a href="/">Journal</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
 <nav><h1>Revolut X</h1></nav>
 {% macro auth(action) %}
@@ -20,7 +22,7 @@ article p{margin:8px 0}article b{font-size:16px}article small{display:block}main
 {% if error or info.error %}<p role="alert" class="loss">{{error or info.error}}</p>{% endif %}
 <section>
 <div class="line"><h2>{{'Ansluten' if info.connected else 'Anslut Revolut X'}}</h2><b class="ok">Endast läsning</b></div>
-<p><b>En anslutning gäller för alla år.</b> K4Flow jämför BTC och SOL med journalen och inkorgen. Inga köp, överföringar eller avgifter bokförs här. Dina K4-belopp ändras inte.</p>
+<p><b>En anslutning gäller för alla år.</b> K4Flow jämför BTC och SOL med journalen och inkorgen. Hämtningen ändrar inget i journalen. Du ser hur en rättelse eller ny försäljning påverkar K4 innan du sparar.</p>
 {% if info.busy %}
 <p class="warn" role="status">{{info.progress}} · Uppdaterar sidan automatiskt.</p>
 <form method="post">{{auth('stop')}}<button>Avbryt hämtningen</button></form>
@@ -73,7 +75,10 @@ article p{margin:8px 0}article b{font-size:16px}article small{display:block}main
 {% if not records %}<p>Ingen läsbar BTC- eller SOL-händelse i den hämtade historiken. Jämför med ditt kontoutdrag. Det kan saknas historik från vanliga Revolut-appen.</p>{% endif %}
 <p>Kontrollera att köp från vanliga Revolut-appen finns med. Tiden vid varje händelse visar när den behandlades om den uppgiften finns.</p>
 <p class="warn">Beloppen kommer från Revoluts detaljsvar. Vid externa överföringar kan nätverksavgifter saknas. Lägg inte till samma avgift igen.</p>
-{% for r in records %}
+<h2>{{counts.done}} klara · {{counts.review}} behöver granskas</h2>
+<div class="bar pills">{% for key,label in filters.items() %}<a href="?filter={{key}}#history" {% if key==active %}aria-current="page"{% endif %}>{{label}} · {{counts[key]}}</a>{% endfor %}</div>
+{% if records and not counts[active] %}<p>Inga händelser i det här urvalet.</p>{% endif %}
+{% for r in records if active in r.groups %}
 <article>
 <small>{{r.stamp}} · {{states[r.status]}}</small>
 <div class="line"><b>{% if r.swap %}Kryptobyte · {{r.swap}}{% else %}{{kinds[r.kind]}} · {{r.quantity|fmt}} {{r.asset}}{% endif %}</b>{% if r.swap %}<a href="/byten?year={{r.stamp[:4]}}">Granska kryptobyten</a>{% elif r.value is not none %}<strong>{{r.value|fmt}} {{r.currency}}</strong>{% endif %}</div>
@@ -82,6 +87,8 @@ article p{margin:8px 0}article b{font-size:16px}article small{display:block}main
 {% for side,brief,detail,code in r.explained %}<small>{{side}} · {{brief|fmt}} {{code}} i listan. Skillnaden till {{detail|fmt}} {{code}} i detaljsvaret motsvarar avgiften. Räkna den bara en gång.</small>{% endfor %}
 {% for side,brief,detail,code in r.differences %}<p class="warn">{{side}} · Listan visar {{brief|fmt}} {{code}} och detaljerna {{detail|fmt}} {{code}}. Jämför med originalet.</p>{% endfor %}
 <p class="{{r.level}}">{{r.match}}</p>
+{% include 'revx_review.html' %}
+{% if not info.busy %}<details><summary>Kontrollera mot Revolut igen</summary><form method="post">{{auth("recheck")}}<input type="hidden" name="uid" value="{{r.id}}"><button>Hämta bara den här posten</button></form></details>{% endif %}
 {% if r.txid or r.destination %}<details><summary>Visa överföringsuppgifter</summary><p>{{r.network}}</p>{% if r.destination %}<p>Mottagare · {{r.destination}}</p>{% endif %}{% if r.txid %}<p>Transaktions-ID · {{r.txid}}</p>{% endif %}</details>{% endif %}
 </article>
 {% endfor %}

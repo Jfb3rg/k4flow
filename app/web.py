@@ -652,35 +652,115 @@ def sync_status(asset):
         return syncstate.view(db,asset)
 
 
-@app.route("/revolut", methods=["GET","POST"])
+@app.route("/revolut", methods=["GET", "POST"])
 def revolut():
-    from . import revx_match
-    if request.method=="POST":
+    from . import revx_review as review
+
+    active = request.args.get("filter", "all")
+    if active not in review.FILTERS:
+        active = "all"
+    if request.method == "POST":
         try:
-            session["rev_notice"]=revx_sync.act(DB,PASSWORD,request.form)
-        except revx.Error as exc:
-            session["rev_error"]=str(exc)
+            if request.form.get("action") == "review":
+                with closing(connect()) as db, revx_sync.LOCK:
+                    info = revx_sync.view(DB, PASSWORD)
+                    if (
+                        info["busy"]
+                        or not info["result"]
+                        or info["version"] != request.form.get("version")
+                    ):
+                        raise ValueError(
+                            "Kontrollera anslutningen och vänta tills synkroniseringen är klar."
+                        )
+                    confirm = request.form.get("confirm") == "yes"
+
+                    def stage():
+                        db.execute("BEGIN IMMEDIATE")
+                        records = review.prepare(db, info["result"]["records"])
+                        row = next(
+                            (r for r in records if r["id"] == request.form.get("uid")),
+                            None,
+                        )
+                        if not row:
+                            raise ValueError(edits.STALE)
+                        return row, review.stage(
+                            db, row, request.form, datetime.now(TZ)
+                        )
+
+                    row, preview = stage()
+                    if not confirm:
+                        db.rollback()
+                        session.pop("rev_error", None)
+                        session["rev_preview"] = preview["signature"]
+                        return render_template(
+                            "revx_confirm.html",
+                            r=row,
+                            preview=preview,
+                            units=edits.units,
+                        )
+                    signature = session.pop("rev_preview", None)
+                    if signature != preview["signature"]:
+                        raise ValueError(edits.STALE)
+                    if (
+                        preview.get("fee_check")
+                        and request.form.get("checked") != "yes"
+                    ):
+                        raise ValueError("Kontrollera avgiften mot tidigare poster.")
+                    if preview["changes"]:
+                        db.rollback()
+                        backups.protect(db, DB)
+                        row, preview = stage()
+                        if signature != preview["signature"]:
+                            raise ValueError(edits.STALE)
+                        if (
+                            preview["overlaps"]
+                            and request.form.get("separate") != "yes"
+                        ):
+                            raise ValueError("Bekräfta att händelserna är separata.")
+                    db.commit()
+                    if preview["changes"]:
+                        session["export_error"] = not excel.refresh(db, DB)
+                    session["rev_notice"] = "Sparat. " + preview["title"]
+                    session.pop("token", None)
+            else:
+                session["rev_notice"] = revx_sync.act(DB, PASSWORD, request.form)
+        except (revx.Error, ValueError) as exc:
+            session["rev_error"] = str(exc)
         except OSError:
-            session["rev_error"]=revx_sync.STORAGE
-        return redirect(url_for("revolut"),303)
-    info=revx_sync.view(DB,PASSWORD)
-    records=[]
+            session["rev_error"] = revx_sync.STORAGE
+        except (sqlite3.Error, ArithmeticError, OverflowError, KeyError, TypeError):
+            session["rev_error"] = (
+                "Kontrollera uppgifterna och journalen innan du försöker igen."
+            )
+        return redirect(
+            url_for(
+                "revolut",
+                filter=active if active != "all" else None,
+                _anchor="history" if request.form.get("action") == "review" else None,
+            ),
+            303,
+        )
+    info = revx_sync.view(DB, PASSWORD)
+    records = []
     if info["result"]:
-        records=[dict(r) for r in info["result"]["records"]]
         with closing(connect()) as db:
             db.execute("BEGIN")
-            revx_match.compare(db,records)
-        for r in records:
-            if r["kind"] in ("buy","sell") and r["currency"] not in ("SEK","EUR","USD"):
-                r["level"]="warn"
-                if not r.get("swap"):
-                    r["match"]+=" Kontrollera valutan. Ingen automatisk omräkning."
-            if r["differences"] or r["status"]!="completed":
-                r["level"]="warn"
-    return render_template("revolut.html",info=info,records=records,
-                           kinds=revx.KINDS,states=revx.STATES,
-                           notice=session.pop("rev_notice",None),error=session.pop("rev_error",None),
-                           token=session.setdefault("token",secrets.token_hex(24)))
+            records = review.prepare(db, info["result"]["records"])
+    counts = {key: sum(key in r["groups"] for r in records) for key in review.FILTERS}
+    return render_template(
+        "revolut.html",
+        info=info,
+        records=records,
+        active=active,
+        filters=review.FILTERS,
+        counts=counts,
+        labels=review.LABELS,
+        kinds=revx.KINDS,
+        states=revx.STATES,
+        notice=session.pop("rev_notice", None),
+        error=session.pop("rev_error", None),
+        token=session.setdefault("token", secrets.token_hex(24)),
+    )
 
 
 @app.route("/planbocker", methods=["GET", "POST"])

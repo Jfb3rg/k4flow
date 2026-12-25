@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Utvecklingsplan](ROADMAP.md) · [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.23.1](https://github.com/Jfb3rg/k4flow/releases/tag/v0.23.1)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.23.2](https://github.com/Jfb3rg/k4flow/releases/tag/v0.23.2)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.23.2
+
+[Granska Revolut X](release-notes/0.23.2.md). Koppla överföringar och försäljningar, jämför avgifter och förhandsgranska ändrade köpantal.
 
 ## Nytt i 0.23.1
 

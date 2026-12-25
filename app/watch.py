@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import base58
 from embit.script import address_to_scriptpubkey
 
-from . import syncstate, backups, discovery, prices, wallets, reconcile, wallet_history
+from . import syncstate, backups, discovery, prices, wallets, reconcile, revx_links, wallet_history
 from .ledger import ASSETS
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -35,6 +35,7 @@ def schema(db):
     syncstate.schema(db)
     wallets.schema(db)
     wallet_history.schema(db)
+    revx_links.schema(db)
     db.execute("""CREATE TABLE IF NOT EXISTS watches (
         asset TEXT PRIMARY KEY, addresses TEXT, success INTEGER, failed INTEGER DEFAULT 0)""")
     db.execute("""CREATE TABLE IF NOT EXISTS inbox (

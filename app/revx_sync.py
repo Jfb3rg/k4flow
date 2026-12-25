@@ -237,6 +237,12 @@ def act(db, password, form):
             return "Testar anslutningen. Nyckeln sparas först när Revolut godkänt läsningen av saldon."
         if not data["key"]:
             raise revx.Error(STALE)
+        if action == "recheck":
+            uid = form.get("uid")
+            if uid not in read_history(db, private, state(db))["items"]:
+                raise revx.Error(STALE)
+            launch(db, password, data, private, recheck=uid)
+            return "Kontrollerar posten hos Revolut."
         if action == "refresh":
             launch(db, password, data, private)
             return "Synkroniserar Revolut."
@@ -250,10 +256,13 @@ def act(db, password, form):
         raise revx.Error(STALE)
 
 
-def launch(db, password, data, private, key=None):
+def launch(db, password, data, private, key=None, recheck=None):
     s = state(db)
+    previous = s["last"]
     job = object()
-    s.update(job=job, progress="Kontrollerar anslutningen", error="", last=time.monotonic())
+    s.update(
+        job=job, progress="Kontrollerar anslutningen", error="", last=time.monotonic()
+    )
     client = revx.Client(key or data["key"], private)
 
     def active():
@@ -275,6 +284,35 @@ def launch(db, password, data, private, key=None):
     def run():
         error = ""
         try:
+            if recheck:
+                progress("Hämtar aktuella uppgifter för vald post")
+                detail = client.get("transactions/" + recheck)
+                record = revx.normalize(detail, detail)
+                revx.require(
+                    record["id"] == recheck
+                    and isinstance(record["destination"], str)
+                    and len(record["destination"]) <= 256
+                )
+                with LOCK:
+                    check()
+                    cache = read_history(db, private, s)
+                    old = cache["items"][recheck]
+                    revx.require(
+                        old["kind"] == record["kind"]
+                        and old["asset"] == record["asset"]
+                    )
+                    for field in ("differences", "explained"):
+                        record[field] = old[field]
+                    retry = dict(cache["retry"])
+                    retry.pop(recheck, None)
+                    if record["status"] == "pending":
+                        retry[recheck] = detail
+                    updated = dict(
+                        cache, items={**cache["items"], recheck: record}, retry=retry
+                    )
+                    save_history(db, private, updated)
+                    s["cache"] = updated
+                return
             balances = client.balances()
             with LOCK:
                 if not active():
@@ -282,16 +320,23 @@ def launch(db, password, data, private, key=None):
                 if key:
                     data.update(key=key, version=secrets.token_hex(16))
                     store(db, password, data)
-                s.update(balances=balances, asof=datetime.now(revx.TZ).strftime("%Y-%m-%d %H:%M"))
+                s.update(
+                    balances=balances,
+                    asof=datetime.now(revx.TZ).strftime("%Y-%m-%d %H:%M"),
+                )
                 cache = read_history(db, private, s)
             stop = time.time_ns() // 1000000
             if cache["latest"] > stop:
-                raise revx.Error("Serverns klocka ligger före senaste synk. Kontrollera tiden.")
+                raise revx.Error(
+                    "Serverns klocka ligger före senaste synk. Kontrollera tiden."
+                )
 
             def fetch(lo, hi, latest, backfill, pending=None):
                 nonlocal cache
                 check()
-                page = revx.history(client, lo, hi, progress, known=cache["items"], retry=pending)
+                page = revx.history(
+                    client, lo, hi, progress, known=cache["items"], retry=pending
+                )
                 items = dict(cache["items"])
                 items.update((r["id"], r) for r in page["records"])
                 retry = dict(cache["retry"])
@@ -329,7 +374,9 @@ def launch(db, password, data, private, key=None):
         except revx.Error as exc:
             error = str(exc)
         except Exception:
-            error = "Hämtningen kunde inte slutföras. Kontrollera anslutningen och appdata."
+            error = (
+                "Hämtningen kunde inte slutföras. Kontrollera anslutningen och appdata."
+            )
         finally:
             with LOCK:
                 if active():
@@ -337,7 +384,7 @@ def launch(db, password, data, private, key=None):
                         job=None,
                         progress="",
                         error=error,
-                        last=time.monotonic(),
+                        last=previous if recheck else time.monotonic(),
                     )
 
     threading.Thread(target=run, daemon=True, name="Revolut").start()

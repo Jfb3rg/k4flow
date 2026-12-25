@@ -1,0 +1,65 @@
+{% if r.fee and r.kind in ('send','receive') %}
+{% if r.fee_hits %}<p class="warn">Samma avgift finns på journalpost {{r.fee_hits|join(', ')}} under perioden. Registrera inte samma avgift två gånger.</p>{% endif %}
+{% for i in r.adjustments %}<small class="warn">Kontrollera om avgiften ingår i saldojusteringen på {{i.units|fmt}} {{r.asset}} ({{i.stamp[:10]}}). Justeringen ändras inte när du kopplar en överföring.</small>{% endfor %}
+{% endif %}
+{% if r.saved and r.stale %}<p>Tidigare val · {{labels[r.saved.choice]}} {{r.saved.wallet}}</p>{% endif %}
+{% if not info.busy and (r.options or r.saved) %}
+<details {{'open' if r.level=='warn' and not r.saved}}>
+<summary>{{'Ändra val' if r.saved else 'Granska och koppla'}}</summary>
+{% if r.options %}
+<form method="post" class="decision">
+{{auth("review")}}<input type="hidden" name="uid" value="{{r.id}}"><input type="hidden" name="snapshot" value="{{r.snapshot}}">
+{% if r.kind=='buy' %}
+{% for i in r.candidates %}
+<label><input required type="radio" name="event" value="{{i.event}}" {{'checked' if r.candidates|length==1 and not i.blocked}} {{'disabled' if i.blocked}}> Journalpost {{i.event}} · {{i.stamp}} · {{i.units|fmt}} {{r.asset}} · {{i.sek|fmt(2)}} kr {{'· redan kopplad' if i.blocked}}</label>
+<small>Revolut visar {{r.quantity|fmt}} {{r.asset}}. Skillnad {{i.delta|fmt}} {{r.asset}}. <a href="/andra?asset={{r.asset}}&year={{i.stamp[:4]}}&id={{i.event}}">Redigera journalpost</a></small>
+{% endfor %}
+{% if 'correct' in r.options and r.fee %}<p class="warn">Kontrollera att köpavgiften redan ingår i skillnaden mellan köpt och mottaget antal. Dra inte av den igen.</p>{% endif %}
+{% if 'correct' in r.options and r.needs_pair %}
+{% for i in r.adjustments if i.units.as_tuple().exponent < (-8 if r.asset=='BTC' else -9) %}
+<div data-for="correct">
+<p class="warn">Excel innehåller extra decimaler. För att behålla slutsaldot kan både köpet och justeringen behöva rättas. Kontrollera originalet först. Fyll bara i om beloppet kan styrkas.</p>
+<label><input type="radio" name="paired" value="{{i.key[1]}}"> Rätta även justeringen {{i.stamp[:10]}} på {{i.units|fmt}} {{r.asset}}</label>
+{% if r.candidates|length==1 %}<small>Oförändrat slutsaldo skulle kräva {{(i.units+r.candidates[0].delta)|fmt}} {{r.asset}}. Det är en beräkning, inte ett verifierat belopp.</small>{% endif %}
+</div>
+{% if loop.last %}<label data-for="correct">Verifierat nytt antal {{r.asset}} för vald justering<input inputmode="decimal" name="adjusted"></label>{% endif %}
+{% endfor %}
+{% endif %}
+{% endif %}
+<label>Hur ska händelsen hanteras?
+<select required name="choice">
+{% if r.kind!='buy' %}<option value="">Välj typ</option>{% endif %}
+{% for opt in r.options %}<option value="{{opt}}" {{'selected' if opt==r.decision or (not r.decision and r.suggest and opt=='sale')}}>{{labels[opt]}}</option>{% endfor %}
+</select></label>
+{% if r.kind!='buy' %}
+<div data-for="own">
+<label>{{'Till' if r.kind=='send' else 'Från'}} egen plånbok
+<input name="wallet" list="w-{{r.id}}" maxlength="40" placeholder="Välj eller skriv ett namn" value="{{r.saved.wallet if r.saved else ''}}"></label>
+<datalist id="w-{{r.id}}">{% for name in r.wallets %}<option value="{{name}}">{% endfor %}</datalist>
+<small>Namnet sparas med kopplingen. Kontrollera eventuell avgift separat.</small></div>
+{% if 'sale' in r.options %}
+<div data-for="sale payment">
+{% if r.candidates %}
+{% for i in r.candidates %}
+<label><input type="radio" name="event" value="{{i.event}}" {{'checked' if r.suggest or (r.saved and r.saved.event==i.event)}} {{'disabled' if i.blocked}}>
+Sälj · {{i.stamp}} · {{i.sek|fmt(2)}} kr · Journalpost {{i.event}} {{'· redan kopplad' if i.blocked}}</label>
+<small>{{i.units|fmt}} {{r.asset}} + avgift {{i.fee|fmt}} {{r.asset}}. {{'Antal och avgift stämmer exakt.' if i.exact else 'Kontrollera datum och avgift. Alla uppgifter matchar inte exakt.'}}</small>
+{% endfor %}
+<small>Kopplingen skapar ingen ny försäljning.</small>
+{% else %}
+<input type="hidden" name="event" value="new">
+<p>Registrera en ny försäljning i journalen. Kontrollera att den inte redan finns.</p>
+<label>Belopp före nätverksavgift i SEK<input name="sek" inputmode="decimal"></label>
+<label>Nätverksavgift i {{r.asset}}<input name="network" inputmode="decimal" value="{{r.fee|fmt if r.fee else ''}}"></label>
+<label>Avgiftens värde i SEK<input name="fee_value" inputmode="decimal"></label>
+{% endif %}
+</div>
+{% endif %}
+<small data-for="gift unknown">Händelsen ligger kvar för granskning. Journalen påverkas inte.</small>
+{% endif %}
+<button class="primary">{{'Bekräfta koppling' if r.suggest and r.kind=='send' else 'Förhandsgranska'}}</button>
+</form>
+{% endif %}
+{% if r.saved %}<form method="post">{{auth("review")}}<input type="hidden" name="uid" value="{{r.id}}"><input type="hidden" name="snapshot" value="{{r.snapshot}}"><button name="choice" value="unlink">Ta bort bekräftelse</button></form>{% endif %}
+</details>
+{% endif %}
