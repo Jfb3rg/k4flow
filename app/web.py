@@ -24,7 +24,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import past, exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
+from . import revx, revx_sync, past, exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report, k4_view
 from .rates import quote
 
@@ -182,7 +182,7 @@ def secure():
         if not allowed:
             if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
                 if request.endpoint in ("index","overview","copies","editor","match_history",
-                                         "swaps","reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
+                                         "revolut","swaps","reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
                     query = urlencode(list(request.args.items(multi=True)))[:1024]
                     session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
                 return redirect(url_for("sign_in"),303)
@@ -650,6 +650,39 @@ def sync_status(asset):
         abort(404)
     with closing(connect()) as db:
         return syncstate.view(db,asset)
+
+
+@app.route("/revolut", methods=["GET","POST"])
+def revolut():
+    from . import revx_match
+    year=selected_year()
+    now=datetime.now(TZ)
+    if request.method=="POST":
+        try:
+            session["rev_notice"]=revx_sync.act(DB,PASSWORD,year,request.form)
+        except revx.Error as exc:
+            session["rev_error"]=str(exc)
+        except OSError:
+            session["rev_error"]=revx_sync.STORAGE
+        return redirect(url_for("revolut",year=year),303)
+    info=revx_sync.view(DB,PASSWORD,year)
+    records=[]
+    if info["result"]:
+        records=[dict(r) for r in info["result"]["records"]]
+        with closing(connect()) as db:
+            db.execute("BEGIN")
+            revx_match.compare(db,records)
+        for r in records:
+            if r["kind"] in ("buy","sell") and r["currency"] not in ("SEK","EUR","USD"):
+                r["level"]="warn"
+                if not r.get("swap"):
+                    r["match"]+=" Kontrollera valutan. Ingen automatisk omräkning."
+            if r["differences"] or r["status"]!="completed":
+                r["level"]="warn"
+    return render_template("revolut.html",info=info,records=records,year=year,current=now.year,
+                           kinds=revx.KINDS,states=revx.STATES,
+                           notice=session.pop("rev_notice",None),error=session.pop("rev_error",None),
+                           token=session.setdefault("token",secrets.token_hex(24)))
 
 
 @app.route("/planbocker", methods=["GET", "POST"])
@@ -1362,15 +1395,21 @@ def copies():
                         raise ValueError("Välj vad du vill rensa och skriv RENSA för att bekräfta.")
                     keep = request.form["scope"] == "history"
                     backups.reset(db, DB, keep)
+                    rev_error=""
+                    try:
+                        revx_sync.clear(DB,remove=not keep)
+                    except OSError:
+                        rev_error=" Revolut-nyckeln kunde inte tas bort. Återkalla den hos Revolut X före omstart."
                     GENERATION = secrets.token_hex(16)
                     reset_session()
                     session["export_error"] = not excel.refresh(db, DB)
                     session["notice"] = "Journal och importer rensade. Importmappen är avstängd. En skyddskopia finns nedan. " + (
-                        "Bevakningen hämtar plånbokshändelserna på nytt." if keep else "Även plånböcker och bevakningar är rensade.")
+                        "Bevakningen hämtar plånbokshändelserna på nytt." if keep else "Även plånböcker och bevakningar är rensade.") + rev_error
                     if keep:
                         watch.WAKE.set()
                 elif request.form.get("confirm") == "ÅTERSTÄLL":
                     backups.restore(db, DB, request.form["restore"],request.form.get("phrase",""))
+                    revx_sync.clear(DB)
                     GENERATION = secrets.token_hex(16)
                     reset_session()
                     session["export_error"] = not excel.refresh(db, DB)

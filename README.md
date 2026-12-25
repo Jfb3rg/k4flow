@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Utvecklingsplan](ROADMAP.md) · [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.22.5](https://github.com/Jfb3rg/k4flow/releases/tag/v0.22.5)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.23.0](https://github.com/Jfb3rg/k4flow/releases/tag/v0.23.0)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.23.0
+
+[Anslut Revolut X](release-notes/0.23.0.md) och jämför BTC och SOL med Exodus, inkorgen och journalen. Förhandsvisningen påverkar inte saldon eller K4.
 
 ## Nytt i 0.22.5
 

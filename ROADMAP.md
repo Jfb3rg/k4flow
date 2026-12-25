@@ -101,9 +101,13 @@ Kontroll av dubbla och höga avgifter, säljbelopp före eller efter nätverksav
 
 Tidigare handelsplatser utan bevakning, år för tömning, mottagande plånbok, saldon före och efter justeringar och sparad granskning. [Läs om versionen](release-notes/0.22.5.md).
 
+## 0.23.0 – Revolut X
+
+[Skrivskyddad förhandsvisning](release-notes/0.23.0.md) med lokal nyckelhantering, årsvis hämtning, valfri timvis uppdatering och jämförelse mot tidigare underlag. Kontrollera vanliga appens köp i SEK, avgifter och uttag mot original innan automatisk bokföring övervägs.
+
 ## Föreslagna etapper
 
-### 0.23.0 – aviseringar (pausad)
+### Aviseringar (pausade, inget versionsnummer bestämt)
 
 Valbara ntfy- och Home Assistant-meddelanden om nya transaktioner, saknade belopp, dubbletter, saldofel, synk, backup och deklaration. Daglig eller veckovis sammanfattning. Dölj adresser och belopp som standard.
 

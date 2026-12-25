@@ -52,6 +52,7 @@
 <button name="documents" value="{{file.name}}">Ladda ner original · okrypterad ZIP</button></form>
 <small>Provåterställningen kontrollerar fil, journal och dokument utan att ändra dina uppgifter.</small>
 <details><summary>Återställ hela journalen</summary>
+<p>Revolut-nycklar och förhandsvisningar ingår inte i säkerhetskopian. Den lokala anslutningen behålls vid återställning.</p>
 <p>Även tidigare konton, granskningar och avgiftsbekräftelser ersätts. Kopior före 0.22.5 saknar dessa uppgifter.</p>
 <p>Alla års journaler, inlämningsanteckningar, årshistorik, dokumentarkiv, inkorg och bevakningar ersätts. Uppgifter som saknas i äldre kopior försvinner. Återställda adresser används vid nästa synk.</p>
 <form method="post">{{token_field()}}{{unlock(file)}}

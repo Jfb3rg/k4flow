@@ -45,6 +45,7 @@ li{margin:10px 0}
 <form method="post"><input type="hidden" name="token" value="{{token}}">
 <button name="reconcile" value="1">Matcha tidigare importer</button></form>
 <details><summary class="loss">Rensa och börja om</summary>
+<p>Rensa allt tar också bort den lokala Revolut-kopplingen. Ta bort API-nyckeln hos Revolut X för att återkalla den. Behåller du plånböckerna behålls även anslutningen.</p>
 <p>Granskningar och avgiftsbekräftelser rensas. Tidigare konton behålls om du behåller plånböckerna.</p>
 <p>Gäller alla år, BTC och SOL. Båda valen rensar även inlämningsanteckningar, årshistorik, dokumentarkivet och kopplingarna. En kontrollerad skyddskopia skapas först. Befintliga säkerhetskopior, backupinställningar och lösenord behålls.</p>
 <form id="reset-form" method="post" action="/kopior"><input type="hidden" name="token" value="{{token}}">
