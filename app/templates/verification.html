@@ -1,0 +1,49 @@
+<div class="entry-review">
+{% if mark.stale %}<p class="warn">Underlaget har ändrats. Granska posten och avgifterna igen.</p>{% endif %}
+<details><summary>Lägg till kvitto eller skärmbild</summary>
+<form method="post" action="/arkiv" enctype="multipart/form-data">
+<input type="hidden" name="token" value="{{token}}">
+<input type="hidden" name="action" value="upload">
+<input type="hidden" name="event" value="{{r.id}}">
+<input type="hidden" name="snapshot" value="{{mark.key}}">
+<input type="hidden" name="journal" value="yes">
+<input type="hidden" name="docyear" value="{{year}}">
+<input type="hidden" name="docasset" value="{{asset}}">
+<label>PDF, JPEG eller PNG · totalt högst 8 MB<input type="file" name="original" required multiple accept=".pdf,.jpg,.jpeg,.png"></label>
+<small>Filerna sparas lokalt i arkivet och kopplas till den här posten. Ingen ny affär skapas. Ändrade kopplingar kräver ny granskning.</small>
+<button>Spara och koppla</button>
+</form></details>
+{% if mark.conflict %}<p class="warn">Kontrollera kopplingen i <a href="/?asset={{asset}}&year={{year}}&scope=all#watch">inkorgen</a> innan du verifierar posten.</p>
+{% elif r.kind!='Justering' %}
+<form method="post" action="/granska-post/{{r.id}}">
+<input type="hidden" name="token" value="{{token}}">
+<input type="hidden" name="snapshot" value="{{mark.key}}">
+{% if mark.verified %}
+<b class="ok">Verifierad {{mark.date}}{% if mark.purpose %} · {{mark.purpose}}{% endif %}</b>
+<button name="action" value="undo">Ångra verifiering</button>
+{% else %}
+{% if mark.free %}
+<label>Vad fick du?<select name="purpose" required><option value="">Välj förklaring</option>
+{% for purpose in receipt_types %}<option {{'selected' if r.source.endswith(' · '+purpose)}}>{{purpose}}</option>{% endfor %}</select></label>
+<small>Journalen använder 0 kr i omkostnadsbelopp. Kontrollera att det passar din situation. Du kan ändra beloppet via Redigera.</small>
+{% endif %}
+<label><input required type="checkbox" name="checked" value="yes"> Jag har granskat datum, typ, antal och belopp inklusive eventuella avgifter.</label>
+<button name="action" value="verify" class="primary">Markera som verifierad</button>
+{% endif %}
+</form>
+{% endif %}
+{% for item in fee_lines.get(r.id,[]) %}
+<form method="post" action="/bekrafta-avgift?year={{year}}">
+<input type="hidden" name="journal" value="yes">
+<input type="hidden" name="token" value="{{token}}">
+<input type="hidden" name="snapshot" value="{{item.snapshot}}">
+<b>{{item.label}} · {{item.amount|fmt}} {{item.currency}}{% if item.sek_value is defined %} · {{item.sek_value|fmt}} kr{% endif %}</b>
+<small>{{item.reason}}</small>
+{% if item.status=='Bekräftad' %}
+<button name="action" value="undo">Ångra avgiftsbekräftelse</button>
+{% else %}
+<label><input type="checkbox" name="confirm" required value="yes"> {% if item.label=='Avgift vid sälj' %}Jag har kontrollerat mängden och att avgiften ingår en gång i Excel-beloppet. Separat värde i kronor saknas.{% else %}Jag har jämfört avgiften med originalet.{% endif %}</label>
+<button name="action" value="verify">Bekräfta avgift</button>
+{% endif %}</form>
+{% endfor %}
+</div>

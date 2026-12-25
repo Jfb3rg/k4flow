@@ -8,7 +8,7 @@ from decimal import Decimal
 import json
 import re
 
-from . import past, archive, charges, diagnostics, matching, review, watch
+from . import verification, past, archive, charges, diagnostics, matching, review, watch
 from .ledger import money
 
 TZ = review.TZ
@@ -19,7 +19,8 @@ SHOWN = 3
 def build(db, year, portfolio, *, history=None, comparisons=None):
     """Return dicts with asset, title, detail, attention and href, five per asset."""
     originals = archive.linked(db)
-    facts = [collect(db, asset, year, data, originals) for asset, data in portfolio.items()]
+    marks=verification.states(db)
+    facts = [collect(db, asset, year, data, originals, marks) for asset, data in portfolio.items()]
     empty = not any(f["active"] for f in facts)
     result = []
     for f in facts:
@@ -42,7 +43,9 @@ def item(f, title, detail, attention, href):
     return dict(asset=f["asset"], title=title, detail=detail, attention=bool(attention), href=href)
 
 
-def collect(db, asset, year, data, originals):
+def collect(db, asset, year, data, originals, marks=None):
+    if marks is None:
+        marks=verification.states(db)
     rows = db.execute("SELECT * FROM events WHERE asset=? AND NOT cancelled ORDER BY instant,id",
                       (asset,)).fetchall()
     by_year = defaultdict(list)
@@ -52,13 +55,13 @@ def collect(db, asset, year, data, originals):
     # Cost carries over, so an unanswered question from an earlier year still matters.
     issues, failed = [], False
     for y in sorted(by_year.keys() | {year}):
-        for _, text, code in review.checks(db, y, {asset: dict(entries=by_year[y])}):
+        for _, text, code in review.checks(db, y, {asset: dict(entries=by_year[y])},marks=marks):
             if code is False:
                 issues.append((y, text))
             elif code is True:
                 failed = True
         issues += [(y, f"Mottaget utan omkostnadsbelopp · journalpost {r['id']}")
-                   for r in by_year[y] if r["kind"] == "Mottaget" and not Decimal(r["sek"])]
+                   for r in by_year[y] if r["kind"] == "Mottaget" and not Decimal(r["sek"]) and not marks[r["id"]]["purpose"]]
 
     inbox = {r["txid"]: r for r in db.execute("""SELECT i.*,e.original,b.kind AS booked_kind
         FROM inbox_status i LEFT JOIN evidence e USING(asset,txid)
@@ -78,7 +81,7 @@ def collect(db, asset, year, data, originals):
     return dict(
         db=db, asset=asset, year=year, data=data, issues=issues, failed=failed, inbox=inbox,
         groups=groups, open=open_ids, incomplete=incomplete, later=later, watched=watched,
-        booked=any(by_year.values()), originals=originals,
+        booked=any(by_year.values()),marks=marks, originals=originals,
         analysis=diagnostics.network(db, asset, year, rows, watch.INTERVAL),
         active=bool(watched or incomplete or open_ids or any(by_year.values())
                     or any(local_year(r["timestamp"]) <= year for r in inbox.values())))
@@ -215,7 +218,7 @@ def maybe_transfer(row):
 
 def fees(f):
     asset, year, entries = f["asset"], f["year"], f["data"]["entries"]
-    overview = charges.annual(f["db"], {asset: f["data"]})
+    overview = charges.annual(f["db"], {asset: f["data"]},checks=f["marks"])
     totals = overview["totals"]
     parts, attention = [], False
     if totals:
@@ -223,19 +226,23 @@ def fees(f):
         parts.append(f"Särredovisade avgifter {year} · {listed}.")
     else:
         parts.append(f"Inga avgifter särredovisade {year}.")
-        if any(e["kind"] in TRADES for e in entries):
+        if any(e["kind"] in TRADES and not f["marks"][e["id"]]["verified"] for e in entries):
             attention = True
             parts.append("Jämför köp och sälj med underlagen, saknade avgifter syns inte här.")
-    uncertain = any(label in ("Växlingsavgift", "Uttagsavgift", "Nätverksavgift")
-                    and currency not in ("BTC", "SOL") for label, currency, _ in totals)
+    pending=[line for line in overview["lines"] if line["status"]!=charges.CONFIRMED]
+    if any(line.get("changed") for line in pending):
+        parts.append("Underlaget för en tidigare bekräftad avgift har ändrats. Granska igen.")
+        attention=True
+    uncertain = any(line["label"] in ("Växlingsavgift", "Uttagsavgift", "Nätverksavgift")
+                    and line["currency"] not in ("BTC", "SOL") for line in pending)
     if uncertain:
         attention = True
         parts.append("Kontrollera att avgiften i pengar hör direkt till köpet eller försäljningen "
                      "och bara ingår en gång i beloppet.")
-    if any(e["kind"] == "Sälj" and e["fee"] and e["legacy"] and not Decimal(e["fee_value"] or 0) for e in entries):
+    if any(line["label"]=="Avgift vid sälj" for line in pending):
         attention = True
         parts.append("Historisk försäljning med samlad avgift. Jämför med originalet innan du lägger till en avgift.")
-    imported = sum(bool(charges.IMPORTED.search(e["source"])) for e in entries)
+    imported = sum(bool(charges.IMPORTED.search(e["source"])) and not f["marks"][e["id"]]["verified"] for e in entries)
     if imported:
         parts.append(f"{count(imported, 'avgift', 'avgifter')} enligt utdrag. "
                      "Kontrollera om avgiften ingår i bokfört belopp.")

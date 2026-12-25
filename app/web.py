@@ -23,6 +23,7 @@ from flask import (
     url_for,
 )
 
+from . import verification
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from . import revx, revx_sync, past, exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report, k4_view
@@ -93,6 +94,7 @@ def initialize(location=None):
     from . import flows
     flows.schema(conn)
     past.schema(conn)
+    verification.schema(conn)
     dropfolder.schema(conn)
     watch.schema(conn)
     prices.schema(conn)
@@ -290,6 +292,12 @@ def insert(conn, asset, now):
     f = request.form
     txid = f.get("txid")
     kind = f["kind"]
+    receipt = kind in verification.RECEIPTS
+    if receipt:
+        if (f["currency"] != "SEK" or not verification.zero(f.get("original",""))
+            or any(f.get(k,"").strip() for k in ("fee","fee_value","verified","cash_charge","estimate"))):
+            raise ValueError("Ange 0 kr i SEK utan avgifter för en kostnadsfri insättning.")
+        kind = "Mottaget"
     fee_atoms = 0
     source = "Manuellt"
     if txid:
@@ -304,11 +312,13 @@ def insert(conn, asset, now):
         if kind == "Egen flytt" and item["kind"] == "out":
             verify_transfer(item, f)
             expected = kind
-        if not expected or f["kind"] != expected:
+        if not expected or (f["kind"] != expected and not (receipt and expected=="Köp")):
             raise ValueError("Kontrollera typen före registrering.")
         evidence = conn.execute(
             "SELECT * FROM evidence WHERE asset=? AND txid=?", (asset, txid)
         ).fetchone()
+        if receipt and (item["fee"] or (evidence and Decimal(evidence["original"] or 0))):
+            raise ValueError("En inkomst med belopp eller avgift behöver granskas separat.")
         source = evidence["source"] if evidence else "Kedja"
         local = datetime.fromtimestamp(
             evidence["timestamp"] if evidence and kind != "Egen flytt" else item["timestamp"], TZ
@@ -349,8 +359,10 @@ def insert(conn, asset, now):
     if fee_atoms and not f.get("fee_value", "").strip():
         raise ValueError("Bekräfta avgiftens värde i SEK.")
     fee_value = amount(f["fee_value"], 10) if fee_atoms else Decimal(0)
-    value = fee_value if kind in ("Egen flytt", "Avgift") else amount(f["original"], 2)
-    if f["kind"] not in ("Köp", "Sälj", "Startsaldo", "Avgift", "Egen flytt"):
+    value = fee_value if kind in ("Egen flytt", "Avgift") else (Decimal(0) if receipt else amount(f["original"], 2))
+    if receipt:
+        source += " · " + f["kind"]
+    if not receipt and f["kind"] not in ("Köp", "Sälj", "Startsaldo", "Avgift", "Egen flytt"):
         abort(400)
     if kind in ("Startsaldo", "Avgift", "Egen flytt") and f["currency"] != "SEK":
         raise ValueError("Ange startsaldots omkostnadsbelopp i SEK.")
@@ -416,7 +428,7 @@ def insert(conn, asset, now):
             session["token"],
             asset,
             stamp.strftime("%Y-%m-%d %H:%M"),
-            f["kind"],
+            kind,
             local.astimezone(timezone.utc).isoformat(),
             atoms,
             str(value),
@@ -467,11 +479,11 @@ def candidates(db, asset, item):
     matches = []
     for row in db.execute(
         """SELECT id,stamp,sek,currency,original,legacy,abs(unixepoch(instant)-?) AS seconds
-        FROM events WHERE asset=? AND kind=? AND atoms=? AND fee_atoms=?
+        FROM events WHERE asset=? AND (kind=? OR (kind='Mottaget' AND ?='Köp')) AND atoms=? AND fee_atoms=?
         AND cancelled=0 AND ((length(stamp)>7 AND (abs(unixepoch(instant)-?)<=259200 OR abs(unixepoch(instant)-?)<=259200))
           OR stamp=?)
         AND NOT EXISTS (SELECT 1 FROM inbox WHERE event=events.id)""",
-        (stamp, asset, kind, abs(item["atoms"] + item["fee"]), item["fee"], item["timestamp"], stamp,
+        (stamp, asset, kind, kind, abs(item["atoms"] + item["fee"]), item["fee"], item["timestamp"], stamp,
          datetime.fromtimestamp(stamp, TZ).strftime("%Y-%m")),
     ):
         ref = json.loads(row["legacy"]).get("txid") if row["legacy"] else None
@@ -1058,6 +1070,11 @@ def index():
             item["suggestions"] = suggestions.get(item["txid"], [])
             if not item["event"] and not item["ignored"] and not item["stale"]:
                 item["matches"] = candidates(conn, asset, item)
+        checks=verification.states(conn)
+        fee_lines={}
+        for line in charges.annual(conn,{asset:portfolio[asset]},checks=checks)["lines"]:
+            if line.get("snapshot"):
+                fee_lines.setdefault(line["event"],[]).append(line)
         return render_template(
             "index.html", price_notice=session.pop("price_notice",False), comparisons=prices.comparisons(conn,asset,year), market_enabled=dashboard.enabled(),
             paired=exchanges.linked(conn), fx_labels=exchanges.labels(conn),
@@ -1071,6 +1088,7 @@ def index():
             current=now.year,
             now=now.strftime("%Y-%m-%dT%H:%M"),
             originals=archive.event_docs(conn),
+            checks=checks, receipt_types=verification.RECEIPTS, fee_lines=fee_lines,
             annotations={r["event"]:r for r in conn.execute("SELECT * FROM event_notes")},
             data=portfolio[asset],
             portfolio=portfolio,
@@ -1156,6 +1174,20 @@ def declaration():
         token=session.setdefault("token",secrets.token_hex(24)))
 
 
+@app.post("/granska-post/<int:event>")
+def verify_entry(event):
+    with closing(connect()) as db,db:
+        db.execute("BEGIN IMMEDIATE")
+        row=db.execute("SELECT asset,stamp FROM events WHERE id=? AND NOT cancelled",(event,)).fetchone()
+        if not row:
+            abort(404)
+        try:
+            session["edit_notice"]=verification.apply(db,event,request.form)
+        except ValueError as exc:
+            session["edit_notice"]=str(exc)
+        return redirect(url_for("index",asset=row["asset"],year=row["stamp"][:4],post=event,_anchor=f"affar-{event}"),303)
+
+
 @app.post("/bekrafta-avgift")
 def verify_fee():
     year=selected_year()
@@ -1167,13 +1199,20 @@ def verify_fee():
         if not line:
             session["fee_notice"]="Underlaget har ändrats. Kontrollera avgiften igen."
         elif request.form.get("action")=="undo" and line["status"]==charges.CONFIRMED:
-            db.execute("DELETE FROM fee_confirmations WHERE snapshot=?",(key,))
+            verification.record_fee(db,line,undo=True)
             session["fee_notice"]="Bekräftelsen togs bort."
         elif request.form.get("confirm")=="yes" and request.form.get("action")=="verify":
-            db.execute("INSERT OR IGNORE INTO fee_confirmations VALUES(?)",(key,))
-            session["fee_notice"]="Avgiften är bekräftad. Beräkningen är oförändrad."
+            try:
+                verification.check_documents(db,line["event"])
+                verification.record_fee(db,line)
+                session["fee_notice"]="Avgiften är bekräftad. Beräkningen är oförändrad."
+            except ValueError as exc:
+                session["fee_notice"]=str(exc)
         else:
             session["fee_notice"]="Ingen ändring gjordes."
+    if request.form.get("journal") and line:
+        session["edit_notice"]=session.pop("fee_notice")
+        return redirect(url_for("index",asset=line["asset"],year=year,post=line["event"],_anchor=f"affar-{line['event']}"),303)
     return redirect(url_for("overview",year=year,_anchor="fees"),303)
 
 
@@ -1327,6 +1366,11 @@ def archive_view():
                         files = request.files.getlist("original")
                         if not 1<=len(files)<=20:
                             raise ValueError("Välj 1–20 filer.")
+                        if request.form.get("journal"):
+                            target=request.form.get("event",type=int)
+                            check=verification.states(db).get(target)
+                            if not check or request.form.get("snapshot")!=check["key"]:
+                                raise ValueError(verification.STALE)
                         added = total = 0
                         keys = set()
                         for file in files:
@@ -1345,6 +1389,9 @@ def archive_view():
                     else:
                         archive.manage(db,request.form["digest"],request.form)
                         message = "Arkivet har uppdaterats."
+                if request.form.get("journal") and request.form["action"]=="upload":
+                    session["edit_notice"]=message
+                    return redirect(url_for("index",asset=check["asset"],year=check["year"],post=target,_anchor=f"affar-{target}"),303)
                 session["archive_notice"] = message
                 return redirect(url_for("archive_view",event=request.args.get("event",type=int)),303)
             except (ValueError,KeyError,OSError,sqlite3.Error) as exc:

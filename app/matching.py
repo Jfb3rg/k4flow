@@ -54,13 +54,13 @@ def scan(db, asset):
     trades = []
     for r in db.execute("""SELECT e.*,unixepoch(instant) AS timestamp,i.txid AS linked, (i.stale OR i.conflict) AS uncertain
             FROM events e LEFT JOIN inbox i ON i.event=e.id WHERE e.asset=?
-            AND NOT cancelled AND e.kind IN ('Köp','Sälj') ORDER BY e.id""", (asset,)):
+            AND NOT cancelled AND e.kind IN ('Köp','Sälj','Mottaget') ORDER BY e.id""", (asset,)):
         if not r["atoms"]:
             continue
         ref = json.loads(r["legacy"]).get("txid") if r["legacy"] else None
-        trades.append(dict(r, time=r["stamp"], qty=r["atoms"], ref=ref,
+        trades.append(dict(r, booking=r["kind"], time=r["stamp"], qty=r["atoms"], ref=ref,
                            units=Decimal(r["atoms"]).scaleb(scale),
-                           kind="in" if r["kind"] == "Köp" else "out"))
+                           kind="in" if r["kind"] in ("Köp","Mottaget") else "out"))
     items = []
     for r in db.execute("""SELECT i.*,e.source,e.original,e.currency,e.timestamp AS trade_time
             FROM inbox i LEFT JOIN evidence e USING(asset,txid)

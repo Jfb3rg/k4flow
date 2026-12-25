@@ -23,7 +23,7 @@
 <form method="post" action="/bekrafta-avgift?year={{year}}" style="display:block;margin:10px 0">
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="snapshot" value="{{item.snapshot}}">
 {% if item.status=='Bekräftad' %}<button name="action" value="undo">Ångra bekräftelse</button>
-{% else %}<label><input type="checkbox" name="confirm" required value="yes" style="width:auto"> Beloppet stämmer med mitt originalunderlag.</label>
+{% else %}<label><input type="checkbox" name="confirm" required value="yes" style="width:auto"> {% if item.label=='Avgift vid sälj' %}Jag har kontrollerat mängden och att avgiften ingår en gång. Separat värde i kronor saknas.{% else %}Beloppet stämmer med mitt originalunderlag.{% endif %}</label>
 <button name="action" value="verify">Bekräfta avgift</button>{% endif %}</form>
 {% endif %}
 {% if item.event %}<a href="/andra?asset={{item.asset}}&year={{year}}&id={{item.event}}">Visa journalpost</a>{% endif %}

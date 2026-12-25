@@ -146,6 +146,15 @@ Kontrollera att båda kontona är dina innan du väljer överföring.</p>
 {% set kind={'in':'Köp','out':'Sälj','fee':'Avgift','transfer':'Egen flytt','opening':'Startsaldo'}[i.kind] %}
 {% if i.kind=='transfer' %}<p>Kontrollera att båda adresserna är dina. Endast nätverksavgiften dras från saldot.</p>{% endif %}
 {% set retry=request.form.txid==i.txid and error %}
+{% if i.kind=='in' and not i.fee and not (i.imported and i.imported.original) %}
+<details><summary>Fick du beloppet utan att betala?</summary>
+<form method="post">{{auth(false)}}
+<input type="hidden" name="txid" value="{{i.txid}}"><input type="hidden" name="currency" value="SEK">
+<input type="hidden" name="original" value="0">
+<label>Typ<select required name="kind"><option value="">Välj typ</option>{% for purpose in receipt_types %}<option>{{purpose}}</option>{% endfor %}</select></label>
+<small>Registreras som mottaget med 0 kr i omkostnadsbelopp. Kontrollera själv värdet. Använd inte för egen flytt.</small>
+<button>Spara som mottaget</button></form></details>
+{% endif %}
 <form method="post" class="trade" data-day="{{i.trade_day}}">{{auth(false)}}
 <input type="hidden" name="txid" value="{{i.txid}}"><input type="hidden" name="kind" value="{{kind}}">
 {% if i.kind in ('in','out','opening') %}

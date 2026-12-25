@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from . import exchanges, archive, charges, overlap, portions, years
+from . import verification, exchanges, archive, charges, overlap, portions, years
 from .imports import digest
 from .ledger import ASSETS, amount, money, report, k4_view
 from .rates import quote
@@ -167,7 +167,7 @@ def update_values(r, form, now, rates):
     ):
         return
     kind, currency = f["kind"], f["currency"]
-    if kind not in KINDS and not (r["legacy"] and kind == r["kind"] and kind in ("Mottaget", "Justering")):
+    if kind not in KINDS and not (kind == r["kind"] and (kind == "Mottaget" or (r["legacy"] and kind=="Justering"))):
         raise ValueError("Välj en transaktionstyp.")
     if currency not in ("SEK", "EUR", "USD") or (currency != "SEK" and kind not in ("Köp", "Sälj")):
         raise ValueError("Välj SEK för den här typen.")
@@ -233,7 +233,7 @@ def update_values(r, form, now, rates):
     fee_value = amount(f["fee_value"], 10) if fee and not bundled else Decimal(0)
     if kind == "Egen flytt" or (kind == "Avgift" and not legacy):
         value = fee_value
-    elif kind in ("Justering", "Mottaget") and f["original"] in ("", "0", "0.00"):
+    elif kind in ("Justering", "Mottaget") and verification.zero(f["original"]):
         value = Decimal(0)
     elif (
         (legacy or kind == r["kind"] == "Sälj")

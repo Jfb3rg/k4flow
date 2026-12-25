@@ -61,7 +61,7 @@ def report(rows, year, *, timeline=None):
                 qty -= units
                 if when == year:
                     totals["adjusted"] += units
-            elif kind == "Köp" or (legacy and kind == "Mottaget"):
+            elif kind in ("Köp","Mottaget"):
                 qty += units
                 cost += sek
                 if when == year:

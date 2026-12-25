@@ -160,3 +160,7 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 ## 0.23.5 – Safello och köpavgifter
 
 [Total kostnad och dubblettskydd](release-notes/0.23.5.md) i Plånboksflöden.
+
+## 0.23.6 – granskning i journalen
+
+[Verifiering, avgifter, kvitton och kostnadsfria insättningar](release-notes/0.23.6.md) med ny granskning vid ändrat underlag.

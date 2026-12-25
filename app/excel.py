@@ -62,7 +62,7 @@ def workbook(db, selected_year=None, *, portfolio=None, sections=()):
     if selected_year:
         annual = wb.create_sheet("Årsöversikt", 0)
         wb.active = annual
-        annual.append(["Inkomstår", "Tillgång", "Ingående saldo", "Köpt", "Sålt",
+        annual.append(["Inkomstår", "Tillgång", "Ingående saldo", "Köpt eller mottaget", "Sålt",
                        "Avgifter i krypto", "Utgående saldo", "Omkostnad kvar SEK",
                        "Realiserat SEK", "Status", "Regelversion"])
     fee_sheet = wb.create_sheet("Avgifter")

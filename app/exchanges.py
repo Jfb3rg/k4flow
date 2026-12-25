@@ -266,6 +266,8 @@ def apply(db, year, form, now):
 
 
 def review(db, year):
+    from . import verification
+    checked=verification.checked_fees(db,verification.states(db),"Avgift vid sälj")
     questions = []
     for r in db.execute(
         """SELECT e.*, f.settlement FROM events e LEFT JOIN fx_checks f ON e.id=f.event
@@ -284,7 +286,7 @@ def review(db, year):
                 continue
             deadline = date.fromisoformat(r["stamp"][:10]) + timedelta(days=30)
             reason = f"Växlade du till SEK senast {deadline}? Öppna försäljningen och kontrollera växlingsdatum och faktiskt belopp."
-        elif r["legacy"] and not Decimal(r["fee_value"] or 0) and (r["fee_atoms"] or r["fee_atoms"] is None):
+        elif r["id"] not in checked and r["legacy"] and not Decimal(r["fee_value"] or 0) and (r["fee_atoms"] or r["fee_atoms"] is None):
             reason = "Samlad Excel-avgift. Öppna försäljningen om du har underlag för att dela upp avgiften."
         if reason:
             questions.append(dict(r, reason=reason))

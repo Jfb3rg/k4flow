@@ -6,11 +6,11 @@ main form{display:block}main label,main article{display:block;border-top:1px sol
 main label{cursor:pointer;width:100%}main input[type=checkbox]{width:auto;margin-right:8px}main small{display:block;margin-top:5px}
 </style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?asset={{asset}}&year={{year}}" class="push">Journal</a>{% include 'theme.html' %}</header>
 <nav><h1>Matchning</h1>{% for c in ['BTC','SOL'] %}<a aria-current="{{'true' if c==asset else 'false'}}" href="?asset={{c}}&year={{year}}">{{c}}</a>{% endfor %}<a class="push" href="/?asset={{asset}}&year={{year}}&scope=year#watch">Inkorg · {{year}}</a></nav>
-{% macro trade(e) %}{{'Köp' if e.kind=='in' else 'Sälj'}} · {{e.units|fmt}} {{asset}} · {{e.original|fmt}} {{e.currency}}{% endmacro %}
+{% macro trade(e) %}{{e.booking}} · {{e.units|fmt}} {{asset}} · {{e.original|fmt}} {{e.currency}}{% endmacro %}
 <main>
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 {% if notice %}<p role="status" class="ok">Sparade {{notice}} kopplingar. Journalens belopp är oförändrade.</p>{% endif %}
-<p>Alla år · Jämför inkorgen med bokförda köp och försäljningar inom tre dygn. Öppna sidan igen för en ny kontroll.</p>
+<p>Alla år · Jämför inkorgen med bokförda köp, insättningar och försäljningar inom tre dygn. Öppna sidan igen för en ny kontroll.</p>
 <section><h2>Föreslagna kopplingar · {{ready|length}}</h2>
 {% if ready %}
 <p>Välj endast händelser som gäller samma affär. Antal, riktning och nätverksavgift stämmer. Ingen ny affär bokförs. Kontrollera tidigare klarmarkerade år efteråt.</p>

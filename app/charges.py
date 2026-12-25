@@ -108,9 +108,12 @@ def save(db, event, form, kind, value, source, *, stored=False):
     db.execute("INSERT INTO cash_charges VALUES(?,?,?,?)", (event, category, str(charge), form["currency"]))
 
 
-def annual(db, portfolio):
-    from .imports import digest
+def annual(db, portfolio, *, checks=None):
+    from . import verification
+    if checks is None:
+        checks = verification.states(db)
     confirmed = {r[0] for r in db.execute("SELECT snapshot FROM fee_confirmations")}
+    reviewed = {(event,slot):key for event,slot,key in db.execute("SELECT * FROM fee_reviews")}
     amounts = defaultdict(Decimal)
     split = defaultdict(Decimal)
     lines = []
@@ -120,15 +123,20 @@ def annual(db, portfolio):
         for entry in data["entries"]:
             def add(category, units, currency, effect, status, reason):
                 snapshot = None
-                if status in (STATED, ESTIMATED):
-                    snapshot = digest([coin, entry["id"], entry["stamp"], kind, entry["source"],
-                        entry.get("original"), entry.get("currency"),entry["units"], entry["fee"], entry["sek"], entry["fee_value"], category,units,currency,status])
+                bundled = category=="Avgift vid sälj"
+                if status in (STATED, ESTIMATED) or bundled:
+                    snapshot = verification.fee_key(checks[entry["id"]],category,currency)
                     if snapshot in confirmed:
-                        reason = ("Ursprungligen uppskattad. " if status == ESTIMATED else "") + "Du har kontrollerat beloppet mot originalet."
+                        reason = ("Mängden är kontrollerad. Separat värde i kronor saknas." if bundled else
+                            ("Ursprungligen uppskattad. " if status == ESTIMATED else "") + "Du har kontrollerat beloppet mot originalet.")
                         status = CONFIRMED
                 amounts[category, currency] += units
                 split[category, currency, status] += units
-                lines.append(dict(snapshot=snapshot,event=entry["id"],date=entry["stamp"], asset=coin, label=category, amount=units,
+                prior=reviewed.get((entry["id"],"coin" if currency==coin else "cash"))
+                changed=bool(prior and prior!=snapshot)
+                if changed:
+                    reason="Granska igen. Underlaget för avgiften har ändrats. "+reason
+                lines.append(dict(snapshot=snapshot,changed=changed,event=entry["id"],date=entry["stamp"], asset=coin, label=category, amount=units,
                                   currency=currency, effect=effect, status=status, reason=reason))
             kind = entry["kind"]
             charge = saved.get(entry["id"])
