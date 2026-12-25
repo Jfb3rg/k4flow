@@ -655,17 +655,15 @@ def sync_status(asset):
 @app.route("/revolut", methods=["GET","POST"])
 def revolut():
     from . import revx_match
-    year=selected_year()
-    now=datetime.now(TZ)
     if request.method=="POST":
         try:
-            session["rev_notice"]=revx_sync.act(DB,PASSWORD,year,request.form)
+            session["rev_notice"]=revx_sync.act(DB,PASSWORD,request.form)
         except revx.Error as exc:
             session["rev_error"]=str(exc)
         except OSError:
             session["rev_error"]=revx_sync.STORAGE
-        return redirect(url_for("revolut",year=year),303)
-    info=revx_sync.view(DB,PASSWORD,year)
+        return redirect(url_for("revolut"),303)
+    info=revx_sync.view(DB,PASSWORD)
     records=[]
     if info["result"]:
         records=[dict(r) for r in info["result"]["records"]]
@@ -679,7 +677,7 @@ def revolut():
                     r["match"]+=" Kontrollera valutan. Ingen automatisk omräkning."
             if r["differences"] or r["status"]!="completed":
                 r["level"]="warn"
-    return render_template("revolut.html",info=info,records=records,year=year,current=now.year,
+    return render_template("revolut.html",info=info,records=records,
                            kinds=revx.KINDS,states=revx.STATES,
                            notice=session.pop("rev_notice",None),error=session.pop("rev_error",None),
                            token=session.setdefault("token",secrets.token_hex(24)))
@@ -1397,9 +1395,9 @@ def copies():
                     backups.reset(db, DB, keep)
                     rev_error=""
                     try:
-                        revx_sync.clear(DB,remove=not keep)
+                        revx_sync.clear(DB,remove=not keep,history=True)
                     except OSError:
-                        rev_error=" Revolut-nyckeln kunde inte tas bort. Återkalla den hos Revolut X före omstart."
+                        rev_error=" Revolut-data kunde inte rensas helt. Återkalla den hos Revolut X före omstart."
                     GENERATION = secrets.token_hex(16)
                     reset_session()
                     session["export_error"] = not excel.refresh(db, DB)

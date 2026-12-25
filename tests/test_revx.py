@@ -87,7 +87,7 @@ class Api(TestCase):
             return data
 
         client.get.side_effect = page
-        result = revx.history(client, 2024, lambda label: None)
+        result = revx.history(client, 1704063600000, 1735686000000, lambda label: None)
         self.assertEqual(len(result["records"]), 2)
         windows = [c.kwargs for c in client.get.call_args_list if c.args[0] == "transactions"]
         self.assertGreater(len(windows), 12)
@@ -118,7 +118,7 @@ class Api(TestCase):
         for data in ({}, {"data": [], "metadata": {"next_cursor": "again"}}):
             client.get.return_value = data
             with self.assertRaises(revx.Error):
-                revx.history(client, 2024, lambda label: None)
+                revx.history(client, 1704063600000, 1735686000000, lambda label: None)
 
 
 class Integration(TestCase):
@@ -160,6 +160,66 @@ class Integration(TestCase):
         self.send("connect", readonly="yes", api_key=TEST_KEY)
         self.wait()
 
+    def test_global_connection_and_restart(self):
+        self.connect()
+        self.assertNotIn('name="year"', self.page())
+        self.assertNotIn('name="first"', self.page())
+        self.assertIn("500 SEK", self.page())
+        windows = [c.kwargs for c in self.api.call_args_list if c.args[0] == "transactions"]
+        self.assertEqual(min(p["start_date"] for p in windows), revx_sync.BEGIN)
+        latest = max(p["end_date"] for p in windows)
+        self.assertNotIn(TX.encode(), revx_sync.cachefile(web.DB).read_bytes())
+        revx_sync.clear(web.DB)
+        self.api.reset_mock()
+        self.path = "/revolut?year=2021"
+        self.assertIn("500 SEK", self.page())
+        self.assertFalse(self.api.called)
+        self.send("refresh")
+        self.wait()
+        self.assertEqual([c.args[0] for c in self.api.call_args_list], ["balances", "transactions"])
+        self.assertEqual(self.api.call_args_list[-1].kwargs["start_date"], latest)
+        self.assertIn("500 SEK", self.page())
+
+    def test_interrupted_backfill(self):
+        def stop(endpoint, **params):
+            if endpoint == "transactions" and params["end_date"] < STAMP - revx_sync.WINDOW:
+                raise revx.Error(revx.LIMIT)
+            return fake(endpoint, **params)
+
+        self.api.side_effect = stop
+        self.connect()
+        old = revx_sync.state(web.DB)["cache"]
+        self.assertIsNotNone(old["backfill"])
+        self.assertIn("500 SEK", self.page())
+        self.api.reset_mock()
+        self.api.side_effect = fake
+        revx_sync.clear(web.DB)
+        self.send("refresh")
+        self.wait()
+        ends = [c.kwargs["end_date"] for c in self.api.call_args_list if c.args[0] == "transactions"]
+        self.assertEqual(ends[1], old["backfill"])
+        self.assertIsNone(revx_sync.state(web.DB)["cache"]["backfill"])
+        self.assertEqual(self.page().count("500 SEK"), 1)
+
+    def test_pending_rechecked_and_new_only(self):
+        def pending(endpoint, **params):
+            if endpoint == "transactions/" + OUT:
+                return dict(SEND, status="pending")
+            return fake(endpoint, **params)
+
+        self.api.side_effect = pending
+        self.connect()
+        self.assertIn("Väntar", self.page())
+        self.api.reset_mock()
+        self.api.side_effect = fake
+        self.send("refresh")
+        self.wait()
+        self.assertEqual(
+            [c.args[0] for c in self.api.call_args_list], ["balances", "transactions", "transactions/" + OUT]
+        )
+        self.assertFalse(revx_sync.state(web.DB)["cache"]["retry"])
+        self.assertNotIn("Väntar", self.page())
+
     def test_flow(self):
         self.post("Köp", "0.01", "500")
         with closing(web.connect()) as db, db:
@@ -193,6 +253,7 @@ class Integration(TestCase):
             revx_sync.load(web.DB, "wrong")
         self.send("disconnect", confirm="yes")
         self.assertFalse(path.exists())
+        self.assertFalse(revx_sync.cachefile(web.DB).exists())
         self.assertNotIn("500 SEK", self.page())
 
     def test_reset_handles_key_file_failure(self):
@@ -203,7 +264,7 @@ class Integration(TestCase):
         with patch.object(revx_sync, "clear", side_effect=OSError):
             resp = Backups.request_copy(self, reset="1", scope="all", confirm="RENSA")
         self.assertIn(
-            "Revolut-nyckeln kunde inte tas bort", self.client.get(resp.location, auth=self.auth).text
+            "Revolut-data kunde inte rensas helt", self.client.get(resp.location, auth=self.auth).text
         )
         with closing(web.connect()) as db:
             self.assertFalse(web.rows(db, "BTC"))
@@ -212,7 +273,7 @@ class Integration(TestCase):
         self.post("Köp", "0.01", "500")
         self.connect()
         with revx_sync.LOCK:
-            rec = revx_sync.state(web.DB)["years"][2024]["records"][-1]
+            rec = revx_sync.state(web.DB)["cache"]["items"][UID]
             rec["currency"] = "GBP"
         page = self.page()
         self.assertIn("Möjlig dubblett", page)
@@ -265,6 +326,8 @@ class Integration(TestCase):
         revx_sync.tick(web.DB, web.PASSWORD)
         self.wait()
         self.assertTrue(self.api.called)
+        self.assertIn("500 SEK", self.page())
+        self.assertIn("500 SEK", self.page())
         self.api.reset_mock()
         revx_sync.tick(web.DB, web.PASSWORD)
         self.assertFalse(self.api.called)
@@ -315,8 +378,8 @@ class Limits(TestCase):
 
         client = MagicMock()
         client.get.side_effect = partial
-        result = revx.history(client, 2024, lambda label: None)
-        self.assertEqual((len(result["records"]), result["unsupported"]), (1, 2))
+        result = revx.history(client, 1704063600000, 1735686000000, lambda label: None)
+        self.assertEqual((len(result["records"]), result["unsupported"] + len(result["retry"])), (1, 2))
         d = revx.normalize(
             BUY, dict(BUY, source=dict(BUY["source"], amount="510", fee="10", fee_currency="SEK"))
         )

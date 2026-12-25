@@ -105,6 +105,10 @@ Tidigare handelsplatser utan bevakning, år för tömning, mottagande plånbok, 
 
 [Skrivskyddad förhandsvisning](release-notes/0.23.0.md) med lokal nyckelhantering, årsvis hämtning, valfri timvis uppdatering och jämförelse mot tidigare underlag. Kontrollera vanliga appens köp i SEK, avgifter och uttag mot original innan automatisk bokföring övervägs.
 
+## 0.23.1 – en anslutning för alla år
+
+Revolut X hämtar hela historiken vid anslutning och därefter nya och väntande händelser. Hämtningen kan återupptas efter avbrott. [Läs om versionen](release-notes/0.23.1.md).
+
 ## Föreslagna etapper
 
 ### Aviseringar (pausade, inget versionsnummer bestämt)

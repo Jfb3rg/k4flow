@@ -10,8 +10,8 @@ textarea{background:var(--bg);color:var(--fg);border:1px solid var(--edge);borde
 article{border-top:1px solid var(--edge);margin-top:16px;padding-top:16px}
 article p{margin:8px 0}article b{font-size:16px}article small{display:block}main h2{margin-bottom:10px}
 </style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
-<a class="push" href="/planbocker?year={{year}}">Mina plånböcker</a><a href="/?year={{year}}">Journal</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
-<nav><h1>Revolut X</h1><form class="push"><label>Inkomstår <select name="year" aria-label="Inkomstår" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if y==year}}>{{y}}</option>{% endfor %}</select></label><noscript><button>Visa</button></noscript></form></nav>
+<a class="push" href="/planbocker">Mina plånböcker</a><a href="/">Journal</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
+<nav><h1>Revolut X</h1></nav>
 {% macro auth(action) %}
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="version" value="{{info.version}}"><input type="hidden" name="action" value="{{action}}">
 {% endmacro %}
@@ -20,21 +20,16 @@ article p{margin:8px 0}article b{font-size:16px}article small{display:block}main
 {% if error or info.error %}<p role="alert" class="loss">{{error or info.error}}</p>{% endif %}
 <section>
 <div class="line"><h2>{{'Ansluten' if info.connected else 'Anslut Revolut X'}}</h2><b class="ok">Endast läsning</b></div>
-<p>K4Flow jämför BTC och SOL med journalen och inkorgen. Inga köp, överföringar eller avgifter bokförs här. Dina K4-belopp ändras inte.</p>
+<p><b>En anslutning gäller för alla år.</b> K4Flow jämför BTC och SOL med journalen och inkorgen. Inga köp, överföringar eller avgifter bokförs här. Dina K4-belopp ändras inte.</p>
 {% if info.busy %}
 <p class="warn" role="status">{{info.progress}} · Uppdaterar sidan automatiskt.</p>
 <form method="post">{{auth('stop')}}<button>Avbryt hämtningen</button></form>
-{% elif info.connected %}
-<div class="bar"><form method="post">{{auth('refresh')}}<button class="primary">Hämta {{year}}</button></form>
-<form method="post">{{auth('auto')}}<button>{{'Stäng av' if info.auto else 'Slå på'}} timvis hämtning av {{current}}</button></form></div>
-<small>Automatisk hämtning · {{'På' if info.auto else 'Av'}}. Endast innevarande år uppdateras varje timme. Äldre år hämtar du med knappen ovan. Förhandsvisningen töms vid omstart.</small>
-{% elif not info.broken %}
-<p>Välj året du vill jämföra. Börja med ett år då du vet att du köpte krypto i vanliga Revolut-appen.</p>
+{% elif not info.connected and not info.broken %}
 {% if not request.is_secure and not config.SESSION_COOKIE_SECURE %}<p class="warn">HTTP kan visa inloggning och API-nyckel för andra på nätverket. Använd HTTPS eller en skyddad lokal anslutning.</p>{% endif %}
 {% if not info.public %}
 <h2>1. Skapa nyckelpar i K4Flow</h2>
 <p>Den privata delen stannar i din K4Flow-installation. Nycklarna krypteras med hjälp av ditt K4Flow-lösenord och ingår inte i journalens säkerhetskopior. Byter du lösenord behöver du ansluta igen.</p>
-<form method="post">{{auth('generate')}}<button class="primary">Skapa nyckelpar</button></form>
+<form method="post" action="/revolut">{{auth('generate')}}<button class="primary">Skapa nyckelpar</button></form>
 {% else %}
 <h2>2. Kopiera din publika nyckel</h2>
 <textarea aria-label="Publik nyckel" readonly rows="5" spellcheck="false" onclick="this.select()">{{info.public}}</textarea>
@@ -42,10 +37,10 @@ article p{margin:8px 0}article b{font-size:16px}article small{display:block}main
 <h2 style="margin-top:20px">3. Skapa en API-nyckel hos Revolut X</h2>
 <p>Öppna <a href="https://exchange.revolut.com/account/api-keys" target="_blank" rel="noopener noreferrer">API Keys i Revolut X ↗</a>. Skapa en ny nyckel med namnet K4Flow och klistra in den publika nyckeln ovan. Välj endast läsbehörighet (Read only). Lämna handel, MCP och CLI avstängda.</p>
 <h2>4. Testa anslutningen</h2>
-<form method="post" autocomplete="off">{{auth('connect')}}
+<form method="post" action="/revolut" autocomplete="off">{{auth('connect')}}
 <label class="wide">API-nyckel från Revolut X<input type="password" name="api_key" autocomplete="new-password" spellcheck="false" maxlength="128" required></label>
 <label><input name="readonly" type="checkbox" required value="yes"> Jag har valt enbart läsbehörighet i Revolut X. K4Flow kan inte kontrollera behörigheten åt mig.</label>
-<button class="primary">Testa och hämta {{year}}</button></form>
+<button class="primary">Anslut och hämta hela historiken</button></form>
 <small>Ange aldrig din privata nyckel eller dina återställningsord. Dela inte API-nyckeln i en chatt eller skärmbild.</small>
 {% endif %}
 {% endif %}
@@ -54,25 +49,34 @@ article p{margin:8px 0}article b{font-size:16px}article small{display:block}main
 <small>Ögonblicksbild av Revolut vid hämtningen. Det här saldot läggs inte till i journalen.</small></article>{% endif %}
 {% if info.version and not info.busy %}
 <details><summary>{{'Koppla bort Revolut X' if info.connected or info.broken else 'Börja om med ny nyckel'}}</summary>
-<form method="post">{{auth('disconnect')}}<label><input type="checkbox" name="confirm" required value="yes"> Ta bort lokala nycklar och förhandsvisningar. Jag återkallar också nyckeln hos Revolut X.</label><button class="loss">Ta bort lokalt</button></form></details>
+<form method="post" action="/revolut">{{auth('disconnect')}}<label><input type="checkbox" name="confirm" required value="yes"> Ta bort lokala nycklar och hämtad Revolut-historik. Jag återkallar också nyckeln hos Revolut X.</label><button class="loss">Ta bort lokalt</button></form></details>
 {% endif %}
 </section>
 {% if info.connected %}
-<section><div class="line"><h2>Förhandsvisning · {{year}}</h2>{% if info.result %}<small>Hämtad {{info.result.asof}}</small>{% endif %}</div>
-{% if info.years %}<p>Hämtade år {% for y in info.years %}<a href="?year={{y}}">{{y}}</a> {% endfor %}</p>{% endif %}
+<section id="history"><h2>Alla transaktioner · BTC och SOL</h2>
+<p>Första gången hämtas hela den tillgängliga historiken, med de senaste händelserna först. Det kan ta flera minuter. Nästa gång hämtas nya händelser och uppdateringar av väntande poster.</p>
+{% if not info.busy %}
+<div class="bar">
+<form method="post" action="/revolut">{{auth('refresh')}}<button class="primary">{{'Hämta hela historiken' if not info.result else 'Fortsätt hämtningen' if info.result.incomplete else 'Hämta nytt'}}</button></form>
+<form method="post" action="/revolut">{{auth('auto')}}<button>{{'Stäng av' if info.auto else 'Slå på'}} timvis hämtning</button></form>
+</div>
+{% endif %}
+<small>Timvis hämtning · {{'På' if info.auto else 'Av'}}. Historiken sparas krypterad i appdata och finns kvar efter omstart.</small>
 {% if info.result %}
-{% if info.error or info.busy %}<p class="warn">Du ser den senast hämtade förhandsvisningen.</p>{% endif %}
+<p>Senaste sparade synk · {{info.result.asof}}</p>
+{% if info.result.incomplete %}<p class="warn">Äldre historik återstår att hämta. Du ser det som redan är sparat.</p>{% endif %}
+{% if info.result.retry %}<p class="warn">{{info.result.retry}} väntande eller ofullständiga händelser kontrolleras igen vid nästa synk.</p>{% endif %}
 {% set buys=records|selectattr("kind","eq","buy")|selectattr("status","eq","completed")|list %}
 <p>{{records|length}} händelser · {{buys|length}} genomförda köp · {{buys|selectattr('currency','eq','SEK')|list|length}} köp i SEK · {{records|selectattr('kind','eq','send')|list|length}} skickade</p>
 {% if info.result.unsupported %}<p class="warn">Ofullständig visning. {{info.result.unsupported}} händelser kunde inte tolkas säkert.</p>{% endif %}
 {% if info.result.skipped %}<small>{{info.result.skipped}} övriga händelser utanför BTC och SOL visas inte.</small>{% endif %}
-{% if not records %}<p>Ingen läsbar BTC- eller SOL-händelse för {{year}}. Jämför med ditt kontoutdrag. Det kan saknas historik från vanliga Revolut-appen.</p>{% endif %}
-<p>Kontrollera att köp från vanliga Revolut-appen finns med. Urvalet följer när händelsen skapades. Tiden vid varje händelse visar när den behandlades om den uppgiften finns.</p>
+{% if not records %}<p>Ingen läsbar BTC- eller SOL-händelse i den hämtade historiken. Jämför med ditt kontoutdrag. Det kan saknas historik från vanliga Revolut-appen.</p>{% endif %}
+<p>Kontrollera att köp från vanliga Revolut-appen finns med. Tiden vid varje händelse visar när den behandlades om den uppgiften finns.</p>
 <p class="warn">Beloppen kommer från Revoluts detaljsvar. Vid externa överföringar kan nätverksavgifter saknas. Lägg inte till samma avgift igen.</p>
 {% for r in records %}
 <article>
 <small>{{r.stamp}} · {{states[r.status]}}</small>
-<div class="line"><b>{% if r.swap %}Kryptobyte · {{r.swap}}{% else %}{{kinds[r.kind]}} · {{r.quantity|fmt}} {{r.asset}}{% endif %}</b>{% if r.swap %}<a href="/byten?year={{year}}">Granska kryptobyten</a>{% elif r.value is not none %}<strong>{{r.value|fmt}} {{r.currency}}</strong>{% endif %}</div>
+<div class="line"><b>{% if r.swap %}Kryptobyte · {{r.swap}}{% else %}{{kinds[r.kind]}} · {{r.quantity|fmt}} {{r.asset}}{% endif %}</b>{% if r.swap %}<a href="/byten?year={{r.stamp[:4]}}">Granska kryptobyten</a>{% elif r.value is not none %}<strong>{{r.value|fmt}} {{r.currency}}</strong>{% endif %}</div>
 {% if r.debit is not none %}<small>Från Revolut {{r.debit|fmt}} {{r.asset}} · Till mottagaren {{r.quantity|fmt}} {{r.asset}}</small>{% endif %}
 {% for amount,code in r.fees %}<p>Avgift enligt Revolut · {{amount|fmt}} {{code}}</p>{% else %}<small>Ingen separat avgiftsuppgift.</small>{% endfor %}
 {% for side,brief,detail,code in r.explained %}<small>{{side}} · {{brief|fmt}} {{code}} i listan. Skillnaden till {{detail|fmt}} {{code}} i detaljsvaret motsvarar avgiften. Räkna den bara en gång.</small>{% endfor %}
@@ -81,6 +85,6 @@ article p{margin:8px 0}article b{font-size:16px}article small{display:block}main
 {% if r.txid or r.destination %}<details><summary>Visa överföringsuppgifter</summary><p>{{r.network}}</p>{% if r.destination %}<p>Mottagare · {{r.destination}}</p>{% endif %}{% if r.txid %}<p>Transaktions-ID · {{r.txid}}</p>{% endif %}</details>{% endif %}
 </article>
 {% endfor %}
-{% elif not info.busy %}<p>Välj Hämta {{year}} för att jämföra med journalen.</p>{% endif %}</section>
+{% elif not info.busy %}<p>Välj Hämta hela historiken för att jämföra med journalen.</p>{% endif %}</section>
 {% endif %}
 </main><footer>K4Flow {{version}} · Testversion</footer></body></html>

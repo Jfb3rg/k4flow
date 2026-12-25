@@ -236,14 +236,13 @@ def normalize(row, detail):
     )
 
 
-def history(client, year, progress, now_ms=None):
-    """Read overlapping windows by creation date. Show processing time in Stockholm."""
-    now_ms = now_ms if now_ms is not None else time.time_ns() // 1000000
-    start = int(datetime(year, 1, 1, tzinfo=TZ).timestamp() * 1000)
-    stop = min(int(datetime(year + 1, 1, 1, tzinfo=TZ).timestamp() * 1000), now_ms)
+def history(client, start, stop, progress, known=None, retry=None):
+    """Fetch a creation-time interval. Only request details for new or unsettled entries."""
+    known = known or {}
+    retry = retry or {}
     require(start <= stop)
     end = stop
-    found = {}
+    found = dict(retry)
     skipped = unsupported = 0
     seen = set()
     pages = 0
@@ -271,16 +270,13 @@ def history(client, year, progress, now_ms=None):
                 except (Error, TypeError, KeyError, AttributeError):
                     unsupported += 1
                     continue
-                if (
-                    uid in seen
-                    or created < start
-                    or created > stop
-                    or datetime.fromtimestamp(created / 1000, TZ).year != year
-                ):
+                if uid in seen or created < start or created > stop:
                     continue
                 seen.add(uid)
                 if not set(coins).intersection(ASSETS):
                     skipped += 1
+                    continue
+                if uid in known and known[uid]["status"] == status and status != "pending":
                     continue
                 found[uid] = row
             cursor = (page.get("metadata") or {}).get("next_cursor")
@@ -292,22 +288,33 @@ def history(client, year, progress, now_ms=None):
             break
         end = first + 1
     records = []
+    outstanding = {}
     for n, (uid, row) in enumerate(found.items(), 1):
         progress(f"Hämtar detaljer · {n} av {len(found)}")
         try:
             detail = client.get("transactions/" + uid)
         except Missing:
-            unsupported += 1
+            outstanding[uid] = row
             continue
         try:
+            # A pending leg may settle outside the interval that first listed it.
+            require(detail.get("id") == uid)
+            if uid in retry or row["status"] == "pending" or row["status"] != detail.get("status"):
+                require(row["type"] == detail["type"] and row["created_date"] == detail["created_date"])
+                row = detail
             record = normalize(row, detail)
+            if record["status"] == "pending":
+                outstanding[uid] = dict(
+                    id=uid, type=record["kind"], created_date=row["created_date"], status="pending"
+                )
             require(isinstance(record["destination"], str) and len(record["destination"]) <= 256)
         except (Error, TypeError, KeyError, AttributeError):
-            unsupported += 1
+            outstanding[uid] = row
             continue
         records.append(record)
     return dict(
         records=sorted(records, key=lambda r: r["stamp"], reverse=True),
         skipped=skipped,
         unsupported=unsupported,
+        retry=outstanding,
     )

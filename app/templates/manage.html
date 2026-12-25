@@ -19,7 +19,7 @@ main textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid
 <main>
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 {% if notice %}<p class="ok" role="status">{{notice}}</p>{% endif %}
-<section><h2>Revolut X</h2><p>Hämta köp, avgifter och överföringar till Exodus med läsbehörighet. Du behöver ingen Bitcoin-adress från Revolut.</p><a href="/revolut?year={{year}}">Anslut eller visa Revolut X →</a></section>
+<section><h2>Revolut X</h2><p>Hämta köp, avgifter och överföringar till Exodus med läsbehörighet. Du behöver ingen Bitcoin-adress från Revolut.</p><a href="/revolut">Anslut eller visa Revolut X →</a></section>
 {% include 'past.html' %}
 {% if groups %}
 <section id="sync" data-asset="{{asset}}">
