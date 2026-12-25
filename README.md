@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Utvecklingsplan](ROADMAP.md) · [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.23.4](https://github.com/Jfb3rg/k4flow/releases/tag/v0.23.4)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.23.5](https://github.com/Jfb3rg/k4flow/releases/tag/v0.23.5)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.23.5
+
+[Safello-köp](release-notes/0.23.5.md) visar skillnaden mellan CSV-filen och journalen. Kontrollera totalen mot din order. Köpavgiften ingår redan.
 
 ## Nytt i 0.23.4
 

@@ -50,14 +50,34 @@ article small{display:block;margin:4px 0}main label{max-width:100%}.flow{border-
 {% elif p.adjustments %}<p class="warn">Automatisk uppdelning kräver en enda justering som stämmer exakt, utan konflikt med tidigare poster.</p>{% endif %}</section>
 <section><h2>Köp · {{year}}</h2>
 {% for r in p.buys %}<article><b>{{r.date}} · {{r.wallet}} · {{r.qty|fmt}} BTC</b>
+{% if r.wallet=="Safello" %}
+<p>Safello CSV · {{r.sek|fmt(2)}} kr{% if r.fee_sek %} · Angiven avgift {{r.fee_sek|fmt(2)}} kr{% endif %}</p>
+<small>CSV-beloppet kan sakna köpavgiften även när avgiften står som noll. Öppna köpet i Safello och jämför med <b>Total kostnad</b>. Avgiften ingår redan i totalen.</small>
+{% if r.hit %}
+<p>Journalpost {{r.hit.id}} · Sparat belopp {{r.hit.sek|fmt(2)}} kr</p>
+{% if r.order_conflict %}<p class="warn">Ordern finns redan men uppgifterna skiljer sig. Kontrollera datum, typ och antal.</p>{% endif %}
+{% if r.gap %}<p>Journalen visar {{r.gap|abs|fmt(2)}} kr {{'mer' if r.gap>0 else 'mindre'}} än CSV-filen.</p>{% endif %}
+{% if r.hit.charge %}<p>Registrerad avgift {{r.hit.charge.amount|fmt(2)}} {{r.hit.currency}} ingår i beloppet.</p>{% endif %}
+<small>Det sparade beloppet behålls. Om det stämmer med ordern är du klar.</small>
+<a href="/andra?asset=BTC&amp;year={{year}}&amp;id={{r.hit.id}}">Granska i journalen</a>
+{% elif r.ambiguous %}<small class="warn">Flera möjliga träffar. Kontrollera journalen.</small>
+{% else %}
+<details><summary>Registrera saknat köp</summary><form method="post">{{edit("purchase")}}
+<input type="hidden" name="key" value="{{r.key}}">
+<label>Total kostnad i SEK inklusive köpavgift<input required name="paid" inputmode="decimal"></label>
+<label>Köpavgift i SEK enligt ordern (valfritt)<input name="buy_fee" inputmode="decimal"></label>
+<label><input required type="checkbox" name="receipt" value="yes"> Jag har kontrollerat totalen mot min order eller betalning.</label>
+<button>Förhandsgranska</button></form></details>
+{% endif %}
+{% else %}
 <p>Utdrag · {{r.sek|fmt(2)}} kr</p>
 {% if r.hit %}<p>Journalpost {{r.hit.id}} · {{r.old|fmt}} BTC · {{r.hit.sek|fmt(2)}} kr</p>
 {% if r.hit.sek|fmt(2)!=r.sek|fmt(2) or r.old!=r.qty %}<p class="warn">Beloppen skiljer sig. Kontrollera köpavgifter och vad du faktiskt betalade.</p>
 {% else %}<small class="ok">Finns redan. Registrera inte igen.</small>{% endif %}
 {% elif r.ambiguous %}<small class="warn">Flera möjliga träffar. Kontrollera journalen.</small>{% else %}<small>Ingen säker träff i journalen.</small>{% endif %}
-{% if not r.ambiguous and r.wallet in ('Safello','QuickBit') and (not r.hit or r.hit.sek|fmt(2)!=r.sek|fmt(2)) %}
+{% if not r.ambiguous and r.wallet=='QuickBit' and (not r.hit or r.hit.sek|fmt(2)!=r.sek|fmt(2)) %}
 <details><summary>{{'Kontrollera köpbelopp' if r.hit else 'Registrera saknat köp'}}</summary><form method="post">{{edit("paid" if r.hit else "purchase")}}<input type="hidden" name="key" value="{{r.key}}"><label>Faktiskt betalt i SEK inklusive köpavgift<input required name="paid" inputmode="decimal"></label><button>Förhandsgranska</button></form></details>{% endif %}
-</article>{% else %}<p>Inga köp i utdragen för året.</p>{% endfor %}</section>
+{% endif %}</article>{% else %}<p>Inga köp i utdragen för året.</p>{% endfor %}</section>
 <section><h2>Andra insättningar och uttag</h2><p>Ett uttag i ett utdrag bevisar inte att du har sålt. Kontrollera mottagaren och ersättningen.</p>
 {% for r in p.rest %}<article>{{r.date}} · {{r.wallet}} · {{'In' if r.kind=='in' else 'Ut'}} {{r.qty|fmt}} BTC
 {% if r.hit %}<small>Antalet stämmer med journalpost {{r.hit.id}} · {{r.hit.kind}} · {{r.hit.sek|fmt(2)}} kr.</small>{% else %}<small class="warn">Kontrollera mot journalen och tidigare konton.</small>{% endif %}</article>{% endfor %}</section>

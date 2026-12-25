@@ -156,3 +156,7 @@ För 1.0 ska A01–A07 vara dokumenterade. Kontrollera historiska kurser, verkli
 ## Möjliga tillval efter 1.0
 
 Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade kopplingar där det går till Coinbase, Kraken, Binance, Safello, Trijo och Revolut. Utvärdera staking, kryptobyten, portföljanalys, försäljningssimulering, kvittoidentifiering, installerbar webbapp, utökad Home Assistant-integration och SRU-export.
+
+## 0.23.5 – Safello och köpavgifter
+
+[Total kostnad och dubblettskydd](release-notes/0.23.5.md) i Plånboksflöden.

@@ -79,7 +79,14 @@ def unpack(wallet, payload):
                 "txid",
                 "origin",
                 "clock",
+                "order_ref",
             }:
+                raise ValueError
+            if "order_ref" in r and (
+                wallet != "Safello"
+                or r["kind"] != "buy"
+                or not re.fullmatch("[a-f0-9]{32}", r["order_ref"])
+            ):
                 raise ValueError
             if "clock" in r and (
                 datetime.strptime(r["clock"], "%Y-%m-%d %H:%M").strftime(
@@ -276,6 +283,18 @@ def near(stamp, r):
     return abs((date.fromisoformat(stamp[:10]) - r["day"]).days) <= 3
 
 
+def order_source(r):
+    return "Safello · order " + r["order_ref"]
+
+
+def different_order(r, event):
+    return (
+        r.get("order_ref")
+        and re.fullmatch(r"Safello · order [0-9a-f]{32}", event["source"] or "")
+        and event["source"] != order_source(r)
+    )
+
+
 def analyse(db, rev, year):
     files = load(db)
     rows = network(db, files, rev)
@@ -284,12 +303,22 @@ def analyse(db, rev, year):
     active = [e for e in states.values() if not e["cancelled"]]
     linked = {i for pair in db.execute("SELECT sale,purchase FROM swaps") for i in pair}
     claims = Counter()
+    by_order = defaultdict(list)
+    for e in active:
+        by_order[e["source"]].append(e)
     for r in rows:
         if r["kind"] == "in":
             continue
         buy = r["kind"] == "buy"
+        exact = by_order.get(order_source(r)) if r.get("order_ref") else None
+        if exact:
+            r["hits"] = exact
+            claims.update(e["id"] for e in exact)
+            continue
         hits = []
         for e in active:
+            if different_order(r, e):
+                continue
             if e["kind"] != ("Köp" if buy else "Sälj") or not r["date"].startswith(
                 e["stamp"][:10]
             ):
@@ -369,7 +398,14 @@ def analyse(db, rev, year):
             buys.append(r)
             if hit:
                 r["old"] = edits.units(hit)
-                if r["old"] != r["qty"]:
+                if r["wallet"] == "Safello":
+                    r["gap"] = (D(hit["sek"]) - r["sek"]).quantize(D("0.01"))
+                    r["order_conflict"] = (
+                        r["old"] != r["qty"]
+                        or hit["kind"] != "Köp"
+                        or not r["date"].startswith(hit["stamp"][:10])
+                    )
+                elif r["old"] != r["qty"]:
                     corrections.append(r)
         else:
             rest.append(r)
@@ -379,7 +415,8 @@ def analyse(db, rev, year):
             and hit["id"] not in linked
             and not hit["link"]
         ):
-            dates.append(r)
+            if not r.get("order_conflict"):
+                dates.append(r)
     adjustments = [
         e for e in active if e["kind"] == "Justering" and int(e["stamp"][:4]) == year
     ]
@@ -424,9 +461,11 @@ def stamp(r, now):
     return dict(stamp=clock, instant=local.astimezone(timezone.utc).isoformat())
 
 
-def add(db, now, r, sek, fee=False):
+def add(db, now, r, sek, fee=False, charge=None):
     key = db.execute("SELECT coalesce(max(id),0)+1 FROM events").fetchone()[0]
     source = r["wallet"] + " · datum från utdrag"
+    if r.get("order_ref") and not fee:
+        source = order_source(r)
     if fee:
         source += " → " + r["peer"]
         if r["fee"] is None:
@@ -453,7 +492,7 @@ def add(db, now, r, sek, fee=False):
         wallet=r["wallet"],
         tag="",
         note="",
-        charge=None,
+        charge=charge,
     )
     edits.write(db, row, new=True)
 
@@ -468,7 +507,7 @@ def stage(db, plan, f, now):
         r = next((x for x in plan["buys"] if str(x["key"]) == f.get("key")), None)
         if (
             not r
-            or r["wallet"] not in ("Safello", "QuickBit")
+            or r["wallet"] != "QuickBit"
             or not r["hit"]
             or r["hit"]["currency"] != "SEK"
             or r["old"] != r["qty"]
@@ -494,11 +533,28 @@ def stage(db, plan, f, now):
         for e in data.values():
             if e["cancelled"] or e["kind"] != "Köp" or not near(e["stamp"], r):
                 continue
+            if different_order(r, e):
+                continue
             if abs(edits.units(e) - r["qty"]) <= max(UNIT, r["qty"] * D(".02")):
                 raise ValueError(
                     "En liknande affär finns redan i journalen. Kontrollera köpet först."
                 )
-        add(db, now, r, amount(f.get("paid", ""), 2))
+        paid = amount(f.get("paid", ""), 2)
+        charge = None
+        if r["wallet"] == "Safello":
+            if f.get("receipt") != "yes" or paid < r["sek"]:
+                raise ValueError(
+                    "Kontrollera Total kostnad på Safello-ordern. Den måste minst motsvara CSV-beloppet."
+                )
+            raw = f.get("buy_fee", "").strip()
+            if raw:
+                fee = amount(raw, 2)
+                if fee >= paid or (paid - fee != r["sek"] and paid != r["sek"]):
+                    raise ValueError(
+                        "Köpavgiften och totalen stämmer inte med CSV-beloppet."
+                    )
+                charge = dict(category="Handelsavgift", amount=str(fee))
+        add(db, now, r, paid, charge=charge)
     elif f.get("operation") == "split":
         if not plan["ready"]:
             raise ValueError(
@@ -541,6 +597,18 @@ def stage(db, plan, f, now):
         y["before"]["qty"] != y["after"]["qty"] for y in result["impact"]
     ):
         raise ValueError("Uppdelningen ändrar årssaldot. Kontrollera underlagen.")
+    if f["operation"] == "purchase" and r["wallet"] == "Safello":
+        gap = paid - r["sek"]
+        stated = r.get("fee_sek")
+        entered = D(charge["amount"]) if charge else None
+        check = bool(
+            (gap and gap != entered)
+            or (stated and stated != entered)
+            or max(gap, entered or 0) > paid * D("0.2")
+        )
+        result["safello"] = dict(csv=r["sek"], gap=gap, stated=stated, check=check)
+        if check and f.get("confirm") == "yes" and f.get("difference") != "yes":
+            raise ValueError("Kontrollera skillnaden mot Safello-ordern före sparande.")
     result["signature"] = digest([plan["revision"], result["signature"]])
     return result
 

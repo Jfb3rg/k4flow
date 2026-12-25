@@ -9,6 +9,11 @@
 {% else %}<div>{{(old.stamp+' → ') if old and old.stamp!=new.stamp}}{{new.stamp}} ·
 {% if old and units(old)!=units(new) %}{{units(old)|fmt}} → {% endif %}{{units(new,'fee_atoms')|fmt if new.kind=='Egen flytt' else units(new)|fmt}} BTC ·
 {% if old and old.sek!=new.sek %}{{old.sek|fmt(2)}} → {% endif %}{{new.sek|fmt}} kr</div>
+{% if preview.safello %}
+<p>Safello CSV · {{preview.safello.csv|fmt(2)}} kr · Skillnad mot totalen {{preview.safello.gap|fmt(2)}} kr</p>
+{% if preview.safello.stated %}<p>Angiven avgift i CSV-filen {{preview.safello.stated|fmt(2)}} kr</p>{% endif %}
+{% endif %}
+{% if new.charge and new.kind=='Köp' %}<small>Varav köpavgift {{new.charge.amount|fmt(2)}} {{new.currency}}. Ingår i totalen.</small>{% endif %}
 {% if new.kind=='Egen flytt' %}<small>Endast avgiften · {{new.source}}</small>{% endif %}{% endif %}</article>{% endfor %}
 {% for warning in preview.warnings %}<p class="warn">{{warning}}</p>{% endfor %}</section>
 <section><h2>K4 och saldo före → efter</h2>
@@ -20,7 +25,11 @@
 <div class="line"><small>{{label}}</small><span>{{y.before[key]|fmt(places)}} → <b class="{{'warn' if y.before[key]!=y.after[key]}}">{{y.after[key]|fmt(places)}} {{'BTC' if key=='qty' else 'kr'}}</b></span></div>
 {% endfor %}</article>{% endfor %}</section>
 <section><form method="post">
-{% for name,value in request.form.items() if name not in ('confirm','separate','checked') %}<input type="hidden" name="{{name}}" value="{{value}}">{% endfor %}
+{% for name,value in request.form.items() if name not in ('confirm','separate','checked','difference') %}<input type="hidden" name="{{name}}" value="{{value}}">{% endfor %}
+{% if preview.safello and preview.safello.check %}
+<p class="warn">Beloppen avviker eller avgiften är hög. Kontrollera decimaltecken och avgift mot ordern.</p>
+<label><input required type="checkbox" name="difference" value="yes"> Jag har kontrollerat skillnaden mot Safello och vill använda denna total.</label>
+{% endif %}
 {% if preview.overlaps %}<label><input type="checkbox" required name="separate" value="yes"> Jag har granskat överlappningen och kontrollerat att det gäller separata händelser.</label>{% endif %}
 <label><input required type="checkbox" name="checked" value="yes"> Jag har kontrollerat belopp, datum, ordning och avgifter mot originalen. Egna flyttar och avgifter räknas bara en gång.</label>
 <button name="confirm" value="yes" class="primary">Bekräfta och spara</button>

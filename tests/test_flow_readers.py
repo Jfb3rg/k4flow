@@ -1,5 +1,6 @@
 """Synthetic files only. No real amounts, addresses, ids or hashes."""
 
+import hashlib
 import shutil
 from decimal import Decimal as D
 from unittest import TestCase, skipUnless
@@ -144,6 +145,8 @@ class Safello(Base):
                 fee=D(0),
                 clock="2024-01-01 13:05",
                 sek=D("4000.5"),
+                fee_sek=D(0),
+                order_ref=hashlib.sha256(b"TEST001").hexdigest()[:32],
                 txid="",
             ),
         )

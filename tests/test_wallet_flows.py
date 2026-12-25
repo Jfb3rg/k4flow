@@ -146,6 +146,8 @@ class Flows(TestCase):
             revision=p["revision"],
             key=str(p["buys"][0]["key"]),
             paid="4400",
+            receipt="yes",
+            buy_fee="399.50",
         )
         self.assertIn("K4 och saldo", self.send("review", **form).text)
         self.send("review", confirm="yes", checked="yes", **form)
@@ -155,6 +157,63 @@ class Flows(TestCase):
         self.send("review", **form)
         with closing(web.connect()) as db:
             self.assertEqual(len(web.rows(db, "BTC")), 1)
+
+    def test_safello_keeps_paid_total(self):
+        self.post("Köp", "0.01", "4500", stamp="2024-01-01T10:00")
+        self.upload(safello(srow()))
+        p = self.plan()
+        self.assertIn("499,5 kr mer", self.page())
+        self.assertNotIn('value="paid"', self.page())
+        for op in ("paid", "purchase"):
+            form = dict(
+                operation=op,
+                revision=p["revision"],
+                key=str(p["buys"][0]["key"]),
+                paid="4000.50",
+                receipt="yes",
+            )
+            self.assertNotIn("K4 och saldo", self.send("review", **form).text)
+        self.assertEqual(D(self.plan()["buys"][0]["hit"]["sek"]), 4500)
+
+    def test_safello_checks_receipt_and_fee(self):
+        self.upload(safello(srow()))
+        p = self.plan()
+        form = dict(
+            operation="purchase",
+            revision=p["revision"],
+            key=str(p["buys"][0]["key"]),
+            paid="4200",
+        )
+        self.assertNotIn("K4 och saldo", self.send("review", **form).text)
+        form["receipt"] = "yes"
+        for paid, fee in [("1", ""), ("4200", "200"), ("4200", "4201")]:
+            self.assertNotIn(
+                "K4 och saldo",
+                self.send("review", **dict(form, paid=paid, buy_fee=fee)).text,
+            )
+        form["buy_fee"] = "199,50"
+        self.assertIn("Varav köpavgift", self.send("review", **form).text)
+        self.send("review", confirm="yes", checked="yes", **dict(form, buy_fee=""))
+        self.assertFalse(self.plan()["buys"][0]["hits"])
+
+    def test_order_ref_after_date_change(self):
+        self.test_purchase()
+        with closing(web.connect()) as db, db:
+            db.execute("UPDATE events SET stamp='2024-08-03 12:00' WHERE id=1")
+        self.upload()
+        b = self.plan()["buys"][0]
+        self.assertTrue(b["order_conflict"])
+        self.assertEqual(D(b["hit"]["charge"]["amount"]), D("399.50"))
+        self.assertIn("Ordern finns redan", self.page())
+        self.assertNotIn('value="purchase"', self.page())
+
+    def test_old_safello_file(self):
+        self.upload(safello(srow()))
+        with closing(web.connect()) as db, db:
+            db.execute(
+                "UPDATE flow_files SET payload=json_remove(payload,'$[0].order_ref','$[0].fee_sek')"
+            )
+        self.assertIn("Total kostnad", self.page())
 
     def test_suggest(self):
         rows = [dict(date="2024-01-01", difference=D("0.001"))]
@@ -166,3 +225,36 @@ class Flows(TestCase):
             self.assertEqual(flows.fetch_prices(db, rows), 0)
             self.assertEqual(rows[0]["fee_sek"], 500)
             self.assertTrue(rows[0]["estimate"])
+
+    def test_safello_distinct_orders_same_amount(self):
+        self.upload(safello(srow(), srow(order_id="TEST002")))
+        for n in range(2):
+            p = self.plan()
+            b = p["buys"][n]
+            self.assertFalse(b["hits"])
+            form = dict(
+                operation="purchase",
+                revision=p["revision"],
+                key=str(b["key"]),
+                paid="4000.50",
+                receipt="yes",
+            )
+            self.assertIn("K4 och saldo", self.send("review", **form).text)
+            self.send("review", confirm="yes", checked="yes", **form)
+        self.assertEqual(len({b["hit"]["id"] for b in self.plan()["buys"]}), 2)
+
+    def test_safello_extra_check(self):
+        self.upload(safello(srow(fiat_fee="15")))
+        p = self.plan()
+        form = dict(
+            operation="purchase",
+            revision=p["revision"],
+            key=str(p["buys"][0]["key"]),
+            paid="40005",
+            receipt="yes",
+        )
+        page = self.send("review", **form).text
+        self.assertIn('name="difference"', page)
+        self.assertIn("Angiven avgift i CSV-filen 15", page)
+        self.send("review", confirm="yes", checked="yes", **form)
+        self.assertFalse(self.plan()["buys"][0]["hits"])

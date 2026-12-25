@@ -4,6 +4,7 @@ Each layout is checked field by field. Anything unknown stops the whole file, so
 """
 
 import csv
+import hashlib
 import io
 import re
 import subprocess
@@ -170,6 +171,8 @@ def _safello(rows):
             _require(gross > 0, where, "köpet saknar belopp i SEK.")
             key = r["order_id"]
             item = _entry("Safello", "buy", day, _btc(amount, where), fee, gross)
+            item["order_ref"] = hashlib.sha256(key.encode("ascii")).hexdigest()[:32]
+            item["fee_sek"] = fiat_fee
         else:
             _require(amount < 0, where, "ett uttag ska ha negativt antal.")
             _require(
