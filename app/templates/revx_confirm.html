@@ -29,5 +29,10 @@
 {% for name,value in request.form.items(multi=true) if name not in ('confirm','separate','checked') %}<input type="hidden" name="{{name}}" value="{{value}}">{% endfor %}
 {% if preview.overlaps %}<label><input type="checkbox" required name="separate" value="yes"> Jag har kontrollerat att det är separata händelser.</label>{% endif %}
 {% if preview.fee_check %}<p class="warn"><label><input type="checkbox" required name="checked" value="yes"> {{preview.fee_check}}</label></p>{% endif %}
-<button name="confirm" value="yes" class="primary">Bekräfta och spara</button> <a href="{{request.full_path}}#history">Avbryt</a>
+<button name="confirm" value="yes" class="primary">Bekräfta och spara</button> <button type="submit" form="cancel-review">Avbryt</button>
+</form>
+<form id="cancel-review" method="post">
+<input type="hidden" name="token" value="{{session.token}}">
+<input type="hidden" name="action" value="cancel_review">
+<input type="hidden" name="preview" value="{{preview.signature}}">
 </form></section></main></body></html>

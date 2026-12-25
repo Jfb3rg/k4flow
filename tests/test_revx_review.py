@@ -207,3 +207,19 @@ class Review(TestCase):
         self.confirm(self.form(mock.UID, "keep", event="1"))
         with closing(web.connect()) as db:
             self.assertEqual(web.rows(db, "BTC")[0]["atoms"], 991000)
+
+    def test_cancel_filtered_preview(self):
+        self.connect()
+        self.path = "/revolut?filter=review"
+        data = self.form(mock.OUT, "own", wallet="Demo")
+        page = self.submit(data)
+        self.assertIn('form="cancel-review">Avbryt', page.text)
+        signature = re.search('name="preview" value="([^"]+)"', page.text)[1]
+        response = self.submit(dict(action="cancel_review", token=data["token"], preview=signature))
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.location, self.path + "#history")
+        self.assertIn("Inget sparades", self.page())
+        self.submit(data, True)
+        with closing(web.connect()) as db:
+            self.assertFalse(db.execute("SELECT * FROM revx_links").fetchall())
+            self.assertFalse(web.rows(db, "BTC"))

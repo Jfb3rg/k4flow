@@ -661,7 +661,11 @@ def revolut():
         active = "all"
     if request.method == "POST":
         try:
-            if request.form.get("action") == "review":
+            if request.form.get("action") == "cancel_review":
+                if session.get("rev_preview") == request.form.get("preview"):
+                    session.pop("rev_preview", None)
+                session["rev_notice"] = "Förhandsgranskningen avbröts. Inget sparades."
+            elif request.form.get("action") == "review":
                 with closing(connect()) as db, revx_sync.LOCK:
                     info = revx_sync.view(DB, PASSWORD)
                     if (
@@ -736,7 +740,7 @@ def revolut():
             url_for(
                 "revolut",
                 filter=active if active != "all" else None,
-                _anchor="history" if request.form.get("action") == "review" else None,
+                _anchor="history" if request.form.get("action") in ("review", "cancel_review") else None,
             ),
             303,
         )

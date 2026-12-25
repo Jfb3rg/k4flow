@@ -113,6 +113,10 @@ Revolut X hämtar hela historiken vid anslutning och därefter nya och väntande
 
 Sparade kopplingar till journalen, namngivna egna överföringar, försäljningar, betalningar, avgiftskontroll, rättelser med förhandsvisning och filter. [Läs om versionen](release-notes/0.23.2.md).
 
+## 0.23.3 – avbryt förhandsgranskning
+
+Avbryt i Revolut X går tillbaka till valt filter och stänger förhandsgranskningen utan att spara.
+
 ## Föreslagna etapper
 
 ### Aviseringar (pausade, inget versionsnummer bestämt)
