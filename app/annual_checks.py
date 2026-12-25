@@ -8,7 +8,7 @@ from decimal import Decimal
 import json
 import re
 
-from . import archive, charges, diagnostics, matching, review, watch
+from . import past, archive, charges, diagnostics, matching, review, watch
 from .ledger import money
 
 TZ = review.TZ
@@ -16,13 +16,15 @@ TRADES = ("Köp", "Sälj")
 SHOWN = 3
 
 
-def build(db, year, portfolio, *, history=None):
+def build(db, year, portfolio, *, history=None, comparisons=None):
     """Return dicts with asset, title, detail, attention and href, five per asset."""
     originals = archive.linked(db)
     facts = [collect(db, asset, year, data, originals) for asset, data in portfolio.items()]
     empty = not any(f["active"] for f in facts)
     result = []
     for f in facts:
+        if comparisons is not None:
+            comparisons[f["asset"]]=past.comparison(f["data"],f["analysis"])
         if not f["active"]:
             result += unused(f, empty)
             continue
@@ -213,7 +215,8 @@ def maybe_transfer(row):
 
 def fees(f):
     asset, year, entries = f["asset"], f["year"], f["data"]["entries"]
-    totals = charges.annual(f["db"], {asset: f["data"]})["totals"]
+    overview = charges.annual(f["db"], {asset: f["data"]})
+    totals = overview["totals"]
     parts, attention = [], False
     if totals:
         listed = ", ".join(f"{label} {fmt(value)} {currency}" for label, currency, value in totals)
@@ -236,10 +239,10 @@ def fees(f):
     if imported:
         parts.append(f"{count(imported, 'avgift', 'avgifter')} enligt utdrag. "
                      "Kontrollera om avgiften ingår i bokfört belopp.")
-    estimated = sum(bool(e["fee"] and "uppskattning" in e["source"]) for e in entries)
+    estimated = sum(line["status"]==charges.ESTIMATED for line in overview["lines"])
     if estimated:
         parts.append(f"{count(estimated, 'post med avgift', 'poster med avgift')} bygger på uppskattat värde.")
-    adjusted = sum(e["kind"] == "Justering" for e in entries)
+    adjusted = sum(not r["reviewed"] for r in past.reviews(f["db"],asset,year).values())
     if adjusted:
         parts.append(f"{count(adjusted, 'historisk justering', 'historiska justeringar')} ingår inte i summan. "
                      "Kontrollera överlapp med avgifter.")

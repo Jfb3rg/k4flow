@@ -1,13 +1,30 @@
-<section style="margin-bottom:16px"><h2>Avgifter · {{year}}</h2>
+<section id="fees" style="margin-bottom:16px"><h2>Avgifter · {{year}}</h2>
+{% set fee_notice=session.pop("fee_notice",none) %}{% if fee_notice %}<p role="status">{{fee_notice}}</p>{% endif %}
 {% for category,currency,value in charges.totals %}
 <div class="line"><span>{{category}}</span><b>{{value|fmt}} {{currency}}</b></div>
+{% set statuses = charges.statuses[(category,currency)] %}
+<small>Underlag · {% for status,part in statuses %}{{status}}{% if statuses|length > 1 %} {{part|fmt}} {{currency}}{% endif %}{{' · ' if not loop.last}}{% endfor %}</small>
 {% else %}<p>Inga särredovisade avgifter i journalen för året.</p>{% endfor %}
-<small>Beloppen visas i respektive valuta. Avgifter som saknas i underlaget kan inte summeras. Historiska justeringar visas separat.</small>
+{% if charges.missing %}<div class="line"><span>Okänd avgift</span><b>{{charges.missing}} {{'post' if charges.missing==1 else 'poster'}}</b></div>
+<small>Köp, sälj eller flytt utan uppgift om avgift. Det betyder inte att avgiften var noll.</small>{% endif %}
+{% if charges.adjustments %}<div class="line"><span>Saldojustering</span><b>{{charges.adjustments}} {{'post' if charges.adjustments==1 else 'poster'}}</b></div>
+<small>Är aldrig en styrkt avgift och ingår inte i avgifterna ovan.</small>{% endif %}
+<p><small>Beloppen visas i respektive valuta. Avgifter som saknas i underlaget kan inte summeras. Angiven betyder att uppgiften finns i journalen eller importen, inte att den är bekräftad.</small></p>
 {% if charges.lines %}<p><small>Handelsavgift i pengar är redan inräknad i köp- eller säljbeloppet. Separat nätverksavgift i krypto vid sälj räknas som en egen avyttring. Avgiftens värde flyttas från säljbeloppet till avgiften och räknas inte två gånger.</small></p>{% endif %}
 {% if charges.lines %}
 <p><small>Vid egen flytt räknar K4Flow en avgift betald i krypto som betalning för en tjänst. Kontrollera avgiftens värde och om den redan ingår i underlaget.</small></p>
-<details><summary style="display:flex;justify-content:space-between">Visa händelser och påverkan på resultatet</summary>
+<details {{"open" if fee_notice}}><summary style="display:flex;justify-content:space-between">Visa händelser och påverkan på resultatet</summary>
 {% for item in charges.lines %}
 <div class="line" style="margin-top:14px"><b>{{item.date}} · {{item.asset}} · {{item.label}}</b><span>{{item.amount|fmt}} {{item.currency}}</span></div>
+<small><b>{{item.status}}.</b> {{item.reason}}</small><br>
 <small>{{item.effect}}{% if item.result is defined %} Resultat före skatt {{item.result|fmt(2)}} kr.{% endif %}</small>
+{% if item.sek_value is defined %}<p>Avgiftens värde · {{item.sek_value|fmt}} kr</p>{% endif %}
+{% if item.snapshot %}
+<form method="post" action="/bekrafta-avgift?year={{year}}" style="display:block;margin:10px 0">
+<input type="hidden" name="token" value="{{token}}"><input type="hidden" name="snapshot" value="{{item.snapshot}}">
+{% if item.status=='Bekräftad' %}<button name="action" value="undo">Ångra bekräftelse</button>
+{% else %}<label><input type="checkbox" name="confirm" required value="yes" style="width:auto"> Beloppet stämmer med mitt originalunderlag.</label>
+<button name="action" value="verify">Bekräfta avgift</button>{% endif %}</form>
+{% endif %}
+{% if item.event %}<a href="/andra?asset={{item.asset}}&year={{year}}&id={{item.event}}">Visa journalpost</a>{% endif %}
 {% endfor %}</details>{% endif %}</section>

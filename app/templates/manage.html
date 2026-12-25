@@ -19,6 +19,7 @@ main textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid
 <main>
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 {% if notice %}<p class="ok" role="status">{{notice}}</p>{% endif %}
+{% include 'past.html' %}
 {% if groups %}
 <section id="sync" data-asset="{{asset}}">
 <div class="line"><h2>Synkronisering</h2><span class="push ok">{{'Egen nod' if sync.custom else 'mempool.space' if asset=='BTC' else 'Solanas publika RPC'}}</span></div>

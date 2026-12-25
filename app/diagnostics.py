@@ -103,6 +103,14 @@ def analyze(db, asset, year, rows, movements, *, until=None, file_fees=None):
             first = first or point
             current = current or point
         changes.append(point)
+    adjustments=defaultdict(Decimal)
+    for r,_,_,quantity in timeline:
+        if r["kind"]=="Justering":
+            adjustments[int(r["stamp"][:4])]+=quantity
+    for y,quantity in adjustments.items():
+        if y in years:
+            years[y].update(adjusted=quantity,before=years[y]["journal"]+quantity,
+                            gap=quantity-years[y]["diff"])
     return dict(first=first, current=current, changes=changes, annual=years,
                 total=observed, journal=booked, diff=observed-booked, start=start,
                 months=bool(months), first_seen=first_seen, outside_count=sum(p["outside"] for p in changes))
@@ -120,6 +128,8 @@ def network(db, asset, year, rows, interval, *, year_view=False):
     if any(r["kind"] == "Startsaldo" and int(r["stamp"][:4]) > year for r in rows):
         return dict(error="Valt år ligger före journalens startsaldo.")
     result = analyze(db, asset, year, rows, movements)
+    selected_moves=[v for day,_,v in movements if day[:4]==str(year)]
+    result.update(opening=sum(g["opening"] for g in accounts),received=sum(v for v in selected_moves if v>0),sent=-sum(v for v in selected_moves if v<0))
     if not year_view:
         return dict(result, groups=accounts, observed=groups[0]["observed"])
     # Compare full balances first. Only the presentation is limited to the selected year.

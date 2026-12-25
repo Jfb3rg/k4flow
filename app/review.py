@@ -31,7 +31,10 @@ def checks(db, year, portfolio):
             issues.append((asset, f"{note['stamp']} · {note['tag']} · granska beräkningen",False))
         historical = [r for r in totals["entries"] if r.get("legacy")]
         if historical:
-            issues.append((asset, "Krypto-K4 · kontrollera historikens datum, belopp och justeringar", False))
+            from . import past
+            pending=any(not r["reviewed"] for r in past.reviews(db,asset,year).values())
+            if pending or any(r["kind"]!="Justering" for r in historical):
+                issues.append((asset, "Krypto-K4 · kontrollera historikens datum, belopp" + (" och justeringar" if pending else ""), False))
         for code, ids in groups(db, asset, year).items():
             issues.append((asset, f"{LABELS[code]} · {len(ids)}", code))
         if db.execute("SELECT 1 FROM watches WHERE asset=? AND failed=1", (asset,)).fetchone():

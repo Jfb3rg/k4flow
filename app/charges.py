@@ -10,6 +10,19 @@ HIGH = Decimal("0.2")  # Ask before accepting fees above 20 % of the sale.
 NEAR = Decimal("0.05")  # Fees this close in SEK may be the same fee entered twice.
 # The templates show the confirmation box when an error ends with this sentence.
 CONFIRM = "Rätta uppgiften eller bekräfta avgiften i kryssrutan."
+CONFIRMED = "Bekräftad"
+STATED, ESTIMATED, UNKNOWN, ADJUSTMENT = ("Angiven", "Uppskattad", "Okänd", "Saldojustering")
+STATUSES = (CONFIRMED, STATED, ESTIMATED, UNKNOWN, ADJUSTMENT)
+
+
+def value_status(entry, value):
+    """Return status and reason for the SEK value of a crypto fee."""
+    if value <= 0:
+        return UNKNOWN, "Avgiftens värde i kronor saknas i underlaget."
+    if "uppskattning" in (entry["source"] or ""):
+        # The mark covers the whole entry and remains after edits, so it always wins.
+        return ESTIMATED, "Posten är märkt med uppskattat marknadsvärde. Jämför med originalet."
+    return STATED, "Värdet är angivet i journalen eller importen. Ingen bekräftelse är sparad."
 
 
 def schema(db):
@@ -96,19 +109,31 @@ def save(db, event, form, kind, value, source, *, stored=False):
 
 
 def annual(db, portfolio):
+    from .imports import digest
+    confirmed = {r[0] for r in db.execute("SELECT snapshot FROM fee_confirmations")}
     amounts = defaultdict(Decimal)
+    split = defaultdict(Decimal)
     lines = []
+    missing = adjustments = 0
     saved = {r["event"]: r for r in db.execute("SELECT * FROM cash_charges")}
     for coin, data in portfolio.items():
         for entry in data["entries"]:
-            def add(category, units, currency, effect):
+            def add(category, units, currency, effect, status, reason):
+                snapshot = None
+                if status in (STATED, ESTIMATED):
+                    snapshot = digest([coin, entry["id"], entry["stamp"], kind, entry["source"],
+                        entry.get("original"), entry.get("currency"),entry["units"], entry["fee"], entry["sek"], entry["fee_value"], category,units,currency,status])
+                    if snapshot in confirmed:
+                        reason = ("Ursprungligen uppskattad. " if status == ESTIMATED else "") + "Du har kontrollerat beloppet mot originalet."
+                        status = CONFIRMED
                 amounts[category, currency] += units
-                lines.append(dict(date=entry["stamp"], asset=coin, label=category, amount=units,
-                                  currency=currency, effect=effect))
+                split[category, currency, status] += units
+                lines.append(dict(snapshot=snapshot,event=entry["id"],date=entry["stamp"], asset=coin, label=category, amount=units,
+                                  currency=currency, effect=effect, status=status, reason=reason))
             kind = entry["kind"]
             charge = saved.get(entry["id"])
             match = IMPORTED.search(entry["source"])
-            if charge or match:
+            if (charge or match) and kind!="Justering":
                 value = Decimal(charge["amount"] if charge else match[1].replace(",", "."))
                 currency = charge["currency"] if charge else match[2]
                 category = charge["category"] if charge else "Enligt utdrag"
@@ -118,11 +143,17 @@ def annual(db, portfolio):
                             if kind == "Köp" else
                             "Redan avdragen från säljbeloppet, som därför är lägre. Dras inte av igen.")
                 add(category, value, currency, included if charge else
-                    "Enligt utdraget. Kontrollera om avgiften ingår i bokfört belopp.")
+                    "Enligt utdraget. Kontrollera om avgiften ingår i bokfört belopp.", STATED,
+                    "Beloppet är angivet i journalen. Ingen bekräftelse är sparad." if charge else
+                    "Beloppet är angivet i det importerade utdraget.")
+            elif kind in ("Köp", "Sälj", "Egen flytt") and not entry["fee"]:
+                missing += 1  # Unknown, never assumed to be zero.
             if kind == "Justering":
+                adjustments += 1
                 lines.append(dict(date=entry["stamp"], asset=coin, label="Historisk justering",
                                   amount=entry["units"], currency=coin,
-                                  effect="Minskar saldo. Inte med i avgiftssumman. Kontrollera överlapp."))
+                                  effect="Minskar saldo. Inte med i avgiftssumman. Se granskningen under Deklaration.",
+                                  status=ADJUSTMENT, reason="Förklarar en skillnad i saldo. Är aldrig en styrkt avgift."))
                 continue
             for part in entry["parts"]:
                 if part["label"] == "Avgift":
@@ -134,9 +165,13 @@ def annual(db, portfolio):
                                    " inte. Avgiftens omkostnadsbelopp dras av i resultatet.")
                     if kind == "Egen flytt":
                         effect += " Inget avdrag för själva flytten."
-                    add(category, part["units"], coin, effect)
+                    add(category, part["units"], coin, effect, *value_status(entry, part["price"]))
+                    lines[-1]["sek_value"]=part["price"]
                     lines[-1]["result"] = line_result(part)
             if entry["legacy"] and kind == "Sälj" and entry["fee"] and not Decimal(entry["fee_value"] or 0):
-                add("Avgift vid sälj", entry["fee"], coin, "Ingår redan i den importerade försäljningen.")
+                add("Avgift vid sälj", entry["fee"], coin, "Ingår redan i den importerade försäljningen.",
+                    *value_status(entry, Decimal(0)))
     return dict(lines=sorted(lines, key=lambda x: x["date"], reverse=True),
-                totals=[(k, c, v) for (k,c),v in sorted(amounts.items())])
+                totals=[(k, c, v) for (k,c),v in sorted(amounts.items())],
+                statuses={key: [(s, split[(*key, s)]) for s in STATUSES if (*key, s) in split] for key in amounts},
+                missing=missing, adjustments=adjustments)

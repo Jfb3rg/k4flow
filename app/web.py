@@ -24,7 +24,7 @@ from flask import (
 )
 
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
+from . import past, exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report, k4_view
 from .rates import quote
 
@@ -90,6 +90,7 @@ def initialize(location=None):
     archive.schema(conn)
     charges.schema(conn)
     exchanges.schema(conn)
+    past.schema(conn)
     dropfolder.schema(conn)
     watch.schema(conn)
     prices.schema(conn)
@@ -662,6 +663,11 @@ def manage_wallets():
         if request.method == "POST":
             try:
                 action=request.form.get("action")
+                if action in ("past_save","past_remove"):
+                    with db:
+                        db.execute("BEGIN IMMEDIATE")
+                        session["wallet_notice"]=past.change(db,asset,request.form)
+                    return redirect(url_for("manage_wallets",asset=asset,year=year,_anchor="past"),303)
                 if action in ("sync","pause","resume"):
                     data=manage.current(db,asset)
                     if imports.digest(data)!=request.form.get("revision"):
@@ -682,7 +688,8 @@ def manage_wallets():
         groups = {}
         for field in wallets.fields(db, asset, data):
             groups.setdefault(field["name"], []).append(field)
-        return render_template("manage.html", year=year, asset=asset, groups=groups, error=error, sync=syncstate.view(db,asset),
+        former=past.accounts(db,asset)
+        return render_template("manage.html",former=former,past_snapshot=imports.digest(former),current=datetime.now(TZ).year, year=year, asset=asset, groups=groups, error=error, sync=syncstate.view(db,asset),
                                notice=session.pop("wallet_notice", None), revision=imports.digest(data),
                                token=session.setdefault("token", secrets.token_hex(24)))
 
@@ -844,12 +851,21 @@ def declaration():
         portfolio={c:k4_view(report(history[c],year)) for c in ASSETS}
         if request.method=="POST":
             try:
+                if request.form.get("action") in ("review_adjustment","reopen_adjustment"):
+                    session["adjustment_message"]=past.mark(db,year,request.form)
+                    return redirect(url_for("declaration",year=year,_anchor="fee-review"),303)
                 declarations.submit(db,year,states[year],request.form,portfolio,today,baseline)
                 session["filing_message"]="Anteckningen har uppdaterats lokalt."
             except ValueError as exc:
+                if request.form.get("action") in ("review_adjustment","reopen_adjustment"):
+                    session["adjustment_error"]=str(exc)
+                    return redirect(url_for("declaration",year=year,_anchor="fee-review"),303)
                 session["filing_error"]=str(exc)
             return redirect(url_for("declaration",year=year,_anchor="filing"),303)
-        checklist=annual_checks.build(db,year,portfolio)
+        comparisons={}
+        checklist=annual_checks.build(db,year,portfolio,comparisons=comparisons)
+        adjustments={key:value for asset in ASSETS for key,value in past.reviews(db,asset,year).items()}
+        former={asset:past.accounts(db,asset) for asset in ASSETS}
         activity=declarations.history(db,year)
         checks=exchanges.review(db,year)
         last_mark = db.execute(
@@ -865,9 +881,30 @@ def declaration():
     return render_template("declaration.html",year=year,current=today.year,today=today.isoformat(),
         year_states=states,visible=sorted(visible.intersection(states),reverse=True),
         portfolio=portfolio,estimates=tax.overview(portfolio),checklist=checklist,
-        issues=issues,checks=checks,activity=activity,previous=previous,rules=declarations.RULE,old_mark=old_mark,
+        issues=issues,checks=checks,former=former,adjustments=adjustments,comparisons=comparisons,activity=activity,previous=previous,rules=declarations.RULE,old_mark=old_mark,
         k4=declarations.groups(portfolio),entry_quantity=declarations.entry_quantity,
         token=session.setdefault("token",secrets.token_hex(24)))
+
+
+@app.post("/bekrafta-avgift")
+def verify_fee():
+    year=selected_year()
+    with closing(connect()) as db,db:
+        db.execute("BEGIN IMMEDIATE")
+        records={c:k4_view(report(rows(db,c),year)) for c in ASSETS}
+        key=request.form.get("snapshot")
+        line=next((x for x in charges.annual(db,records)["lines"] if key and x.get("snapshot")==key),None)
+        if not line:
+            session["fee_notice"]="Underlaget har ändrats. Kontrollera avgiften igen."
+        elif request.form.get("action")=="undo" and line["status"]==charges.CONFIRMED:
+            db.execute("DELETE FROM fee_confirmations WHERE snapshot=?",(key,))
+            session["fee_notice"]="Bekräftelsen togs bort."
+        elif request.form.get("confirm")=="yes" and request.form.get("action")=="verify":
+            db.execute("INSERT OR IGNORE INTO fee_confirmations VALUES(?)",(key,))
+            session["fee_notice"]="Avgiften är bekräftad. Beräkningen är oförändrad."
+        else:
+            session["fee_notice"]="Ingen ändring gjordes."
+    return redirect(url_for("overview",year=year,_anchor="fees"),303)
 
 
 @app.get("/oversikt")
@@ -1576,5 +1613,5 @@ def editor():
         return render_template("editor.html",asset=asset,year=year,row=row,values=values,
             entries=[r for r in reversed(list(data.values())) if int(r["stamp"][:4])==year],
             logs=logs, options=options, duplicates=duplicates, helper=edits, error=error, preview=preview,
-            names=sorted(set(wallets.labels(db,asset).values())), revision=edits.revision(db,asset,data),
+            names=sorted(set(wallets.labels(db,asset).values()) | {a["name"] for a in past.accounts(db,asset)}), revision=edits.revision(db,asset,data),
             token=session.setdefault("token",secrets.token_hex(24)))

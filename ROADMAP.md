@@ -97,6 +97,10 @@ Delning gäller fristående SEK-affärer utan separata avgifter. Betalning är e
 
 Kontroll av dubbla och höga avgifter, säljbelopp före eller efter nätverksavgift, granskning av Excel-avgifter, växlingsdatum för EUR och USD samt kopplade BTC- och SOL-affärer. [Läs om kontrollerna](release-notes/0.22.4.md).
 
+## 0.22.5 – tidigare konton och avgiftsgranskning
+
+Tidigare handelsplatser utan bevakning, år för tömning, mottagande plånbok, saldon före och efter justeringar och sparad granskning. [Läs om versionen](release-notes/0.22.5.md).
+
 ## Föreslagna etapper
 
 ### 0.23.0 – aviseringar (pausad)

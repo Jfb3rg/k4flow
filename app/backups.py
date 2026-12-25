@@ -127,7 +127,7 @@ def checked(path, name):
 
 
 def optional_tables(copy):
-    return tuple(name for name in ("swaps", "fx_checks", "sync_control", "year_activity", "year_marks", "cash_charges", "event_notes", "revisions", *archive.TABLES) if copy.execute(
+    return tuple(name for name in ("fee_confirmations", "past_accounts", "adjustment_reviews", "swaps", "fx_checks", "sync_control", "year_activity", "year_marks", "cash_charges", "event_notes", "revisions", *archive.TABLES) if copy.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
 
 
@@ -163,6 +163,12 @@ def validate(copy, db):
         exchanges.validate(copy)
     elif "fx_checks" in optional_tables(copy):
         raise ValueError("Kopians byten saknas.")
+    extra={"fee_confirmations","past_accounts","adjustment_reviews"}.intersection(optional_tables(copy))
+    if extra:
+        from . import past
+        if len(extra)!=3:
+            raise ValueError("Kopians tidigare konton eller granskningar saknas.")
+        past.validate(copy)
     archive.validate(copy)
     from . import edits
     if "event_notes" in optional_tables(copy):
@@ -428,6 +434,9 @@ def install(db, copy, *, trial=False):
         if not trial:
             dropfolder.reset(db)
         archive.clear(db)
+        db.execute("DELETE FROM fee_confirmations")
+        db.execute("DELETE FROM past_accounts")
+        db.execute("DELETE FROM adjustment_reviews")
         db.execute("DELETE FROM swaps")
         db.execute("DELETE FROM fx_checks")
         db.execute("DELETE FROM cash_charges")
@@ -487,8 +496,8 @@ def reset(db, path, keep_wallets):
             dropfolder.reset(db)
             archive.clear(db)
             from . import syncstate
-            for table in TABLES + NEW_TABLES + syncstate.TEMP + ("swaps","fx_checks","sync_control","previews", "year_activity", "year_marks", "cash_charges", "wallet_moves", "revisions", "event_notes"):
-                if keep_wallets and table in ("wallets", "watches","sync_control"):
+            for table in TABLES + NEW_TABLES + syncstate.TEMP + ("fee_confirmations","past_accounts","adjustment_reviews","swaps","fx_checks","sync_control","previews", "year_activity", "year_marks", "cash_charges", "wallet_moves", "revisions", "event_notes"):
+                if keep_wallets and table in ("past_accounts","wallets", "watches","sync_control"):
                     continue
                 db.execute(f"DELETE FROM {table}")
             db.execute("DELETE FROM last_reset")

@@ -1,0 +1,27 @@
+{% macro account_form(r) %}
+{% set retry=error and request.form.action=='past_save' and request.form.target==(r.id|string if r else '') %}
+<form method="post">
+{{auth('past_save',r.id if r else '')}}
+<input type="hidden" name="snapshot" value="{{past_snapshot}}">
+<label>Plånbok eller handelsplats<input name="name" list="past-names" required maxlength="40" placeholder="Revolut" value="{{request.form.name if retry else r.name if r else ''}}"></label>
+<label>Flyttade till (valfritt)<input name="destination" list="names" maxlength="40" placeholder="Exodus" value="{{request.form.destination if retry else r.destination if r else ''}}"></label>
+<label>Kontot tömdes <select name="emptied"><option value="">Okänt eller inte tömt</option>
+{% for y in range(current,2008,-1) %}<option value="{{y}}" {{'selected' if (request.form.emptied|int if retry else r.emptied if r else 0)==y}}>{{y}}</option>{% endfor %}</select></label>
+<p><button class="primary">{{'Spara ändringar' if r else 'Spara tidigare konto'}}</button></p></form>
+{% endmacro %}
+<section id="past">
+<h2>Tidigare konton · {{asset}}</h2>
+<p>Här kan du lägga till en handelsplats som Revolut utan adress eller nyckel. Kontot synkas inte och påverkar inte saldot.</p>
+<datalist id="past-names">{% for name in ['Revolut','QuickBit','Proton Wallet','Safello'] %}<option value="{{name}}">{% endfor %}</datalist>
+{% for r in former %}
+<article><b>{{r.name}}</b>{% if r.destination %} → {{r.destination}}{% endif %} · {{'Tömt ' ~ r.emptied if r.emptied else 'Tömning ej bekräftad'}}
+<details {{'open' if error and request.form.target==r.id|string}}><summary>Ändra eller ta bort</summary>
+{{account_form(r)}}
+<form method="post">{{auth('past_remove',r.id)}}<input type="hidden" name="snapshot" value="{{past_snapshot}}">
+<label><input type="checkbox" required name="confirm" value="yes"> Ta bara bort anteckningen om {{r.name}}. Journalen behålls.</label>
+<button class="loss">Ta bort tidigare konto</button></form></details></article>
+{% endfor %}
+<details {{'open' if error and request.form.action=='past_save' and not request.form.target}}><summary>Lägg till tidigare konto</summary>{{account_form(none)}}</details>
+<small>Om köpet finns i journalen kan du välja kontonamnet under Redigera. Namnbyten här påverkar inte tidigare journalposter. En överföring till din egen Exodus kan markeras som egen flytt i inkorgen. Registrera köpet bara en gång.</small>
+<p><a href="/deklaration?year={{year}}{{"#fee-review" if former|rejectattr("emptied")|list or former|selectattr("emptied")|selectattr("emptied","le",year)|list else "#checklist"}}">Kontrollera saldon och avgifter för {{year}}</a></p>
+</section>

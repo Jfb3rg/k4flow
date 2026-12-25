@@ -1,0 +1,43 @@
+{% if session.adjustment_error %}<p role="alert" class="loss">{{session.pop('adjustment_error')}}</p>{% endif %}
+{% if session.adjustment_message %}<p role="status" class="ok">{{session.pop('adjustment_message')}}</p>{% endif %}
+{% for coin,d in portfolio.items() %}
+{% set accounts=former[coin]|rejectattr('emptied','equalto',none)|selectattr('emptied','le',year)|list %}
+{% set unknown=former[coin]|rejectattr('emptied')|list %}
+{% if unknown %}<p>{{coin}} · Tömning okänd för {{unknown|map(attribute="name")|join(", ")}}. <a href="/planbocker?asset={{coin}}&year={{year}}#past">Kontrollera tidigare konton</a></p>{% endif %}
+{% if d.adjusted or accounts %}
+{% set c=comparisons[coin] %}
+<article style="overflow-wrap:anywhere">
+<h3>{{coin}} · {{'Hittills' if current==year else 'Vid årets slut'}} {{year}}</h3>
+{% for a in accounts %}<p>{{a.name}}{% if a.destination %} → {{a.destination}}{% endif %} · tömt {{a.emptied}} enligt din anteckning</p>{% endfor %}
+{% if d.adjusted %}<div class="line"><span>Journal utan årets saldojusteringar</span><b>{{c.before|fmt}} {{coin}}</b></div>{% endif %}
+{% if c.error %}<p>{{c.error}} Du kan även välja Kontrollera Exodus-saldo utan import i journalen.</p>
+{% else %}
+<div class="line"><span>Ingående saldo i bevakade plånböcker</span><b>{{c.opening|fmt}} {{coin}}</b></div>
+<div class="line"><span>Mottaget under året</span><b>{{c.received|fmt}} {{coin}}</b></div>
+<div class="line"><span>Utgående rörelser inklusive avgifter</span><b>{{c.sent|fmt}} {{coin}}</b></div>
+<div class="line"><span>Saldo i bevakade plånböcker</span><b>{{c.total|fmt}} {{coin}}</b></div>
+{% if c.gap>0 %}<p class="warn">Journalen {{'före årets justeringar ' if d.adjusted}}visar {{c.gap|fmt}} {{coin}} mer än plånböckerna. En saknad avgift kan förklara en del. Kontrollera också köp, datum och konton.</p>
+{% elif c.gap<0 %}<p>Plånböckerna visar {{(-c.gap)|fmt}} {{coin}} mer än journalen {{'före årets justeringar' if d.adjusted}}. Kontrollera om ett köp saknas eller om en avgift räknats två gånger.</p>{% endif %}
+<small>Alla bevakade plånböcker tillsammans. Mottaget kan även omfatta köp. Det går inte att avgöra avsändaren från totalsumman.</small>
+{% endif %}
+{% if d.adjusted %}<div class="line"><span>Avdrag från saldot genom justeringar</span><b>{{d.adjusted|fmt}} {{coin}}</b></div>{% endif %}
+<div class="line"><span>Journalens saldo</span><b>{{d.qty|fmt}} {{coin}}</b></div>
+{% if not c.error %}<p class="{{'warn' if c.diff else 'ok'}}">{{'Kvarvarande skillnad (plånböcker minus journal) ' ~ (c.diff|fmt) ~ ' ' ~ coin if c.diff else 'Saldona stämmer.'}}</p>{% endif %}
+<a href="/planbocker?asset={{coin}}&year={{year}}#past">Hantera tidigare konton</a> · <a href="/avstamning?asset={{coin}}&year={{year}}">Visa saldoavstämning</a>
+{% for e in d.entries if e.kind=='Justering' %}
+{% set state=adjustments[e.id] %}
+<form method="post" style="display:block;margin:16px 0">
+<input type="hidden" name="token" value="{{token}}"><input type="hidden" name="asset" value="{{coin}}">
+<input type="hidden" name="event" value="{{e.id}}"><input type="hidden" name="snapshot" value="{{state.snapshot}}">
+<input type="hidden" name="previous" value="{{state.reviewed or ''}}">
+<p><a href="/andra?asset={{coin}}&year={{year}}&id={{e.id}}">{{e.stamp}} · {{coin}} · Justering · {{e.units|fmt}} {{coin}}</a></p>
+{% if state.reviewed %}<p class="ok">Granskad {{state.reviewed}} · Orsaken är inte styrkt som avgift.</p>
+<button name="action" value="reopen_adjustment">Granska igen</button>
+{% else %}<p>En saldojustering visar hur mycket innehavet minskades. Även när saldot stämmer kan orsaken vara okänd.</p>
+<label><input type="checkbox" name="confirm" value="yes" required style="width:auto"> Jag har granskat justeringen. Behåll den utan att registrera någon avgift.</label>
+<p><button class="primary" name="action" value="review_adjustment">Markera som granskad</button></p>{% endif %}
+</form>
+{% endfor %}
+</article>
+{% endif %}
+{% endfor %}

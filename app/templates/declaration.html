@@ -57,9 +57,11 @@
 {% if issues %}<details><summary>Kontrollera enskilda poster · {{issues|length}}</summary>
 {% for coin,issue,code in issues %}<p><a href="/?asset={{coin}}&year={{year}}{% if code is string %}&review={{code}}{% endif %}#{{'watch' if code else 'journal'}}">{{coin}} · {{issue}}</a></p>{% endfor %}</details>{% endif %}
 </section>
-{% if checks %}
+{% set applicable=(former.BTC+former.SOL)|selectattr("emptied")|selectattr("emptied","le",year)|list %}
+{% if checks or applicable or (former.BTC+former.SOL)|rejectattr("emptied")|list or session.adjustment_error %}
 <section id="fee-review"><h2>Kontrollera avgifter och växlingar · {{year}}</h2>
-{% for r in checks %}<p><a href="/andra?asset={{r.asset}}&year={{year}}&id={{r.id}}">{{r.stamp}} · {{r.asset}} · {{r.kind}} · {{r.original|fmt}} {{r.currency}}</a><br>{{r.reason}}</p>{% endfor %}
+{% include "adjustments.html" %}
+{% for r in checks if r.kind!="Justering" %}<p><a href="/andra?asset={{r.asset}}&year={{year}}&id={{r.id}}">{{r.stamp}} · {{r.asset}} · {{r.kind}} · {{r.original|fmt}} {{r.currency}}</a><br>{{r.reason}}</p>{% endfor %}
 </section>{% endif %}
 <section id="k4"><div class="line"><h2>K4 · Avsnitt D</h2><a href="/utkast.xlsx?year={{year}}">Hämta Excel · {{year}}</a></div>
 <p class="warn">Utkast · Belopp i svenska kronor. Kontrollera underlaget innan du lämnar in.</p>

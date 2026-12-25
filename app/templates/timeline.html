@@ -14,6 +14,7 @@
 <details><summary style="display:flex;gap:8px;flex-wrap:wrap">År med händelser</summary>
 {% for y, point in data.annual.items() %}
 <p><b>{{y}}</b> · Plånbokssaldo {{point.total|fmt}} {{asset}} · Journal {{point.journal|fmt}} {{asset}} · Skillnad {{point.diff|fmt}} {{asset}}</p>
+{% if point.adjusted %}<p>Utan årets saldojusteringar visar journalen {{point.before|fmt}} {{asset}}. Skillnad mot plånboken före justering · {{point.gap|fmt}} {{asset}}. Kontrollera möjliga saknade avgifter, köp och andra konton.</p>{% endif %}
 {% endfor %}</details>{% endif %}
 {% if data.changes %}
 <h3>När skillnaden ändrades</h3>
