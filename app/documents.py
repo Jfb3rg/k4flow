@@ -375,7 +375,11 @@ def receipt_value(lines, kind):
 
 def suggestions(text):
     """Use only allowlisted fields. No raw receipt text is retained."""
+    from . import ramp
     text = clean(text)
+    purchase = ramp.receipt(text)
+    if purchase:
+        return [purchase]
     rows = []
     for line in text.splitlines():
         m = ROW.match(line)

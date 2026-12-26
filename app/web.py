@@ -23,7 +23,7 @@ from flask import (
     url_for,
 )
 
-from . import verification
+from . import verification, ramp
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from . import revx, revx_sync, past, exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report, k4_view
@@ -1450,6 +1450,8 @@ def classify_original():
             text = documents.extract(data)
             provider = documents.provider(text)
             rows = documents.suggestions(text)
+            if rows and rows[0].get("ramp"):
+                provider = "Ramp"
             dates = [r["stamp"][:4] for r in rows if r["stamp"]]
         else:
             rows = readers.parse(data,name)
@@ -1468,11 +1470,40 @@ def document_upload():
         text = documents.extract(data)
         proposals = documents.suggestions(text)
         key = keep_original(name,data,key)
+        session.pop("ramp_preview", None)
+        if proposals and proposals[0].get("ramp"):
+            row = proposals[0]
+            with closing(connect()) as db:
+                db.execute("BEGIN")
+                target = ramp.match(db, row, key)
+            if target:
+                preview = dict(row=row, key=key, target=target, nonce=secrets.token_hex(16))
+                session["ramp_preview"] = preview
+                return render_template("ramp.html", token=session["token"], **preview)
         session["document_key"] = key
     except (ValueError,OSError,sqlite3.Error,KeyError) as exc:
         return render_template("preview.html", error=str(exc) if isinstance(exc,ValueError) else archive.ERROR)
     return render_template("documents.html", rows=proposals, token=session["token"],original_key=key,
-                           provider=documents.provider(text))
+                           provider="Ramp" if proposals and proposals[0].get("ramp") else documents.provider(text))
+
+
+@app.post("/ramp/avgift")
+def ramp_fee():
+    preview = session.pop("ramp_preview", None)
+    if not preview or request.form.get("nonce") != preview["nonce"] or request.form.get("checked") != "yes":
+        return render_template("preview.html", error=verification.STALE), 409
+    try:
+        with closing(connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            ramp.apply(db, preview)
+            db.commit()
+            session["export_error"] = not excel.refresh(db, DB)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        return render_template("preview.html", error=str(exc) if isinstance(exc, ValueError) else archive.ERROR)
+    target = preview["target"]
+    session["edit_notice"] = "Ramp-avgiften ingår i köpet. Antal och totalbelopp är oförändrade."
+    return redirect(url_for("index", asset="BTC", year=target["stamp"][:4], post=target["event"],
+                            _anchor=f"affar-{target['event']}"), 303)
 
 
 @app.post("/kolumner")

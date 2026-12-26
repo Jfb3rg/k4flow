@@ -1,0 +1,17 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K4Flow · Ramp</title>{% include 'style.html' %}
+<body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>{% include 'theme.html' %}</header>
+{% set back = url_for('index', asset='BTC', year=target.stamp[:4], post=target.event, _anchor='affar-' ~ target.event) %}
+<main style="max-width:720px"><section style="display:block;margin-top:24px">
+<h1>Ramp · Köpet finns redan</h1>
+<p>Journalen visar <b>{{target.stamp}}</b>. Ramp slutförde köpet {{row.stamp[:16]|replace('T',' ')}}.</p>
+<p>{{row.units|replace('.',',')}} BTC · Totalt <b>{{row.value|replace('.',',')}} kr</b></p>
+<p>Avgiften på <b>{{row.fee|replace('.',',')}} kr</b> ingår i totalen. Antal, saldo och inköpskostnad förblir oförändrade.</p>
+{% if key %}<p><a href="/arkiv/{{key}}" download>Hämta kvittot</a> · Originalet kopplas till köpet när du sparar.</p>
+{% else %}<p>Endast avgiften sparas. För att koppla kvittot kan du läsa in det igen med Spara originalet valt innan du fortsätter.</p>{% endif %}
+<p>En tidigare verifiering behöver göras om när du ändrar underlaget.</p>
+<form action="/ramp/avgift" method="post" style="display:block">
+<input type="hidden" name="token" value="{{token}}"><input type="hidden" name="nonce" value="{{nonce}}">
+<label><input style="width:auto" type="checkbox" name="checked" value="yes" required> Jag har jämfört köpet och avgiften med slutkvittot.</label>
+<p><button class="primary">Spara avgiften på befintligt köp</button> <a href="{{back}}">Avbryt</a></p>
+</form></section></main></body></html>
