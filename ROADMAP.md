@@ -168,3 +168,7 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 ## 0.23.7 – Ramp
 
 [Automatisk tolkning av slutkvittot](release-notes/0.23.7.md), kontroll av belopp och matchning mot befintliga köp.
+
+## 0.23.8 – Underlag i journalen
+
+[Förhandsvisa bilder och PDF och hämta flera original samtidigt](release-notes/0.23.8.md).

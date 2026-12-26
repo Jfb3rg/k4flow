@@ -12,6 +12,7 @@ from pathlib import Path
 from . import readers, statement
 
 LIMIT = threading.BoundedSemaphore(1)
+PREVIEW_LIMIT = threading.BoundedSemaphore(1)
 MAX_PAGES = 6
 MAX_SIZE = 8 * 1024 * 1024
 FORMATS = {b"%PDF-": "pdf", b"\x89PNG\r\n\x1a\n": "png", b"\xff\xd8\xff": "jpg"}
@@ -92,6 +93,47 @@ COUNTERPART = re.compile(r"\b(?:betal\w*|paid|pay|payment|kort|card|wallet|plån
                          r"destination|mottagare|recipient|avsändare|sender|adress|address|bank|konto|account|note|"
                          r"anteckning|meddelande|powered|partner)\b", re.I)
 
+
+def _run(tmp, deadline, *cmd):
+    with tempfile.TemporaryFile(dir=tmp) as result:
+        subprocess.run(["prlimit", "--as=805306368", "--fsize=25165824", "--cpu=18", "--", *cmd],
+                       cwd=tmp, check=True, timeout=max(.1, deadline-time.monotonic()),
+                       stdin=subprocess.DEVNULL, stdout=result, stderr=subprocess.DEVNULL,
+                       env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "OMP_THREAD_LIMIT": "1",
+                            "HOME": tmp, "TMPDIR": tmp})
+        if result.tell() > 400000:
+            raise ValueError("För mycket text. Dela upp underlaget.")
+        result.seek(0)
+        return result.read().decode("utf-8", "replace")
+
+
+def preview_page(data, page):
+    """Render one bounded PDF page without executing document content in the browser."""
+    if not PREVIEW_LIMIT.acquire(timeout=2):
+        raise ValueError("En annan PDF visas. Försök igen.")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            return _render_page(tmp, data, page)
+    finally:
+        PREVIEW_LIMIT.release()
+
+
+def _render_page(tmp, data, page):
+    src = Path(tmp) / "input.pdf"
+    src.write_bytes(data)
+    deadline = time.monotonic() + 12
+    try:
+        info = _run(tmp, deadline, "pdfinfo", str(src))
+        count = re.search(r"^Pages:\s+(\d+)", info, re.M)
+        if not count or not 1 <= page <= int(count[1]):
+            raise ValueError("Ogiltig sida.")
+        _run(tmp, deadline, "pdftoppm", "-singlefile", "-scale-to", "1800", "-png",
+             "-f", str(page), "-l", str(page), str(src), "page")
+        return (Path(tmp) / "page.png").read_bytes(), int(count[1])
+    except subprocess.SubprocessError as exc:
+        raise ValueError("PDF-filen kunde inte visas.") from exc
+
+
 def extract(data):
     suffix = next((ext for magic, ext in FORMATS.items() if data.startswith(magic)), None)
     if not suffix or len(data) > MAX_SIZE:
@@ -105,16 +147,7 @@ def extract(data):
             deadline = time.monotonic() + 22
 
             def run(*cmd):
-                with tempfile.TemporaryFile(dir=tmp) as result:
-                    subprocess.run(["prlimit", "--as=805306368", "--fsize=25165824", "--cpu=18", "--", *cmd],
-                                   cwd=tmp, check=True, timeout=max(.1, deadline-time.monotonic()),
-                                   stdin=subprocess.DEVNULL, stdout=result, stderr=subprocess.DEVNULL,
-                                   env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "OMP_THREAD_LIMIT": "1",
-                                        "HOME": tmp, "TMPDIR": tmp})
-                    if result.tell() > 400000:
-                        raise ValueError("För mycket text. Dela upp underlaget.")
-                    result.seek(0)
-                    return result.read().decode("utf-8", "replace")
+                return _run(tmp, deadline, *cmd)
 
             def scan(image):
                 return run("tesseract", str(image), "stdout", "-l", "eng+swe", "--psm", "6")

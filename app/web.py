@@ -1,3 +1,4 @@
+from tempfile import TemporaryFile
 import json
 import os
 import secrets
@@ -1414,6 +1415,51 @@ def original_download(key):
     except (ValueError,sqlite3.Error,OSError):
         return archive.ERROR,404
     return send_file(BytesIO(data),download_name=name,mimetype="application/octet-stream",as_attachment=True)
+
+
+@app.get("/arkiv/<key>/visa/<int:page>")
+def original_preview(key, page):
+    try:
+        with closing(connect()) as db:
+            db.execute("BEGIN")
+            name, data = archive.read(db, key)
+        suffix = Path(name).suffix.lower()
+        if suffix not in archive.IMAGE or page < 1:
+            abort(404)
+        archive.inspect(name, data)
+        count = 1
+        if suffix == ".pdf":
+            data, count = documents.preview_page(data, page)
+            suffix = ".png"
+        elif page != 1:
+            abort(404)
+    except (ValueError, sqlite3.Error, OSError):
+        abort(404)
+    response = send_file(BytesIO(data), mimetype="image/png" if suffix == ".png" else "image/jpeg")
+    response.headers["X-Page-Count"] = str(count)
+    return response
+
+
+@app.get("/underlag/<asset>/<int:year>.zip")
+@app.get("/underlag/<asset>/<int:year>/<int:event>.zip")
+def journal_bundle(asset, year, event=None):
+    if asset not in ASSETS or not 2009 <= year <= datetime.now(TZ).year:
+        abort(404)
+    label = f"-post-{event}" if event is not None else ""
+    output = TemporaryFile()
+    try:
+        with closing(connect()) as db:
+            db.execute("BEGIN")
+            entries = report(rows(db, asset), year)["entries"]
+            archive.bundle(db, entries, event, output)
+        return send_file(output, mimetype="application/zip", as_attachment=True,
+                         download_name=f"K4Flow-{asset}-{year}{label}.zip")
+    except (ValueError, sqlite3.Error, OSError):
+        output.close()
+        return archive.ERROR, 404
+    except Exception:
+        output.close()
+        raise
 
 
 def import_file():

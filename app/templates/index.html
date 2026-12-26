@@ -10,6 +10,18 @@
 .entry-review input[type=checkbox]{display:inline;width:auto}
 .entry-review input,.entry-review button,.entry-review select{max-width:100%}
 .entry-review small,.entry-review label{display:block;margin:8px 0}
+.bundle{display:inline-block;padding:9px 13px;border:1px solid var(--edge);border-radius:9px;text-decoration:none}
+#journal .bar a{overflow-wrap:anywhere;max-width:100%}
+#viewer{background:var(--panel);color:var(--fg);border:1px solid var(--edge);border-radius:16px;padding:12px;width:min(96vw,960px);height:92dvh}
+#viewer[open]{display:flex;flex-direction:column;gap:10px}
+#viewer::backdrop{background:#000b}
+#viewer .bar{margin:0;gap:8px}
+#viewer strong{flex:1;overflow-wrap:anywhere}
+#viewer figure{flex:1;min-height:0;overflow:auto;background:var(--bg);margin:0;text-align:center;border-radius:8px}
+#viewer img{width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+#viewer img.large{width:180%;height:auto;max-width:none;cursor:zoom-out}
+#viewer [hidden]{display:none}
+body:has(#viewer[open]){overflow:hidden}
 </style><body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <small class="push"><span>Lokal journal · </span>Testversion {{version}}</small><a href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
@@ -102,12 +114,19 @@
 {% include "tax.html" %}
 {% include "pricebook.html" %}
 <section id="journal"><div class="line"><h1>Transaktioner · {{year}}</h1><a href="/andra?asset={{asset}}&year={{year}}">Ändra flera · Ändringshistorik</a></div>
+{% if d.entries|map(attribute='id')|select('in', originals)|list %}
+<p><a class="bundle" download href="/underlag/{{asset}}/{{year}}.zip">↓ Ladda ner alla underlag · {{asset}} {{year}} (ZIP)</a></p>
+{% endif %}
 {% if session.edit_notice %}<p role="status" class="ok">{{session.pop("edit_notice")}}</p>{% endif %}
 {% for r in d.entries %}
 {% set mark=checks[r.id] %}
 <details id="affar-{{r.id}}" {{'open' if request.args.get('post')|int==r.id}}><summary><small>{{r.stamp}}</small><b>{{r.kind}}{% if fee_lines.get(r.id,[])|selectattr('changed')|list %} <small class="warn">Granska avgift igen</small>{% endif %}{% if mark.verified %} <small class="ok">✓ Verifierad</small>{% elif mark.stale %} <small class="warn">Granska igen</small>{% endif %}{% if comparisons.get(r.id) and comparisons[r.id].warning %} <small class="warn">Kontrollera pris</small>{% endif %}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
 <div class="bar" style="margin-top:12px">
-{% for key,name in originals.get(r.id,[]) %}<a download href="/arkiv/{{key}}">{{name}}</a>{% endfor %}
+{% set files=originals.get(r.id,[]) %}
+{% for key,name in files %}
+<a download href="/arkiv/{{key}}"{% if name.lower().endswith(('.pdf','.jpg','.jpeg','.png')) %} data-preview title="Visa på sidan"{% endif %}>{{name}}</a>
+{% endfor %}
+{% if files|length > 1 %}<a class="bundle" download href="/underlag/{{asset}}/{{year}}/{{r.id}}.zip">↓ Ladda ner alla för posten (ZIP)</a>{% endif %}
 <a href="/arkiv?event={{r.id}}">{{'Hantera original' if originals.get(r.id) else 'Koppla original'}}</a></div>
 {% set comparison=comparisons.get(r.id) %}
 {% if comparison and comparison.status=='ok' %}
@@ -128,6 +147,18 @@
 {% else %}<p>Inga registrerade poster för {{asset}} under {{year}}.</p>{% endfor %}
 </section>
 </main>
+<dialog id="viewer" aria-labelledby="file-title">
+<div class="bar"><strong id="file-title"></strong><button type="button" autofocus>Stäng ×</button></div>
+<figure><p role="status"></p><img hidden alt="Förhandsvisning av underlag"></figure>
+<div class="bar">
+<button type="button" id="prev-page" hidden>Föregående</button>
+<span id="page-count" aria-live="polite"></span>
+<button type="button" id="next-page" hidden>Nästa</button>
+<button type="button" id="zoom" hidden>Förstora</button>
+<a class="push" download>Ladda ner original</a>
+</div>
+</dialog>
+<script src="/static/viewer.js"></script>
 {% include "mobilebar.html" %}
 <footer>K4Flow · Testversion med lokal lagring · Kontrollera alltid underlaget</footer>
 <script src="/static/columns.js"></script>

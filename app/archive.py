@@ -396,3 +396,19 @@ def restore_files(db, copy):
         db.executemany(
             "INSERT INTO vault.files VALUES(?,?)", copy.execute("SELECT digest,data FROM original_bytes")
         )
+
+
+def bundle(db, entries, event, output):
+    """Write each linked original once, including shared import files."""
+    links = event_docs(db)
+    keys = sorted({key for row in entries if event is None or row["id"] == event
+                   for key, _ in links.get(row["id"], [])})
+    if not keys:
+        raise ValueError("Inga underlag.")
+    with ZipFile(output, "w") as package:
+        for index, key in enumerate(keys, 1):
+            name, data = read(db, key)
+            # Unique prefixes also protect against reserved names and case collisions.
+            stem = re.sub(r'[^\w .()-]', '_', Path(name).stem)[:55]
+            package.writestr(f"{index:03d}-{stem}{Path(name).suffix}", data)
+    output.seek(0)
