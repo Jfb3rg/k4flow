@@ -20,6 +20,17 @@
 #viewer figure{flex:1;min-height:0;overflow:auto;background:var(--bg);margin:0;text-align:center;border-radius:8px}
 #viewer img{width:100%;height:100%;object-fit:contain;cursor:zoom-in}
 #viewer img.large{width:180%;height:auto;max-width:none;cursor:zoom-out}
+#viewer #file-nav{justify-content:center}
+#viewer #file-title{max-height:4.5em;overflow:auto}
+#viewer figure{touch-action:pan-y pinch-zoom}
+#viewer figure:has(.large){touch-action:auto}
+#journal .receipt{display:flex;flex-direction:column;gap:6px;max-width:132px;font-size:13px}
+.receipt img{width:128px;height:104px;object-fit:contain;background:var(--bg);border:1px solid var(--edge);border-radius:8px}
+.receipt:hover img{border-color:var(--gold)}
+.progress-card{border:1px solid var(--edge);padding:14px;border-radius:12px;margin:12px 0}
+.progress-card progress{width:100%;height:10px;accent-color:var(--ok)}
+.progress-card .pending{max-height:18rem;overflow:auto}
+.pending a{display:block;padding:10px 0;border-top:1px solid var(--edge)}
 #viewer [hidden]{display:none}
 body:has(#viewer[open]){overflow:hidden}
 </style><body>
@@ -114,8 +125,24 @@ body:has(#viewer[open]){overflow:hidden}
 {% include "tax.html" %}
 {% include "pricebook.html" %}
 <section id="journal"><div class="line"><h1>Transaktioner · {{year}}</h1><a href="/andra?asset={{asset}}&year={{year}}">Ändra flera · Ändringshistorik</a></div>
+{% set verified=checks.values()|rejectattr('kind','equalto','Justering')|selectattr('verified')|list|length %}
+{% set total=verified+pending|length %}
+<div class="progress-card">
+<div class="line"><strong>Granskning · alla år och tillgångar</strong><b>{{verified}} av {{total}} verifierade</b></div>
+<progress aria-label="Verifierade journalposter" value="{{verified}}" max="{{total or 1}}"></progress>
+{% if total < checks|length %}<small>Justeringar granskas separat i historiken.</small>{% endif %}
+
+{% if pending %}
+<details><summary>Återstår att granska · {{pending|length}}</summary>
+<div class="pending">
+{% for row in pending %}{% set state=checks[row.id] %}
+<a href="/?asset={{row.asset}}&year={{state.year}}&post={{row.id}}#affar-{{row.id}}">{{row.stamp[:10]}} · {{row.asset}} · {{row.kind}} #{{row.id}} · {{'Kontrollera konflikt' if state.conflict else 'Granska igen' if state.stale else 'Kontrollera underlag' if originals.get(row.id) else 'Saknar original'}}</a>
+{% endfor %}</div></details>
+{% else %}<small>{{'Alla journalposter verifierade' if total else 'Inga journalposter'}}</small>{% endif %}
+</div>
+<a class="bundle" href="/rapporter?year={{year}}#annual">Komplett årsunderlag · {{year}} · BTC + SOL</a>
 {% if d.entries|map(attribute='id')|select('in', originals)|list %}
-<p><a class="bundle" download href="/underlag/{{asset}}/{{year}}.zip">↓ Ladda ner alla underlag · {{asset}} {{year}} (ZIP)</a></p>
+<p><a class="bundle" href="/underlag/{{asset}}/{{year}}.zip">↓ Ladda ner alla underlag · {{asset}} {{year}} (ZIP)</a></p>
 {% endif %}
 {% if session.edit_notice %}<p role="status" class="ok">{{session.pop("edit_notice")}}</p>{% endif %}
 {% for r in d.entries %}
@@ -124,9 +151,11 @@ body:has(#viewer[open]){overflow:hidden}
 <div class="bar" style="margin-top:12px">
 {% set files=originals.get(r.id,[]) %}
 {% for key,name in files %}
-<a download href="/arkiv/{{key}}"{% if name.lower().endswith(('.pdf','.jpg','.jpeg','.png')) %} data-preview title="Visa på sidan"{% endif %}>{{name}}</a>
+{% if name.lower().endswith(('.pdf','.jpg','.jpeg','.png')) %}
+<a download href="/arkiv/{{key}}" class="receipt" data-preview title="Visa på sidan"><img decoding="async" alt="" data-thumb="/arkiv/{{key}}/visa/1?mini=1"><span>{{name}}</span></a>
+{% else %}<a download href="/arkiv/{{key}}">{{name}}</a>{% endif %}
 {% endfor %}
-{% if files|length > 1 %}<a class="bundle" download href="/underlag/{{asset}}/{{year}}/{{r.id}}.zip">↓ Ladda ner alla för posten (ZIP)</a>{% endif %}
+{% if files|length > 1 %}<a class="bundle" href="/underlag/{{asset}}/{{year}}/{{r.id}}.zip">↓ Ladda ner alla för posten (ZIP)</a>{% endif %}
 <a href="/arkiv?event={{r.id}}">{{'Hantera original' if originals.get(r.id) else 'Koppla original'}}</a></div>
 {% set comparison=comparisons.get(r.id) %}
 {% if comparison and comparison.status=='ok' %}
@@ -149,7 +178,8 @@ body:has(#viewer[open]){overflow:hidden}
 </main>
 <dialog id="viewer" aria-labelledby="file-title">
 <div class="bar"><strong id="file-title"></strong><button type="button" autofocus>Stäng ×</button></div>
-<figure><p role="status"></p><img hidden alt="Förhandsvisning av underlag"></figure>
+<div class="bar" id="file-nav" hidden><button type="button" aria-label="Föregående fil">←</button><span aria-live="polite"></span><button type="button" aria-label="Nästa fil">→</button></div>
+<figure><p role="status"></p><button id="retry" type="button" hidden>Försök igen</button><img hidden alt="Förhandsvisning av underlag"></figure>
 <div class="bar">
 <button type="button" id="prev-page" hidden>Föregående</button>
 <span id="page-count" aria-live="polite"></span>

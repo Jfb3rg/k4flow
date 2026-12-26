@@ -63,3 +63,48 @@ class Viewer(TestCase):
                     self.assertEqual(sorted(package.read(n) for n in package.namelist()), expected)
         for suffix in ("/3.zip", "/4.zip", "/999.zip"):
             self.assertEqual(self.client.get(path+suffix, auth=self.auth).status_code, 404)
+
+    def test_broken_file_identified_and_escaped(self):
+        self.post("Köp", "1", "100")
+        self.add("good.csv", b"ok", 1)
+        key = self.add("<bad>.csv", b"original", 1)
+        with closing(web.connect()) as db, db:
+            archive.attach(db)
+            db.execute("DELETE FROM vault.files WHERE digest=?", (key,))
+        response = self.client.get("/underlag/BTC/2024.zip", auth=self.auth)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.mimetype, "text/plain")
+        self.assertIn("<bad>.csv", response.text)
+
+    def test_thumbnails_and_overview(self):
+        from pathlib import Path
+        from PIL import Image
+        self.post("Köp", "1", "100")
+        self.post("Köp", "2", "300", asset="SOL")
+        key = self.add("bild.png", Path("app/static/ikon.png").read_bytes(), 1)
+        url = f"/arkiv/{key}/visa/1?mini=1"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        response = self.client.get(url, auth=self.auth)
+        with Image.open(BytesIO(response.data)) as image:
+            self.assertLessEqual(max(image.size),240)
+        html = self.client.get("/?year=2024", auth=self.auth).text
+        self.assertIn("0 av 2 verifierade", html)
+        self.assertIn("Återstår att granska · 2", html)
+        self.assertIn(url, html)
+        self.assertIn('id="retry"', html)
+        self.assertIn('id="file-nav"', html)
+
+    def test_transparent_thumbnail_and_busy_pdf(self):
+        from unittest.mock import patch
+        from PIL import Image
+        data = BytesIO()
+        Image.new("RGBA", (30, 30), (0, 0, 0, 0)).save(data, "PNG")
+        key = self.add("transparent.png", data.getvalue())
+        image = self.client.get(f"/arkiv/{key}/visa/1?mini=1", auth=self.auth)
+        with Image.open(BytesIO(image.data)) as thumb:
+            self.assertEqual(thumb.getpixel((0,0)), (255,255,255))
+        key = self.add("demo.pdf", b"%PDF-1.6")
+        with patch("app.documents.preview_page", side_effect=web.documents.PreviewBusy):
+            result = self.client.get(f"/arkiv/{key}/visa/1?mini=1", auth=self.auth)
+            self.assertEqual(result.status_code, 503)
+            self.assertEqual(result.headers["Retry-After"], "2")

@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Utvecklingsplan](ROADMAP.md) · [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.23.8](https://github.com/Jfb3rg/k4flow/releases/tag/v0.23.8)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.23.9](https://github.com/Jfb3rg/k4flow/releases/tag/v0.23.9)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.23.9
+
+[Granska kvitton och hämta hela årsunderlaget](release-notes/0.23.9.md). Miniatyrer, svepgalleri, nya PDF-försök, tydligare ZIP-fel, matchningsförslag och granskningsöversikt.
 
 ## Nytt i 0.23.8
 

@@ -6,6 +6,8 @@ import hashlib
 from pathlib import Path
 import re
 import secrets
+import sqlite3
+import unicodedata
 from zoneinfo import ZoneInfo
 from zipfile import ZipFile, BadZipFile
 from io import BytesIO
@@ -398,16 +400,29 @@ def restore_files(db, copy):
         )
 
 
+class BrokenOriginal(ValueError):
+    pass
+
+
+def checked_file(db, key, name):
+    try:
+        return read(db, key)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        raise BrokenOriginal(f"Exporten avbröts. Originalet ”{name}” saknas eller är skadat. "
+                             "Kontrollera arkivet eller säkerhetskopian. Ingen ZIP-fil skapades.") from exc
+
+
 def bundle(db, entries, event, output):
     """Write each linked original once, including shared import files."""
     links = event_docs(db)
-    keys = sorted({key for row in entries if event is None or row["id"] == event
-                   for key, _ in links.get(row["id"], [])})
+    keys = {key: name for row in entries if event is None or row["id"] == event
+            for key, name in links.get(row["id"], [])}
     if not keys:
         raise ValueError("Inga underlag.")
     with ZipFile(output, "w") as package:
-        for index, key in enumerate(keys, 1):
-            name, data = read(db, key)
+        for index, key in enumerate(sorted(keys), 1):
+            name, data = checked_file(db, key, keys[key])
+            name = unicodedata.normalize("NFC", name)
             # Unique prefixes also protect against reserved names and case collisions.
             stem = re.sub(r'[^\w .()-]', '_', Path(name).stem)[:55]
             package.writestr(f"{index:03d}-{stem}{Path(name).suffix}", data)

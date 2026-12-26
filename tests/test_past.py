@@ -58,6 +58,13 @@ class Past(TestCase):
             action="review_adjustment",
         )
 
+    def test_adjustment_reviewed_separately(self):
+        self.history()
+        html = self.get("/?asset=BTC&year=2024")
+        self.assertIn("0 av 1 verifierade", html)
+        self.assertIn("Återstår att granska · 1", html)
+        self.assertIn("Justeringar granskas separat", html)
+
     def test_account(self):
         self.assertIn("Tömt 2024", self.account())
         self.assertIn("Kontot finns redan", self.account(name="REVOLUT"))

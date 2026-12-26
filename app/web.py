@@ -1089,6 +1089,8 @@ def index():
             current=now.year,
             now=now.strftime("%Y-%m-%dT%H:%M"),
             originals=archive.event_docs(conn),
+            pending=[r for r in conn.execute("SELECT id,stamp,kind,asset FROM events WHERE NOT cancelled AND kind!='Justering' ORDER BY instant DESC,id DESC")
+                     if not checks[r["id"]]["verified"]],
             checks=checks, receipt_types=verification.RECEIPTS, fee_lines=fee_lines,
             annotations={r["event"]:r for r in conn.execute("SELECT * FROM event_notes")},
             data=portfolio[asset],
@@ -1314,19 +1316,21 @@ def reports_view():
         data=reports.snapshot(db,year,asset,datetime.now(TZ).year)
         if request.method=="POST":
             kind=request.form.get("format")
-            if kind not in reports.MIME:
+            if kind not in reports.MIME and kind != "annual":
                 abort(400)
             try:
                 if request.form.get("revision")!=data["revision"]:
                     raise ValueError("Underlaget har ändrats. Granska den uppdaterade sidan och välj filer igen.")
                 keys=request.form.getlist("original") if kind=="zip" else []
                 stream=reports.export(db,data,kind,keys)
-                title={"csv":"Journal","pdf":"Årsrapport","xlsx":"Beräkningar","zip":"Deklarationspaket"}[kind]
+                title={"csv":"Journal","pdf":"Årsrapport","xlsx":"Beräkningar","zip":"Deklarationspaket","annual":"Årsunderlag"}[kind]
+                if kind == "annual":
+                    kind = "zip"
                 return send_file(stream,mimetype=reports.MIME[kind],as_attachment=True,
                                  download_name=f"K4Flow-{title}-{year}-{data['scope']}.{kind}")
             except (OSError,sqlite3.Error,ValueError,ArithmeticError) as exc:
                 error=str(exc) if isinstance(exc,ValueError) and str(exc).startswith(
-                    ("Underlaget har","Välj högst","Dokumenturvalet")) else (
+                    ("Underlaget har","Välj högst","Dokumenturvalet","Exporten avbröts.")) else (
                     "Exporten avbröts. Kontrollera valda original och lagringsutrymme. Inget paket har lämnats ut.")
     return render_template("reports.html",**data,error=error,token=session.setdefault("token",secrets.token_hex(24)),
                            k4=declarations.groups(data["portfolio"])), 409 if error else 200
@@ -1388,8 +1392,20 @@ def archive_view():
                         if request.form.get("event"):
                             message += f" Kopplade till journalposten: {len(keys)}."
                     else:
-                        archive.manage(db,request.form["digest"],request.form)
+                        if request.form.get("action") == "suggested":
+                            target = request.form.get("event",type=int)
+                            check = verification.states(db).get(target)
+                            if not check or request.form.get("snapshot") != check["key"]:
+                                raise ValueError(verification.STALE)
+                            archive.manage(db,request.form["digest"],dict(action="link",event=str(target)))
+                            updated = verification.states(db)[target]["key"]
+                        else:
+                            archive.manage(db,request.form["digest"],request.form)
                         message = "Arkivet har uppdaterats."
+                if request.form.get("action") == "suggested" and request.form.get("inline"):
+                    return {"linked": target, "snapshot": updated}
+                if request.form.get("action")=="upload" and not request.form.get("event"):
+                    session["match_uploads"] = sorted(keys)
                 if request.form.get("journal") and request.form["action"]=="upload":
                     session["edit_notice"]=message
                     return redirect(url_for("index",asset=check["asset"],year=check["year"],post=target,_anchor=f"affar-{target}"),303)
@@ -1397,12 +1413,14 @@ def archive_view():
                 return redirect(url_for("archive_view",event=request.args.get("event",type=int)),303)
             except (ValueError,KeyError,OSError,sqlite3.Error) as exc:
                 error = str(exc) if isinstance(exc,ValueError) else archive.ERROR
+                if request.form.get("action") == "suggested" and request.form.get("inline"):
+                    return {"error": error}, 409
         db.execute("BEGIN")
         try:
             view = archive.catalogue(db,request.args)
         except ValueError:
             abort(404)
-        return render_template("archive.html",**view,error=error,notice=session.pop("archive_notice",None),
+        return render_template("archive.html",**view,auto_match=session.pop("match_uploads",[]),error=error,notice=session.pop("archive_notice",None),
                                token=session.setdefault("token",secrets.token_hex(24)))
 
 
@@ -1428,11 +1446,18 @@ def original_preview(key, page):
             abort(404)
         archive.inspect(name, data)
         count = 1
+        small = request.args.get("mini") == "1"
         if suffix == ".pdf":
-            data, count = documents.preview_page(data, page)
+            data, count = documents.preview_page(data, page, small)
             suffix = ".png"
         elif page != 1:
             abort(404)
+        elif small:
+            data, suffix = documents.thumbnail(data), ".jpg"
+    except documents.LargeThumbnail:
+        return "Visa originalstorlek.", 413
+    except documents.PreviewBusy:
+        return "Försök igen om en stund.", 503, {"Retry-After": "2"}
     except (ValueError, sqlite3.Error, OSError):
         abort(404)
     response = send_file(BytesIO(data), mimetype="image/png" if suffix == ".png" else "image/jpeg")
@@ -1454,6 +1479,9 @@ def journal_bundle(asset, year, event=None):
             archive.bundle(db, entries, event, output)
         return send_file(output, mimetype="application/zip", as_attachment=True,
                          download_name=f"K4Flow-{asset}-{year}{label}.zip")
+    except archive.BrokenOriginal as exc:
+        output.close()
+        return str(exc), 409, {"Content-Type": "text/plain; charset=utf-8"}
     except (ValueError, sqlite3.Error, OSError):
         output.close()
         return archive.ERROR, 404
@@ -1492,8 +1520,20 @@ def classify_original():
         with closing(connect()) as db:
             db.execute("BEGIN")
             name,data = archive.read(db,key)
+        candidates = []
         if name.lower().endswith(archive.IMAGE):
+            from . import receipt_match
             text = documents.extract(data)
+            with closing(connect()) as db:
+                db.execute("BEGIN")
+                checks = verification.states(db)
+                linked = archive.linked(db)
+                for hit in receipt_match.suggest(db,text):
+                    event = hit["id"]
+                    if event in checks and key not in linked.get(event, ()):
+                        amount_sek = db.execute("SELECT sek FROM events WHERE id=?", (event,)).fetchone()[0]
+                        candidates.append(dict(hit, sek=fmt(amount_sek, 2), snapshot=checks[event]["key"],
+                                               verified=checks[event]["verified"]))
             provider = documents.provider(text)
             rows = documents.suggestions(text)
             if rows and rows[0].get("ramp"):
@@ -1503,7 +1543,7 @@ def classify_original():
             rows = readers.parse(data,name)
             provider = ", ".join(sorted({r["source"] for r in rows}))[:60]
             dates = [(r.get("month") or datetime.fromtimestamp(r["timestamp"],TZ).date().isoformat())[:4] for r in rows]
-        return dict(provider=provider,count=len(rows),years=sorted(set(dates)),
+        return dict(matches=candidates,provider=provider,count=len(rows),years=sorted(set(dates)),
                     assets=sorted({r["asset"] for r in rows if r["asset"]}))
     except (ValueError,TypeError,KeyError,ArithmeticError,OverflowError,OSError,sqlite3.Error):
         return {"error":"Kunde inte tolka automatiskt. Kontrollera originalet."},400

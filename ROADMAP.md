@@ -172,3 +172,7 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 ## 0.23.8 – Underlag i journalen
 
 [Förhandsvisa bilder och PDF och hämta flera original samtidigt](release-notes/0.23.8.md).
+
+## 0.23.9 – Granska och samla underlag
+
+[Galleri, miniatyrer, PDF, ZIP, matchningsförslag, granskningsöversikt och komplett årsunderlag](release-notes/0.23.9.md).

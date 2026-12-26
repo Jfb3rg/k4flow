@@ -1,6 +1,7 @@
 """One local, read-only snapshot for previews and downloadable reports."""
 
 import csv
+import unicodedata
 from datetime import datetime
 from decimal import Decimal
 from io import BytesIO, StringIO
@@ -13,6 +14,7 @@ from werkzeug.datastructures import MultiDict
 
 from . import (
     annual_checks,
+    verification,
     archive,
     charges,
     declarations,
@@ -66,6 +68,8 @@ def originals(db, year, coins):
         items.append(
             dict(
                 key=doc["digest"],
+                events=sorted(e["id"] for e in doc["events"]
+                              if e["asset"] in coins and e["stamp"][:4] == str(year)),
                 name=doc["name"],
                 size=doc["size"],
                 shared=shared,
@@ -293,13 +297,20 @@ def snapshot(db, year, asset, current):
     mark = years.states(db, current)[year]
     notes = {r["event"]: tuple(r)[1:] for r in db.execute("SELECT event,wallet,tag,note FROM event_notes")}
     labels = [(e["id"], *notes.get(e["id"], ("", "", ""))) for d in portfolio.values() for e in d["entries"]]
-    revision = imports.digest([year, coins, mark, tables, docs, labels, declarations.RULE])
+    checks = verification.states(db)
+    status = [(e["id"], e["stamp"], coin, e["kind"],
+               "Granskas separat i historiken" if e["kind"] == "Justering" else
+               "Verifierad" if checks[e["id"]]["verified"] else
+               "Granska igen" if checks[e["id"]]["stale"] else "Ej verifierad")
+              for coin,d in portfolio.items() for e in d["entries"]]
+    revision = imports.digest([year, coins, mark, tables, docs, labels, status, declarations.RULE])
     return dict(
         year=year,
         asset=asset,
         current=current,
         portfolio=portfolio,
         sections=tables,
+        status=status,
         docs=docs,
         mark=mark,
         labels=dict((r[0], r[1:]) for r in labels),
@@ -353,6 +364,7 @@ def pick(data, keys):
 
 
 def path_for(index, name):
+    name = unicodedata.normalize("NFC", name)
     ext = Path(name).suffix.lower()
     stem = re.sub(r"[^a-zA-Z0-9ÅÄÖåäö _-]", "_", Path(name).stem).strip()[:80] or "Dokument"
     return f"Underlag/{index:03d}-{stem}{ext}"
@@ -363,7 +375,7 @@ def export(db, data, kind, keys):
     from . import reportpdf
 
     year, portfolio, mark, tables = (data[k] for k in ("year", "portfolio", "mark", "sections"))
-    selected = pick(data, keys)
+    selected = data["docs"] if kind == "annual" else pick(data, keys)
     marked = mark["date"] if mark["done"] else None
     if kind == "csv":
         return BytesIO(journal_csv(data))
@@ -377,9 +389,17 @@ def export(db, data, kind, keys):
     try:
         with ZipFile(out, "w", compression=ZIP_DEFLATED, compresslevel=5) as z:
             prefix = f"{year}-{data['scope']}"
+            manifest = []
             for i, doc in enumerate(selected, 1):
-                name, raw = archive.read(db, doc["key"])
-                z.writestr(path_for(i, name), raw)
+                name, raw = archive.checked_file(db, doc["key"], doc["name"])
+                path = path_for(i, name)
+                z.writestr(path, raw)
+                manifest.append((path, name, ", ".join(map(str,doc["events"])), doc["key"]))
+            if kind == "annual":
+                z.writestr("CSV/Originalregister.csv", csv_file(
+                    ("Fil i paketet", "Originalnamn", "Journalposter", "SHA-256"), manifest))
+                z.writestr("CSV/Granskning.csv", csv_file(
+                    ("ID", "Tid", "Tillgång", "Typ", "Status"), data["status"]))
             if marked:
                 z.writestr(f"K4-D-{prefix}.pdf", k4_document(db, year, portfolio, mark, data["current"]))
             db.commit()

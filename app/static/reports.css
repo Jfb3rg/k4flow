@@ -28,3 +28,5 @@ main .grid,.counts{grid-template-columns:minmax(0,1fr)}
 .hero{margin-bottom:8px}
 .files button{padding:10px}
 }
+
+#annual{margin:16px 0}#annual p{margin:8px 0}#annual button{max-width:100%}

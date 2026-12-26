@@ -14,6 +14,9 @@ main .docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,41
 .docs h2{margin:6px 0}main .selected{border-color:var(--gold)}main select{max-width:100%}
 main .link{border-top:1px solid var(--edge);padding-top:10px}
 main .link a{flex:1}.docs a,main button{min-height:42px}
+.matches:not(:empty){border-left:3px solid var(--gold);padding:4px 12px;margin:12px 0;background:var(--bg);border-radius:8px}
+.matches p{margin:8px 0}
+.matches form{margin:6px 0 16px}
 </style>
 <body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/?asset={{selected.asset if selected else request.args.asset or 'BTC'}}&year={{selected.stamp[:4] if selected else request.args.year or current}}#{{'affar-'~selected.id if selected else 'journal'}}">Journal</a>
@@ -36,7 +39,7 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <a href="/arkiv">Avsluta val</a></section>{% endif %}
 <section><details {{'open' if selected or not total}}>
 <summary>Spara original i arkivet</summary>
-<p>Välj upp till 20 filer samtidigt, totalt högst 8 MB. PDF, JPEG, PNG, CSV och XLSX. Ingen affär bokförs här.</p>
+<p>Välj upp till 20 filer samtidigt, totalt högst 8 MB. PDF, JPEG, PNG, CSV och XLSX. Bilder och PDF utan vald post jämförs automatiskt med journalen. Du godkänner varje koppling. Ingen affär bokförs här.</p>
 <form method="post" enctype="multipart/form-data">{{auth('upload')}}
 {% if selected %}<input type="hidden" name="event" value="{{selected.id}}">{% endif %}
 <label class="wide">Välj filer<input name="original" type="file" multiple required accept=".csv,.xlsx,.pdf,.png,.jpg,.jpeg"></label>
@@ -62,14 +65,16 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 {% if items and not selected %}
 <section id="scan-list" data-token="{{token}}">
 <div class="line"><label class="check"><input type="checkbox"> Markera upp till 20</label><button>Läs markerade filer</button></div>
-<small>Föreslår handelsplats, år och tillgång lokalt. Granska under Ändra uppgifter. Importera sedan en fil i taget.</small>
+<small>Föreslår handelsplats, år, tillgång och matchande journalposter för kvitton lokalt. Granska under Ändra uppgifter. Importera sedan en fil i taget.</small>
 <output style="display:block" aria-live="polite"></output>
 </section>{% endif %}
 <div class="docs">
 {% for d in items %}
 <section id="doc-{{d.digest}}">
-{% if not selected %}<label class="check"><input type="checkbox" data-scan="{{d.digest}}"> Markera för läsning</label>
-<output class="warn" style="display:block"></output>{% endif %}
+{% if not selected %}<label class="check"><input type="checkbox" data-scan="{{d.digest}}" {% if d.digest in auto_match and d.type in ['PDF','Bild'] %}data-auto{% endif %}> Markera för läsning</label>
+<output class="warn" style="display:block"></output>
+{% if d.type in ['PDF','Bild'] %}<button type="button" data-match>Hitta matchande post</button>
+<div class="matches" aria-live="polite"></div>{% endif %}{% endif %}
 <div class="tag">{{d.type}} · {{d.provider or 'Ingen handelsplats'}}</div>
 <h2>{{d.name}}</h2>
 <small>{{d.saved}} · {{(d.size/1024)|round(1)}} kB {{'· Importerad' if d.applied}}</small>
@@ -86,7 +91,7 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 {% for e in d.events %}
 <div class="line link"><a href="/?asset={{e.asset}}&year={{e.stamp[:4]}}#affar-{{e.id}}">{{trade(e)}}</a>
 <form method="post">{{auth('unlink',d.digest)}}<input type="hidden" name="event" value="{{e.id}}"><button>Koppla loss</button></form></div>
-{% else %}<p><small>{{'Kontrollera inkorgen eller koppla en journalpost manuellt.' if d.applied else 'Ingen kopplad journalpost.'}}</small></p>{% endfor %}
+{% else %}<p class="unlinked"><small>{{'Kontrollera inkorgen eller koppla en journalpost manuellt.' if d.applied else 'Ingen kopplad journalpost.'}}</small></p>{% endfor %}
 <details><summary>Ändra uppgifter</summary>
 <form method="post">{{auth('edit',d.digest)}}{{metadata(d)}}<button>Spara</button></form>
 <p><small>År och tillgång från importer och kopplade affärer visas också.</small></p>

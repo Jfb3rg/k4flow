@@ -257,3 +257,27 @@ class Archive(TestCase):
                 dropfolder.scan(db, web.DB)
             self.assertEqual(dropfolder.scan(db, web.DB), 1)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM originals").fetchone()[0], 1)
+
+    def test_suggested_link_requires_confirmation_and_fresh_entry(self):
+        self.post("Köp", "1", "100")
+        demo = b"%PDF-1.6"
+        key = archive.fingerprint(demo)
+        self.send(action="upload", original=(BytesIO(demo), "demo.pdf"))
+        self.assertIn("data-auto", self.get().text)
+        hit = dict(id=1, stamp="2024-06-07", asset="BTC", kind="Köp", reason="Datum och belopp")
+        with patch("app.documents.extract", return_value="BTC"), patch(
+            "app.receipt_match.suggest", return_value=[hit]
+        ):
+            result = self.send("/arkiv/tolka", digest=key)
+            suggestion = result.json["matches"][0]
+        self.assertEqual(suggestion["id"], 1)
+        fields = dict(action="suggested", digest=key, event="1", inline="1")
+        self.assertEqual(self.send(**fields, snapshot="old").status_code, 409)
+        with closing(web.connect()) as db:
+            self.assertFalse(archive.linked(db))
+        linked = self.send(**fields, snapshot=suggestion["snapshot"]).json
+        self.assertEqual(linked["linked"], 1)
+        self.assertNotEqual(linked["snapshot"], suggestion["snapshot"])
+        with closing(web.connect()) as db:
+            self.assertEqual(archive.linked(db)[1], {key})
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)

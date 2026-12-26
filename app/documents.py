@@ -107,18 +107,46 @@ def _run(tmp, deadline, *cmd):
         return result.read().decode("utf-8", "replace")
 
 
-def preview_page(data, page):
+class PreviewBusy(ValueError):
+    pass
+
+
+class LargeThumbnail(ValueError):
+    pass
+
+
+def thumbnail(data):
+    from io import BytesIO
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(BytesIO(data), formats=["JPEG", "PNG"]) as image:
+            image.draft("RGB", (240,240))
+            if image.width * image.height > 24000000:
+                raise LargeThumbnail("Bilden är för stor.")
+            image.thumbnail((240, 240))
+            out = BytesIO()
+            rgba = ImageOps.exif_transpose(image).convert("RGBA")
+            background = Image.new("RGB", rgba.size, "white")
+            background.paste(rgba, mask=rgba.getchannel("A"))
+            background.save(out, "JPEG", quality=83)
+            return out.getvalue()
+    except Image.DecompressionBombError as exc:
+        raise ValueError("Bilden är för stor.") from exc
+
+
+def preview_page(data, page, small=False):
     """Render one bounded PDF page without executing document content in the browser."""
     if not PREVIEW_LIMIT.acquire(timeout=2):
-        raise ValueError("En annan PDF visas. Försök igen.")
+        raise PreviewBusy("En annan PDF visas. Försök igen.")
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            return _render_page(tmp, data, page)
+            return _render_page(tmp, data, page, small)
     finally:
         PREVIEW_LIMIT.release()
 
 
-def _render_page(tmp, data, page):
+def _render_page(tmp, data, page, small):
     src = Path(tmp) / "input.pdf"
     src.write_bytes(data)
     deadline = time.monotonic() + 12
@@ -127,7 +155,7 @@ def _render_page(tmp, data, page):
         count = re.search(r"^Pages:\s+(\d+)", info, re.M)
         if not count or not 1 <= page <= int(count[1]):
             raise ValueError("Ogiltig sida.")
-        _run(tmp, deadline, "pdftoppm", "-singlefile", "-scale-to", "1800", "-png",
+        _run(tmp, deadline, "pdftoppm", "-singlefile", "-scale-to", "240" if small else "1800", "-png",
              "-f", str(page), "-l", str(page), str(src), "page")
         return (Path(tmp) / "page.png").read_bytes(), int(count[1])
     except subprocess.SubprocessError as exc:

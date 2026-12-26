@@ -114,3 +114,23 @@ class Reports(TestCase):
             self.assertEqual(table("Kurser")[1][3:5], ["EUR", ""])
             self.assertEqual(table("Egna överföringar")[1][4:], ["", "0,00100000"])
             self.assertEqual(len(table("Avgifter")), 2)
+
+    def test_complete_year_includes_register_status_and_only_scoped_files(self):
+        self.post("Köp", "1", "120")
+        self.post("Köp", "2", "123", asset="SOL")
+        self.post("Köp", "3", "100", stamp="2023-01-03T11:00")
+        with closing(web.connect()) as db, db:
+            for index in range(1,4):
+                key, _ = archive.save(db, "a\u030ar.csv", str(index).encode())
+                archive.link(db, key, "event", index)
+        with ZipFile(BytesIO(self.download("annual"))) as z:
+            names = [name for name in z.namelist() if name.startswith("Underlag/")]
+            self.assertEqual(sorted(z.read(n) for n in names), [b"1", b"2"])
+            self.assertTrue(all(n.endswith("år.csv") for n in names))
+            for n in ["Originalregister","Granskning","Avgifter","K4-utkast"]:
+                self.assertIn(f"CSV/{n}.csv", z.namelist())
+            self.assertEqual(z.read("CSV/Granskning.csv").count(b"Ej verifierad"), 2)
+            self.assertEqual(len(z.read("CSV/Originalregister.csv").splitlines()), 3)
+            self.assertFalse(any(n.startswith("K4-D-") for n in z.namelist()))
+        with ZipFile(BytesIO(self.download("annual", self.url + "&asset=SOL"))) as z:
+            self.assertEqual([z.read(n) for n in z.namelist() if n.startswith("Underlag/")], [b"2"])

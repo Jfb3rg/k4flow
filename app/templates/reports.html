@@ -27,6 +27,13 @@
 <span><small>Resultat</small><b class="{{'loss' if d.result<0 else 'ok' if d.result}}">{{d.result|fmt(2)}} kr</b></span>
 </div>{% endfor %}
 </section>
+<section id="annual">
+<h2>Komplett årsunderlag · {{year}} · {{asset or 'BTC + SOL'}}</h2>
+<p>Journal, avgifter, K4-beräkningar, årsrapport, granskningsstatus och {{docs|length}} original med filregister.
+{% if not mark.done %}K4 ingår som utkast. Separat K4-PDF ingår efter klarmarkering.{% endif %}</p>
+<p><small>Okrypterad ZIP. Hela originalen följer med och kan innehålla andra år och tillgångar.</small></p>
+<form method="post">{{auth()}}<button class="primary" name="format" value="annual">Hämta komplett årsunderlag (ZIP)</button></form>
+</section>
 <div class="grid">
 <section class="package">
 <small>ZIP · {{asset or 'BTC + SOL'}}</small>
