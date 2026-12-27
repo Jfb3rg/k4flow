@@ -7,8 +7,8 @@
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
-<nav><a href="/?year={{year}}">Journal</a><a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}" aria-current="true">Deklaration</a><a href="/rapporter?year={{year}}">Rapporter</a><a href="/granskning?year={{year}}">Granskning</a><a href="/arkiv">Dokumentarkiv</a>
-<form class="push"><label>Inkomstår <select aria-label="Inkomstår" name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option value="{{y}}" {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label><noscript><button>Visa</button></noscript></form></nav>
+{% include 'main_nav.html' %}
+<div class="line" style="margin-bottom:14px"><form class="push"><label>Inkomstår <select aria-label="Inkomstår" name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option value="{{y}}" {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label><noscript><button>Visa</button></noscript></form></div>
 {% set mark=year_states[year] %}
 {% set flags=checklist|selectattr('attention')|list|length %}
 {% set total=estimates['BTC + SOL'] %}

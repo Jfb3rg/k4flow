@@ -1,0 +1,27 @@
+{% macro attachments(r, mark, origin, count, token) %}
+<div class="attachments">
+<div class="attachment-heading">
+<b>Bilder och PDF-kvitton · {{count}}</b>
+<a href="/arkiv?event={{r.id}}&pick=1{{'&via=review' if origin=='review'}}">Välj från arkivet</a>
+</div>
+<form method="post" action="/arkiv?event={{r.id}}{{'&via=review' if origin=='review'}}" enctype="multipart/form-data">
+<input type="hidden" name="token" value="{{token}}">
+<input type="hidden" name="action" value="upload">
+<input type="hidden" name="event" value="{{r.id}}">
+<input type="hidden" name="snapshot" value="{{mark.key}}">
+<input type="hidden" name="journal" value="{{origin}}">
+<input type="hidden" name="docyear" value="{{r.stamp[:4]}}">
+<input type="hidden" name="docasset" value="{{r.asset}}">
+<label class="primary">＋ Ladda upp bilder eller PDF
+<input type="file" name="original" required multiple accept=".pdf,.jpg,.jpeg,.png" aria-describedby="hint-{{r.id}}"></label>
+<small id="hint-{{r.id}}">JPG, PNG eller PDF · högst 20 filer och 8 MB totalt</small>
+<div class="selection">
+<b>{{r.stamp[:10]}} · {{r.kind}} {{r.asset}} · {{r.sek|fmt(2)}} kr · #{{r.id}}</b>
+<output aria-live="polite"></output>
+{% if mark.verified %}<p class="warn">Nya underlag gör att du behöver verifiera den här posten igen.</p>{% endif %}
+<button type="submit" class="primary">Spara och koppla</button>
+<button type="reset">Avbryt</button>
+</div>
+</form>
+</div>
+{% endmacro %}

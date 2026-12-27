@@ -98,7 +98,9 @@ function openInboxItem() {
   if (!/^#(post-[a-f0-9]{64}|affar-[0-9]+|excel-import)$/.test(location.hash)) return
   const item = document.getElementById(location.hash.slice(1))
   if (!item) return
-  if (item.closest('#watch')) document.getElementById('watch').open = true
+  for (let parent = item.parentElement.closest('details'); parent; parent = parent.parentElement.closest('details')) {
+    parent.open = true
+  }
   item.open = true
   item.scrollIntoView()
 }

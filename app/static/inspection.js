@@ -29,6 +29,7 @@
     const year = panel.dataset.year || new URLSearchParams(location.search).get('year');
     link.href = start ? location.pathname + location.search :
       '/granskning' + (year ? '?year=' + encodeURIComponent(year) : '');
+    if (!start && panel.dataset.event) link.href += '#post-' + panel.dataset.event;
     link.textContent = failed ? 'Visa resultat och försök igen' : 'Visa resultat';
     output.append(link);
   }
@@ -36,7 +37,10 @@
   stop?.addEventListener('click',() => { paused = true; });
   if (panel.hasAttribute('data-auto')) { run(); return; }
   const filter = document.querySelector('#focus-only');
+  const filterKey = 'review-only-' + new URLSearchParams(location.search).get('year');
+  try { filter.checked = sessionStorage.getItem(filterKey) === '1'; } catch {}
   function filterRows() {
+    try { sessionStorage.setItem(filterKey, filter.checked ? '1' : '0'); } catch {}
     document.querySelectorAll('details.case').forEach(row => {
       row.hidden = filter.checked && row.dataset.review === '0';
     });

@@ -139,3 +139,26 @@ class Inspection(TestCase):
         self.assertIn("Koppla till 2024-06-07",pick)
         self.assertIn("100 kr · #1",pick)
         self.assertIn("data-thumb=",pick)
+
+    def test_receipt_form_and_return_to_same_review(self):
+        from app import verification
+        self.post("Köp","1","100")
+        self.post("Köp","2","200")
+        with closing(web.connect()) as db:
+            snapshot = verification.states(db)[1]["key"]
+        for url in ("/?year=2024&asset=BTC", "/granskning?year=2024"):
+            page = self.get(url).text
+            self.assertEqual(page.count("Ladda upp bilder eller PDF"), 2)
+            self.assertIn('name="snapshot" value="'+snapshot+'"',page)
+        path = "/arkiv?event=1&via=review"
+        pick = self.get(path+"&pick=1").text
+        self.assertIn('/granskning?year=2024#post-1">← Tillbaka',pick)
+        self.assertIn('name="via" value="review"',pick)
+        with Path("app/static/ikon.png").open("rb") as f:
+            saved = self.send(path,action="upload",journal="review",event="1",
+                              snapshot=snapshot,original=(f,"kvitto.png"))
+        self.assertEqual(saved.location,"/granskning?year=2024#post-1")
+        html = self.get(saved.location).text
+        self.assertIn("kvitto.png",html)
+        self.assertIn("Bilder och PDF-kvitton · 1",html)
+        self.assertNotIn("kvitto.png",self.get("/arkiv?event=2").text)

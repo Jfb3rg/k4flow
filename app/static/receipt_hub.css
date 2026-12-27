@@ -1,0 +1,29 @@
+main{padding-bottom:64px}
+main h1{font-size:clamp(24px,4vw,32px);letter-spacing:-.03em}
+main h1 small{font-weight:500;letter-spacing:normal}
+#drop{text-align:center;border:2px dashed var(--edge);margin:18px 0 28px;padding:28px 14px}
+#drop svg{color:var(--gold);margin-bottom:5px}
+#drop.drag{border-color:var(--gold)}
+main p{color:var(--dim);margin:6px 0 16px}
+main small,main output{display:block}
+#drop small,#drop output:not(:empty){margin-top:12px}
+#drop progress{margin:18px auto 0;width:min(90%,420px);accent-color:var(--ok)}
+main button{min-height:44px}
+main button:disabled{opacity:.6;cursor:wait}
+#choose{padding:12px 22px}
+#choose:hover{color:var(--ink,#111927);filter:brightness(1.07)}
+main article{display:grid;grid-template-columns:96px minmax(0,1fr);gap:18px;align-items:start;padding:16px;background:var(--panel);border-radius:14px;border:1px solid var(--edge);margin:10px 0;overflow-wrap:anywhere}
+.photo{padding:3px;background:var(--bg)}
+.photo img{display:block;width:100%;height:112px;object-fit:contain}
+main summary{display:flex;align-items:center;justify-content:space-between;font-weight:600;min-height:44px}
+main article details{padding:0;margin:6px 0 0}
+main article p{margin:6px 0}
+main article small{margin-top:5px}
+main select{display:block;width:100%;min-width:0}
+.entry{display:inline-block;padding:6px 0;border:none;text-decoration:underline}
+#errors{color:var(--hot);overflow-wrap:anywhere}
+#automatic>summary{font-size:18px}
+@media(max-width:600px){main article{grid-template-columns:60px minmax(0,1fr);gap:10px;padding:10px}.photo img{height:80px}}
+#errors:empty{display:none}
+#errors p{color:inherit}
+@media(max-width:600px){#drop{padding:16px 10px;margin:12px 0 18px}#drop svg{width:26px;height:26px}#drop h2{font-size:17px}#drop p{margin-bottom:10px;font-size:14px}}

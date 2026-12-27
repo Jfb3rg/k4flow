@@ -22,8 +22,9 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 .matches form{margin:6px 0 16px}
 </style>
 <body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
-<a class="push" href="/?asset={{selected.asset if selected else request.args.asset or 'BTC'}}&year={{selected.stamp[:4] if selected else request.args.year or current}}#{{'affar-'~selected.id if selected else 'journal'}}">Journal</a>
-<a href="/granskning?year={{request.args.year or current}}">Granskning</a><a href="/kopior#import-folder">Importmapp</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
+{% set back_year=selected.stamp[:4] if selected else request.args.year or current %}
+<a class="push" href="/?asset={{selected.asset if selected else request.args.asset or 'BTC'}}&year={{back_year}}{% if selected %}&post={{selected.id}}#affar-{{selected.id}}{% else %}#journal{% endif %}">Journal</a>
+<a href="/granskning?year={{back_year}}{% if selected %}#post-{{selected.id}}{% endif %}">Granskning</a><a href="/kopior#import-folder">Importmapp</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
 {% macro auth(action,key='') %}
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="action" value="{{action}}">
 {% if key %}<input type="hidden" name="digest" value="{{key}}">{% endif %}{% endmacro %}
@@ -34,15 +35,19 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 {% endmacro %}
 {% macro trade(e) %}{{e.stamp}} · {{e.asset}} · {{e.kind}} · {{e.sek|fmt(2)}} kr · #{{e.id}}{% endmacro %}
 <main>
+<a style="display:inline-block" href="/underlag?year={{request.args.get('back',type=int) or current}}">← Underlag · Ladda upp och matcha automatiskt</a>
+{% set review=selected and request.args.via=='review' %}
+{% set via='&via=review' if review else '' %}
 <div class="line"><h1>Dokumentarkiv</h1><small>{{total}} dokument · {{(size/1048576)|round(2)|fmt(2)}} MB</small></div>
 {% if notice %}<p role="status" class="ok">{{notice}}</p>{% endif %}
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 {% if selected %}<section class="selected"><h2>Underlag för transaktionen</h2><p>{{trade(selected)}}</p>
-<div class="line"><a href="/?asset={{selected.asset}}&year={{selected.stamp[:4]}}&post={{selected.id}}#affar-{{selected.id}}">Tillbaka till transaktionen</a>
-{% if picking %}<a href="/arkiv?event={{selected.id}}">Visa kopplade underlag</a>
-{% else %}<a href="/arkiv?event={{selected.id}}&pick=1">Välj fler filer från arkivet</a>{% endif %}
+<div class="line">{% if review %}<a class="primary" href="/granskning?year={{selected.stamp[:4]}}#post-{{selected.id}}">← Tillbaka till granskningen · {{selected.stamp[:10]}} · #{{selected.id}}</a>
+{% else %}<a class="primary" href="/?asset={{selected.asset}}&year={{selected.stamp[:4]}}&post={{selected.id}}#affar-{{selected.id}}">Tillbaka till transaktionen</a>{% endif %}
+{% if picking %}<a href="/arkiv?event={{selected.id}}{{via}}">Visa kopplade underlag</a>
+{% else %}<a href="/arkiv?event={{selected.id}}&pick=1{{via}}">Välj fler filer från arkivet</a>{% endif %}
 <a href="/arkiv">Hela dokumentarkivet</a></div></section>{% endif %}
-<section><details {{'open' if not total}}>
+<section><details {{'open' if not total or (selected and not picking)}}>
 <summary>{{'Ladda upp och koppla till ' ~ selected.stamp[:10] ~ ' · #' ~ selected.id if selected else 'Spara original i arkivet'}}</summary>
 <p>Välj upp till 20 filer samtidigt, totalt högst 8 MB. PDF, JPEG, PNG, CSV och XLSX. Bilder och PDF jämförs lokalt med journalen. Tolkade belopp, datum, dokumenttyp, status och referensfingeravtryck sparas för granskning. Du godkänner varje koppling. Ingen affär bokförs här.</p>
 <form method="post" enctype="multipart/form-data">{{auth('upload')}}
@@ -58,13 +63,13 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 {% for e in missing %}<div class="line"><span>{{trade(e)}}</span><a href="/arkiv?event={{e.id}}">Koppla original</a></div>{% endfor %}
 </details>{% endif %}</section>
 {% if not selected or picking %}<section>
-<form method="get">{% if picking %}<input type="hidden" name="pick" value="1">{% endif %}{% if selected %}<input type="hidden" name="event" value="{{selected.id}}">{% endif %}
+<form method="get">{% if review %}<input type="hidden" name="via" value="review">{% endif %}{% if picking %}<input type="hidden" name="pick" value="1">{% endif %}{% if selected %}<input type="hidden" name="event" value="{{selected.id}}">{% endif %}
 <label class="grow">Sök<input type="search" name="q" value="{{request.args.q}}" placeholder="Filnamn eller handelsplats"></label>
 <label>Inkomstår<select name="year"><option value="">Alla år</option>{% for y in range(current,2008,-1) %}<option {{'selected' if request.args.year==y|string}}>{{y}}</option>{% endfor %}</select></label>
 <label>Tillgång<select name="asset"><option value="">Alla</option>{% for c in ['BTC','SOL'] %}<option {{'selected' if request.args.asset==c}}>{{c}}</option>{% endfor %}</select></label>
 <label class="grow">Handelsplats<select name="source"><option value="">Alla</option>{% for name in providers %}<option {{'selected' if request.args.source==name}}>{{name}}</option>{% endfor %}</select></label>
 <label class="check"><input type="checkbox" name="free" {{'checked' if request.args.free}}> Utan journalpost</label>
-<button>Filtrera</button><a href="/arkiv{{'?event=' ~ selected.id if selected}}">Visa alla</a>
+<button>Filtrera</button><a href="/arkiv{{'?event=' ~ selected.id ~ via if selected}}">Visa alla</a>
 </form></section>
 {% endif %}
 {% if picking %}<h2>Välj ett dokument · {{items|length}} tillgängliga</h2><p>Listan visar filer som inte är kopplade till den valda transaktionen. Kontrollera originalet innan du väljer. En ny koppling kräver ny granskning.</p>
@@ -78,7 +83,7 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <output style="display:block" aria-live="polite"></output>
 </section>{% endif %}
 {% if selected and auto_match %}
-<div id="analysis" data-year="{{selected.stamp[:4]}}" data-token="{{token}}" data-queue="{{auto_match|join(',')}}" data-auto><output aria-live="polite"></output></div>
+<div id="analysis" data-event="{{selected.id}}" data-year="{{selected.stamp[:4]}}" data-token="{{token}}" data-queue="{{auto_match|join(',')}}" data-auto><output aria-live="polite"></output></div>
 <script src="/static/inspection.js"></script>{% endif %}
 <div class="docs" data-gallery>
 {% for d in items %}

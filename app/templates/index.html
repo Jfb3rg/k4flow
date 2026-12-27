@@ -19,16 +19,19 @@
 .receipt:hover img{border-color:var(--gold)}
 .progress-card{border:1px solid var(--edge);padding:14px;border-radius:12px;margin:12px 0}
 .progress-card progress{width:100%;height:10px;accent-color:var(--ok)}
+.progress-card summary{display:flex;justify-content:space-between}
 .progress-card .pending{max-height:18rem;overflow:auto}
 .pending a{display:block;padding:10px 0;border-top:1px solid var(--edge)}
-</style><body>
+</style><link rel="stylesheet" href="/static/attachments.css">
+<script defer src="/static/attachments.js"></script>
+{% from 'attachments.html' import attachments %}
+<body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <small class="push"><span>Lokal journal · </span>Testversion {{version}}</small><a href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
-<nav aria-label="Urval">
-<a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}">Deklaration</a><a href="/rapporter?year={{year}}">Rapporter</a><a href="/granskning?year={{year}}">Granskning</a><a href="/arkiv">Dokumentarkiv</a>
-{% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}{{'&scope=year#watch' if request.args.scope=='year' else ''}}">{{coin}}</a>{% endfor %}
-<a href="/revolut">Revolut X</a><a href="/floden?year={{year}}">Plånboksflöden</a><a href="/byten?year={{year}}">Kryptobyten</a><a href="/avstamning?asset={{asset}}&year={{year}}">Saldoavstämning</a><a href="/matchning?asset={{asset}}&year={{year}}">Matchning</a><a href="/planbocker?asset={{asset}}&year={{year}}">Mina plånböcker</a><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
-{% if request.args.scope=="year" %}<input type="hidden" name="scope" value="year">{% endif %}<label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
+{% include 'main_nav.html' %}
+<div class="bar journal-tools">{% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}{{'&scope=year#watch' if request.args.scope=='year' else ''}}">{{coin}}</a>{% endfor %}
+<details class="tools"><summary>Fler verktyg</summary><div class="bar"><a href="/revolut">Revolut X</a><a href="/floden?year={{year}}">Plånboksflöden</a><a href="/byten?year={{year}}">Kryptobyten</a><a href="/avstamning?asset={{asset}}&year={{year}}">Saldoavstämning</a><a href="/matchning?asset={{asset}}&year={{year}}">Matchning</a><a href="/planbocker?asset={{asset}}&year={{year}}">Mina plånböcker</a></div></details><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
+{% if request.args.scope=="year" %}<input type="hidden" name="scope" value="year">{% endif %}<label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></div>
 <main>
 {% if auto_error %}<p role="alert" class="loss">Automatisk säkerhetskopiering misslyckades. Kontrollera vald mapp under Säkerhetskopior.</p>{% endif %}
 {% macro line(label,x,unit='kr',style='') %}<div class="line {{style}}"><span>{{label}}</span><b>{{x|fmt(2 if unit=='kr' else none)}} {{unit}}</b></div>{% endmacro %}
@@ -38,16 +41,6 @@
 <section><small>Genomsnitt per {{asset}}</small><b>{{d.average|fmt(2)}} kr</b><small>Kvarvarande omkostnad {{d.cost|fmt(2)}} kr</small></section>
 <section><small>Resultat {{year}}</small><b class="{{'loss' if d.result<0 else 'ok'}}">{{'+' if d.result>0}}{{d.result|fmt(2)}} kr</b><small>Före skatt · Utkast</small></section>
 </div>
-<details class="overview">
-<summary><b>BTC + SOL · {{year}}</b><span>Resultat {{portfolio.values()|sum(attribute='result')|fmt(2)}} kr</span></summary>
-<div class="scroll"><table>
-<thead><tr><th>Tillgång</th><th>Saldo</th><th>Kvarvarande omkostnad</th><th>Resultat</th></tr></thead>
-<tbody>{% for coin,stats in portfolio.items() %}
-<tr><th>{{coin}}</th><td>{{stats.qty|fmt}}</td><td>{{stats.cost|fmt(2)}} kr</td><td class="{{'loss' if stats.result<0 else 'ok'}}">{{stats.result|fmt(2)}} kr</td></tr>
-{% endfor %}</tbody></table></div>
-<p>Journalens utgående saldo och realiserade resultat. Obekräftade händelser i inkorgen ingår inte.</p>
-</details>
-{% include "year.html" %}
 {% include "watch.html" %}
 {% if session.export_error %}<p role="alert">Den automatiska Excel-kopian kunde inte uppdateras. Kontrollera datavolymen.</p>{% endif %}
 <div class="bar">
@@ -78,14 +71,16 @@
 </form>
 <p><small>Ange totalt betalt vid köp, säljbelopp före eller efter separat nätverksavgift enligt ditt val eller kvarvarande omkostnad i SEK för startsaldo. USD och EUR räknas om med Riksbankens dagskurs eller föregående tillgängliga bankdagskurs om faktiskt SEK saknas. Ange antal exklusive avgift. För egen flytt eller fristående avgift fyller du endast i tid och avgiftsfälten i SEK-läge.</small></p>
 </details>
-<details class="tools"><summary>Importera PDF eller bild</summary>
+<a href="/underlag?year={{year}}">Ladda upp och matcha underlag</a>
+<details class="tools"><summary>Importera transaktioner</summary>
+<details class="tools"><summary>Skapa post från PDF eller bild</summary>
 <p>Ramp · Välj slutkvittot med Transaction completed och Summary. För köp av BTC i kronor söker K4Flow efter ett befintligt köp. Välj Spara originalet för att kunna koppla kvittot.</p>
 <form method="post" action="/dokument" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{token}}">
 <label>Kvitto eller kontoutdrag<input name="file" type="file" required accept=".pdf,.png,.jpg,.jpeg"></label>
 <label style="display:flex;align-items:center;gap:6px"><input style="width:auto" type="checkbox" name="keep_original" value="1"> Spara originalet i arkivet vid läsning, även om jag avbryter importen</label>
 <button class="primary">Läs dokument</button></form>
-<p><small>PDF upp till sex sidor, PNG eller JPEG · högst 8 MB. Svensk och engelsk texttolkning lokalt. Spara flera filer via Dokumentarkiv. Dela upp större skanningar om läsningen tar för lång tid. Kontrollera alltid förslagen mot originalet.</small></p></details>
+<p><small>PDF upp till sex sidor, PNG eller JPEG · högst 8 MB. Svensk och engelsk texttolkning lokalt. Välj Underlag för automatisk matchning mot befintliga poster. Dela upp större skanningar om läsningen tar för lång tid. Kontrollera alltid förslagen mot originalet.</small></p></details>
 <p><a href="/floden?year={{year}}">Importera Safello, QuickBit, Proton Wallet eller Exodus för avstämning →</a></p>
 <details id="excel-import" class="tools"><summary>Importera Excel eller CSV</summary>
 <form method="post" action="/import" enctype="multipart/form-data">
@@ -98,51 +93,19 @@
 {% include "columns.html" %}</form>
 <p><small>Automatisk igenkänning av bland annat Exodus, Revolut, MoonPay och Ramp. Välj Anpassa kolumner för QuickBit, Proton Wallet eller egna tabeller.</small></p>
 <small>Välj hela historiken från Exodus för att jämföra med dagens journal.</small></details>
-<a href="/utkast.xlsx">Ladda ner Excel · Alla år</a></div>
-<div class="grid">
-<section><h2>Saldoavstämning · {{asset}}</h2>
-{{line('Köpt eller mottaget',d.bought,asset)}}{{line('Sålt',d.sold,asset)}}{{line('Avgifter',d.fees,asset)}}{% if d.adjusted %}{{line('Justeringar',d.adjusted,asset)}}{% endif %}{{line('Beräknat saldo',d.qty,asset,'total')}}
-<small>Journal · Bevakade adresser {{inbox.addresses|length}} · Att granska {{inbox.count}}</small>
-{% from 'balance.html' import compare %}
-{{compare(asset, inbox.comparison, 'Bevakade plånböcker')}}
-</section>
-<section><div class="line" style="margin-top:0"><h2>K4 · Avsnitt D</h2><strong class="warn">Utkast {{year+1}}</strong></div>
-{{line('Försäljningspris',d.price)}}{{line('Omkostnadsbelopp',d.basis)}}{{line('Vinst',d.gain,'kr','total ok')}}{{line('Förlust',d.loss,'kr','loss' if d.loss else '')}}
-<small class="warn">Preliminärt · Ej klart för inlämning</small></section>
-</div>
-{% include "tax.html" %}
-{% include "pricebook.html" %}
+<a href="/utkast.xlsx">Ladda ner Excel · Alla år</a></details></div>
 <section id="journal"><div class="line"><h1>Transaktioner · {{year}}</h1><a href="/andra?asset={{asset}}&year={{year}}">Ändra flera · Ändringshistorik</a></div>
-{% set verified=checks.values()|rejectattr('kind','equalto','Justering')|selectattr('verified')|list|length %}
-{% set total=verified+pending|length %}
-<div class="progress-card">
-<a href="/granskning?year={{year}}">Granskningsassistent · {{year}}</a>
-<div class="line"><strong>Granskning · alla år och tillgångar</strong><b>{{verified}} av {{total}} verifierade</b></div>
-<progress aria-label="Verifierade journalposter" value="{{verified}}" max="{{total or 1}}"></progress>
-{% if total < checks|length %}<small>Justeringar granskas separat i historiken.</small>{% endif %}
-
-{% if pending %}
-<details><summary>Återstår att granska · {{pending|length}}</summary>
-<div class="pending">
-{% for row in pending %}{% set state=checks[row.id] %}
-<a href="/?asset={{row.asset}}&year={{state.year}}&post={{row.id}}#affar-{{row.id}}">{{row.stamp[:10]}} · {{row.asset}} · {{row.kind}} #{{row.id}} · {{'Kontrollera konflikt' if state.conflict else 'Granska igen' if state.stale else 'Kontrollera underlag' if originals.get(row.id) else 'Saknar original'}}</a>
-{% endfor %}</div></details>
-{% else %}<small>{{'Alla journalposter verifierade' if total else 'Inga journalposter'}}</small>{% endif %}
-</div>
-<a class="bundle" href="/rapporter?year={{year}}#annual">Komplett årsunderlag · {{year}} · BTC + SOL</a>
-{% if d.entries|map(attribute='id')|select('in', originals)|list %}
-<p><a class="bundle" href="/underlag/{{asset}}/{{year}}.zip">↓ Ladda ner alla underlag · {{asset}} {{year}} (ZIP)</a></p>
-{% endif %}
 {% if session.edit_notice %}<p role="status" class="ok">{{session.pop("edit_notice")}}</p>{% endif %}
 {% for r in d.entries %}
 {% set mark=checks[r.id] %}
-<details id="affar-{{r.id}}" {{'open' if request.args.get('post')|int==r.id}}><summary><small><strong class="journal-number">#{{r.id}}</strong> {{r.stamp}}</small><b>{{r.kind}}{% if fee_lines.get(r.id,[])|selectattr('changed')|list %} <small class="warn">Granska avgift igen</small>{% endif %}{% if mark.verified %} <small class="ok">✓ Verifierad</small>{% elif mark.stale %} <small class="warn">Granska igen</small>{% endif %}{% if comparisons.get(r.id) and comparisons[r.id].warning %} <small class="warn">Kontrollera pris</small>{% endif %}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
-<div class="bar" style="margin-top:12px">
-<a class="bundle" href="/granskning?year={{year}}#post-{{r.id}}">Visa tidslinje och avgifter</a>
 {% set files=originals.get(r.id,[]) %}
-<b class="file-title">Bilder och PDF-kvitton</b>
-{% for key,name in files if name.lower().endswith(('.pdf','.jpg','.jpeg','.png')) %}
-
+{% set media=[] %}
+{% for key,name in files if name.lower().endswith(('.pdf','.jpg','.jpeg','.png')) %}{% set _=media.append((key,name)) %}{% endfor %}
+<details id="affar-{{r.id}}" {{'open' if request.args.get('post')|int==r.id}}><summary><small><strong class="journal-number">#{{r.id}}</strong> {{r.stamp}}</small><b>{{r.kind}}{% if fee_lines.get(r.id,[])|selectattr('changed')|list %} <small class="warn">Granska avgift igen</small>{% endif %}{% if mark.verified %} <small class="ok">✓ Verifierad</small>{% elif mark.stale %} <small class="warn">Granska igen</small>{% endif %}{% if comparisons.get(r.id) and comparisons[r.id].warning %} <small class="warn">Kontrollera pris</small>{% endif %}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}<br><small>Bilder och PDF · {{media|length}}</small></span></summary>
+{% if upload_notice and upload_notice.event==r.id %}<p role="status" class="ok">{{upload_notice.message}}</p>{% endif %}
+<details class="manual-attach"><summary>Lägg till underlag manuellt</summary>{{attachments(r,mark,'yes',media|length,token)}}</details>
+<div class="bar" style="margin-top:12px">
+{% for key,name in media %}
 <a download href="/arkiv/{{key}}" class="receipt" data-preview title="Visa på sidan"><img decoding="async" alt="" data-thumb="/arkiv/{{key}}/visa/1?mini=1"><span>{{name}}</span></a>
 {% else %}<small>Ingen bild eller PDF är kopplad till den här transaktionen.</small>
 {% endfor %}
@@ -152,6 +115,8 @@
 {% if tx %}<div class="file-title">Kopplad händelse · {{tx.time}} · {{tx.label}} · {{tx.atoms_units|abs|fmt}} {{asset}} · Avgift {{tx.fee_units|fmt}} {{asset}}<br><small style="overflow-wrap:anywhere">{{tx.txid}}</small></div>{% endif %}{% endif %}
 <a download href="/arkiv/{{key}}">{{name}}</a>
 {% endfor %}
+</div><div class="bar">
+<a class="bundle" href="/granskning?year={{year}}#post-{{r.id}}">Visa tidslinje och avgifter</a>
 {% if files|length > 1 %}<a class="bundle" href="/underlag/{{asset}}/{{year}}/{{r.id}}.zip">↓ Ladda ner alla för posten (ZIP)</a>{% endif %}
 <a href="/arkiv?event={{r.id}}">{{'Hantera original' if originals.get(r.id) else 'Koppla original'}}</a></div>
 {% set comparison=comparisons.get(r.id) %}
@@ -171,11 +136,56 @@
 <p><a class="primary" style="padding:8px 14px;border-radius:9px" href="/andra?asset={{asset}}&year={{year}}&id={{r.id}}">Redigera</a> · <a href="/andra?asset={{asset}}&year={{year}}&id={{r.id}}#historik">Visa ändringar</a></p>
 {% include "verification.html" %}</details>
 {% else %}<p>Inga registrerade poster för {{asset}} under {{year}}.</p>{% endfor %}
+{% set verified=checks.values()|rejectattr('kind','equalto','Justering')|selectattr('verified')|list|length %}
+{% set total=verified+pending|length %}
+<div class="progress-card">
+
+<div class="line"><strong>Granskning · alla år och tillgångar</strong><b>{{verified}} av {{total}} verifierade</b></div>
+<progress aria-label="Verifierade journalposter" value="{{verified}}" max="{{total or 1}}"></progress>
+{% if total < checks|length %}<small>Justeringar granskas separat i historiken.</small>{% endif %}
+
+{% if pending %}
+<details><summary>Återstår att granska · {{pending|length}}</summary>
+<div class="pending">
+{% for row in pending %}{% set state=checks[row.id] %}
+<a href="/?asset={{row.asset}}&year={{state.year}}&post={{row.id}}#affar-{{row.id}}">{{row.stamp[:10]}} · {{row.asset}} · {{row.kind}} #{{row.id}} · {{'Kontrollera konflikt' if state.conflict else 'Granska igen' if state.stale else 'Kontrollera underlag' if originals.get(row.id) else 'Saknar original'}}</a>
+{% endfor %}</div></details>
+{% else %}<small>{{'Alla journalposter verifierade' if total else 'Inga journalposter'}}</small>{% endif %}
+</div>
+<details class="tools"><summary>Hämta underlag</summary><div class="bar"><a class="bundle" href="/rapporter?year={{year}}#annual">Komplett årsunderlag · {{year}} · BTC + SOL</a>
+{% if d.entries|map(attribute='id')|select('in', originals)|list %}
+<p><a class="bundle" href="/underlag/{{asset}}/{{year}}.zip">↓ Ladda ner alla underlag · {{asset}} {{year}} (ZIP)</a></p>
+{% endif %}
+</div></details>
 </section>
+<h2 style="margin-top:24px">Årsöversikt · {{year}}</h2>
+<details class="overview">
+<summary><b>BTC + SOL · {{year}}</b><span>Resultat {{portfolio.values()|sum(attribute='result')|fmt(2)}} kr</span></summary>
+<div class="scroll"><table>
+<thead><tr><th>Tillgång</th><th>Saldo</th><th>Kvarvarande omkostnad</th><th>Resultat</th></tr></thead>
+<tbody>{% for coin,stats in portfolio.items() %}
+<tr><th>{{coin}}</th><td>{{stats.qty|fmt}}</td><td>{{stats.cost|fmt(2)}} kr</td><td class="{{'loss' if stats.result<0 else 'ok'}}">{{stats.result|fmt(2)}} kr</td></tr>
+{% endfor %}</tbody></table></div>
+<p>Journalens utgående saldo och realiserade resultat. Obekräftade händelser i inkorgen ingår inte.</p>
+</details>
+{% include "year.html" %}
+<div class="grid">
+<section><h2>Saldoavstämning · {{asset}}</h2>
+{{line('Köpt eller mottaget',d.bought,asset)}}{{line('Sålt',d.sold,asset)}}{{line('Avgifter',d.fees,asset)}}{% if d.adjusted %}{{line('Justeringar',d.adjusted,asset)}}{% endif %}{{line('Beräknat saldo',d.qty,asset,'total')}}
+<small>Journal · Bevakade adresser {{inbox.addresses|length}} · Att granska {{inbox.count}}</small>
+{% from 'balance.html' import compare %}
+{{compare(asset, inbox.comparison, 'Bevakade plånböcker')}}
+</section>
+<section><div class="line" style="margin-top:0"><h2>K4 · Avsnitt D</h2><strong class="warn">Utkast {{year+1}}</strong></div>
+{{line('Försäljningspris',d.price)}}{{line('Omkostnadsbelopp',d.basis)}}{{line('Vinst',d.gain,'kr','total ok')}}{{line('Förlust',d.loss,'kr','loss' if d.loss else '')}}
+<small class="warn">Preliminärt · Ej klart för inlämning</small></section>
+</div>
+{% include "tax.html" %}
+{% include "pricebook.html" %}
 </main>
 {% include "viewer.html" %}
 {% if scan_journal %}
-<div id="analysis" data-token="{{token}}" data-queue="{{scan_journal|join(',')}}" data-auto><output aria-live="polite"></output></div>
+<div id="analysis" data-token="{{token}}" data-queue="{{scan_journal|join(',')}}" data-event="{{upload_notice.event if upload_notice}}" data-auto><output aria-live="polite"></output></div>
 <script src="/static/inspection.js"></script>
 {% endif %}
 {% include "mobilebar.html" %}

@@ -1,18 +1,5 @@
 <div class="entry-review">
 {% if mark.stale %}<p class="warn">Underlaget har ändrats. Granska posten och avgifterna igen.</p>{% endif %}
-<details><summary>Lägg till kvitto eller skärmbild</summary>
-<form method="post" action="/arkiv" enctype="multipart/form-data">
-<input type="hidden" name="token" value="{{token}}">
-<input type="hidden" name="action" value="upload">
-<input type="hidden" name="event" value="{{r.id}}">
-<input type="hidden" name="snapshot" value="{{mark.key}}">
-<input type="hidden" name="journal" value="yes">
-<input type="hidden" name="docyear" value="{{year}}">
-<input type="hidden" name="docasset" value="{{asset}}">
-<label>PDF, JPEG eller PNG · totalt högst 8 MB<input type="file" name="original" required multiple accept=".pdf,.jpg,.jpeg,.png"></label>
-<small>Filerna sparas lokalt i arkivet och kopplas till den här posten. Ingen ny affär skapas. Ändrade kopplingar kräver ny granskning.</small>
-<button>Spara och koppla</button>
-</form></details>
 {% if mark.conflict %}<p class="warn">Kontrollera kopplingen i <a href="/?asset={{asset}}&year={{year}}&scope=all#watch">inkorgen</a> innan du verifierar posten.</p>
 {% elif r.kind!='Justering' %}
 <form method="post" action="/granska-post/{{r.id}}">

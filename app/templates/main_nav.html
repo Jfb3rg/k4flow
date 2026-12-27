@@ -1,0 +1,5 @@
+<nav class="main-nav" aria-label="Huvudmeny">
+{% for endpoint,path,label in [('overview','/oversikt','Översikt'),('index','/','Journal'),('receipt_hub','/underlag','Underlag'),('inspection_view','/granskning','Granskning'),('declaration','/deklaration','Deklaration'),('reports_view','/rapporter','Rapporter')] %}
+<a href="{{path}}?year={{year}}{{'&asset='~asset if asset and endpoint in ('index','reports_view') else ''}}{{'#journal' if endpoint=='index'}}" {% if request.endpoint==endpoint %}aria-current="page"{% endif %}>{{label}}</a>
+{% endfor %}
+</nav>

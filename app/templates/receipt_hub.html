@@ -1,0 +1,66 @@
+<!doctype html><html lang="sv">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Underlag · K4Flow</title>
+{% include 'style.html' %}
+<link rel="stylesheet" href="/static/receipt_hub.css">
+<body>
+<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
+<a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
+{% include 'main_nav.html' %}
+<main>
+<div class="line"><h1>Underlag <small>Alla år</small></h1><a href="/arkiv?via=hub&back={{year}}">Dokumentarkiv →</a></div>
+<section id="drop" data-token="{{token}}">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>
+<h2>Släpp bilder och PDF-filer här</h2>
+<p>K4Flow läser filerna lokalt och kopplar säkra träffar till dina transaktioner.</p>
+<button class="primary" id="choose">Välj filer och matcha</button>
+<input type="file" aria-label="Välj bilder och PDF-filer" id="receipts" accept=".jpg,.jpeg,.png,.pdf" multiple hidden>
+<small>JPG, PNG eller PDF · max 8 MB per fil · välj flera köp och betalningar samtidigt</small>
+<progress hidden></progress><output role="status"></output>
+<noscript>Aktivera JavaScript för automatisk matchning.</noscript>
+</section>
+<div id="errors" role="alert"></div>
+{% macro description(e) %}{{e.stamp[:16]}} · {{e.kind}} {{e.asset}} · {{e.sek|fmt(2)}} kr · #{{e.id}}{% endmacro %}
+{% macro card(item,automatic=false) %}
+{% set f=item.file %}
+<article id="receipt-{{f.key}}" {% if not automatic %}data-key="{{f.key}}"{% endif %}>
+<a class="photo" href="/arkiv/{{f.key}}" data-preview download aria-label="Visa {{f.name}}"><img data-thumb="/arkiv/{{f.key}}/visa/1?mini=1" alt=""></a>
+<div><b>{{f.name}}</b>
+{% if f.analyzed %}<small>{{f.provider}} · {{f.role}}{% if f.stamp %} · {{f.stamp}}{% endif %}{% if f.units %} · {{f.units|fmt}} {{f.asset}}{% endif %}{% if f.sek %} · {{f.sek|fmt(2)}} kr{% endif %}</small>{% endif %}
+<p class="{{'ok' if automatic else 'warn'}}">{{item.reason}}</p>
+{% if automatic %}
+{% set e=events[item.hits[0]] %}
+<a class="entry" href="/?year={{e.stamp[:4]}}&asset={{e.asset}}&post={{e.id}}#affar-{{e.id}}">{{description(e)}}</a>
+{% endif %}
+<details><summary>{{'Ångra koppling' if automatic else 'Välj mellan träffarna' if item.hits|length>1 else 'Kontrollera förslaget' if item.hits else 'Välj transaktion själv'}}</summary>
+<form method="post">
+<input type="hidden" name="token" value="{{token}}">
+<input type="hidden" name="digest" value="{{f.key}}">
+<input type="hidden" name="action" value="{{'unlink' if automatic else 'link'}}">
+{% if automatic %}
+<input type="hidden" name="event" value="{{e.id}}"><input type="hidden" name="snapshot" value="{{checks[e.id].key}}">
+{% else %}
+<select name="event" required aria-label="Välj transaktion">
+<option value="">Välj transaktion</option>
+{% for id in item.hits %}<option value="{{id}}" data-key="{{checks[id].key}}">{{description(events[id])}}</option>{% endfor %}
+
+</select><input type="hidden" name="snapshot">
+{% endif %}
+<small>Ändrade underlag kräver ny granskning av den valda posten.</small>
+<button>{{'Koppla loss och behåll filen' if automatic else 'Bekräfta koppling'}}</button>
+</form></details>
+</div></article>
+{% endmacro %}
+<template id="choices"><select><optgroup label="Övriga transaktioner">{% for id,row in events.items() %}<option value="{{id}}" data-key="{{checks[id].key}}">{{description(row)}}</option>{% endfor %}</optgroup></select></template>
+<div class="line" id="results"><h2>Att kontrollera · {{pending|length}}</h2>
+{% if pending %}<button id="rescan">Matcha okopplade filer ({{pending|length}})</button>{% endif %}</div>
+<p>Här hamnar osäkra träffar och förslag för redan verifierade poster. Inga nya affärer skapas.</p>
+<div class="docs" data-gallery>
+{% for item in pending %}{{card(item)}}{% else %}<section>Inga okopplade bilder eller PDF-filer.</section>{% endfor %}
+</div>
+<details id="automatic" {{'open' if done and not pending}}><summary>Automatiskt kopplade · {{done|length}}</summary>
+<div class="docs" data-gallery>{% for item in done %}{{card(item,true)}}{% endfor %}</div></details>
+</main>
+{% include 'viewer.html' %}
+<script src="/static/receipt_hub.js"></script>
+</body></html>

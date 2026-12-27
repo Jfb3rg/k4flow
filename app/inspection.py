@@ -10,7 +10,7 @@ from . import archive, charges, edits, verification
 from .imports import TZ, digest
 
 TABLES = ("doc_facts", "review_log")
-ROLES = ("Bank", "Påfyllning", "Kortbetalning", "Köp", "Mottaget", "Skickat", "Okänd")
+ROLES = ("Bank", "Påfyllning", "Kortbetalning", "Köp", "Sälj", "Mottaget", "Skickat", "Okänd")
 PROVIDERS = ("MoonPay", "Ramp", "Revolut", "Exodus", "Safello", "Bank", "Okänd")
 STATUSES = ("Slutförd", "Pågår", "Avvisad", "Okänd")
 MONEY = ("units", "fee_units", "sek", "fee_sek")

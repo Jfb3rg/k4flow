@@ -187,7 +187,7 @@ def secure():
                 return "För många försök. Vänta en minut.", 429
         if not allowed:
             if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
-                if request.endpoint in ("index","inspection_view","overview","copies","editor","match_history",
+                if request.endpoint in ("index","inspection_view","receipt_hub","overview","copies","editor","match_history",
                                          "revolut","wallet_flows","swaps","reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
                     query = urlencode(list(request.args.items(multi=True)))[:1024]
                     session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
@@ -1092,7 +1092,7 @@ def index():
             year=year,
             current=now.year,
             now=now.strftime("%Y-%m-%dT%H:%M"),
-            originals=archive.event_docs(conn), scan_journal=session.pop("scan_journal",[]),
+            originals=archive.event_docs(conn), upload_notice=session.pop("upload_notice",None), scan_journal=session.pop("scan_journal",[]),
             pending=[r for r in conn.execute("SELECT id,stamp,kind,asset FROM events WHERE NOT cancelled AND kind!='Justering' ORDER BY instant DESC,id DESC")
                      if not checks[r["id"]]["verified"]],
             checks=checks, receipt_types=verification.RECEIPTS, fee_lines=fee_lines,
@@ -1380,6 +1380,8 @@ def archive_view():
                             raise ValueError("Välj 1–20 filer.")
                         if request.form.get("journal"):
                             target=request.form.get("event",type=int)
+                            if "event" in request.args and request.args.get("event",type=int) != target:
+                                raise ValueError(verification.STALE)
                             check=verification.states(db).get(target)
                             if not check or request.form.get("snapshot")!=check["key"]:
                                 raise ValueError(verification.STALE)
@@ -1431,11 +1433,14 @@ def archive_view():
                 if request.form.get("action")=="upload" and not request.form.get("journal"):
                     session["match_uploads"] = sorted(images)
                 if request.form.get("journal") and request.form["action"]=="upload":
-                    session["edit_notice"]=message
+                    session["upload_notice"] = dict(event=target, message=message)
+                    if request.form["journal"] == "review":
+                        return redirect(url_for("inspection_view",year=check["year"],_anchor=f"post-{target}"),303)
                     session["scan_journal"]=sorted(images)
                     return redirect(url_for("index",asset=check["asset"],year=check["year"],post=target,_anchor=f"affar-{target}"),303)
                 session["archive_notice"] = message
-                return redirect(url_for("archive_view",event=request.args.get("event",type=int)),303)
+                return redirect(url_for("archive_view",event=request.args.get("event",type=int),
+                                        via="review" if request.args.get("via")=="review" else None),303)
             except (ValueError,KeyError,OSError,sqlite3.Error) as exc:
                 error = str(exc) if isinstance(exc,ValueError) else archive.ERROR
                 if request.form.get("action") == "suggested" and request.form.get("inline"):
@@ -1542,6 +1547,72 @@ def keep_original(name,data,key):
     return key
 
 
+@app.get("/underlag")
+def receipt_hub():
+    from .receipt_queue import Queue, AUTO
+    year = selected_year()
+    with closing(connect()) as db:
+        db.execute("BEGIN")
+        queue = Queue(db)
+        events = {r["id"]: dict(r) for r in db.execute(
+            "SELECT id,stamp,asset,kind,sek FROM events WHERE NOT cancelled ORDER BY instant DESC,id DESC")}
+        linked = {k: (event, label) for k, event, label in db.execute(
+            "SELECT digest,event,label FROM review_log WHERE label LIKE ? ORDER BY id", (AUTO+"%",))}
+        pending, done = [], []
+        for key, f in queue.files.items():
+            if not f["preview"]:
+                continue
+            if queue.links[key]:
+                if key in linked and linked[key][0] in queue.links[key]:
+                    event, label = linked[key]
+                    done.append(dict(file=f, reason=label, hits=[event]))
+                continue
+            hits, reason, safe = queue.evaluate(key)
+            pending.append(dict(file=f, reason="Kontrollera mot originalet" if safe else reason, hits=hits))
+        pending.sort(key=lambda i: not i["hits"])
+        return render_template("receipt_hub.html", year=year, events=events, checks=queue.checks,
+                               pending=pending, done=done, token=session.setdefault("token",secrets.token_hex(24)))
+
+
+@app.post("/underlag")
+def receipt_action():
+    from .receipt_queue import AUTO
+    year = selected_year()
+    try:
+        with closing(connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            action = request.form.get("action")
+            if action == "upload":
+                f = request.files["original"]
+                if not f.filename or not f.filename.lower().endswith(archive.IMAGE):
+                    raise ValueError("Välj JPG, PNG eller PDF.")
+                data = f.read()
+                if len(data) > 8 * 1024 * 1024:
+                    raise ValueError("Välj högst 8 MB per fil.")
+                key, new = archive.save(db, f.filename, data)
+                return dict(digest=key, new=new)
+            event = request.form.get("event",type=int)
+            key = request.form["digest"]
+            state = verification.states(db).get(event)
+            if not state or request.form.get("snapshot") != state["key"]:
+                raise ValueError(verification.STALE)
+            links = archive.linked(db)
+            if action == "link" and not any(key in keys for keys in links.values()):
+                archive.manage(db,key,dict(action=action,event=event))
+                inspection.record(db,"Förslag godkänt",event,key)
+            elif (action == "unlink" and key in links[event] and
+                  db.execute("SELECT 1 FROM review_log WHERE digest=? AND event=? AND label LIKE ?",
+                             (key,event,AUTO+"%")).fetchone()):
+                archive.manage(db,key,dict(action=action,event=event))
+                inspection.record(db,"Original bortkopplat",event,key)
+            else:
+                raise ValueError("Kopplingen har ändrats. Ladda om sidan.")
+        return redirect(url_for("receipt_hub",year=year,_anchor="results"),303)
+    except (ValueError, KeyError, OSError, sqlite3.Error) as exc:
+        message = str(exc) if isinstance(exc, ValueError) else archive.ERROR
+        return {"error": message}, 409
+
+
 @app.post("/arkiv/tolka")
 def classify_original():
     from . import readers
@@ -1554,6 +1625,8 @@ def classify_original():
         existing = []
         observation = None
         persist = request.form.get("analyze") == "1"
+        central = persist and request.form.get("central") == "1"
+        automatic = None
         if name.lower().endswith(archive.IMAGE):
             from . import receipt_match
             try:
@@ -1582,7 +1655,7 @@ def classify_original():
                         abort(409)
                 db.execute("BEGIN IMMEDIATE" if persist else "BEGIN")
                 existing = sorted(event for event,keys in archive.linked(db).items() if key in keys)
-                if not existing and rows and (not persist or observation["status"] not in ("Avvisad","Pågår")):
+                if not existing and (rows or central) and (not persist or observation["status"] not in ("Avvisad","Pågår")):
                     checks = verification.states(db)
                     for hit in receipt_match.suggest(db,text):
                         event = hit["id"]
@@ -1591,6 +1664,9 @@ def classify_original():
                                                verified=checks[event]["verified"]))
                 if persist:
                     inspection.save(db,key,observation,candidates)
+                    if central and not existing and candidates:
+                        from .receipt_queue import auto_link
+                        automatic = auto_link(db,key,candidates)
             if observation and observation.get("unreadable"):
                 return {"error":"Kontrollera originalet manuellt."},400
             dates = [r["stamp"][:4] for r in rows if r["stamp"]]
@@ -1598,7 +1674,7 @@ def classify_original():
             rows = readers.parse(data,name)
             provider = ", ".join(sorted({r["source"] for r in rows}))[:60]
             dates = [(r.get("month") or datetime.fromtimestamp(r["timestamp"],TZ).date().isoformat())[:4] for r in rows]
-        return dict(analysis={k:v for k,v in (observation or {}).items() if k!="refs"},
+        return dict(automatic=automatic, analysis={k:v for k,v in (observation or {}).items() if k!="refs"},
                     matches=candidates,existing=existing,provider=provider,count=len(rows),years=sorted(set(dates)),
                     assets=sorted({r["asset"] for r in rows if r["asset"]}))
     except (ValueError,TypeError,KeyError,ArithmeticError,OverflowError,OSError,sqlite3.Error):
@@ -2129,7 +2205,8 @@ def inspection_view():
         states = years.states(db,datetime.now(TZ).year)
         periods = {year,datetime.now(TZ).year}
         totals = {}
-        for data in verification.states(db).values():
+        checks = verification.states(db)
+        for data in checks.values():
             y = data["year"]
             periods.add(y)
             counters = totals.setdefault(y,[0,0])
@@ -2138,4 +2215,5 @@ def inspection_view():
                 counters[1] += 1
         return render_template("inspection.html",**view,year=year,periods=sorted(periods,reverse=True),
                                totals=totals,marks=states,log=log,page=page,more=more,
+                               checks=checks,upload_notice=session.pop("upload_notice",None),
                                token=session.setdefault("token",secrets.token_hex(24)))

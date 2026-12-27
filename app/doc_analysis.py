@@ -85,13 +85,15 @@ def analyze(text):
         role = UNKNOWN
     result.update(provider=provider, role=role, status=_status(cells), stamp=_stamp(lines), refs=_refs(cells))
 
+    if role == "Sälj" and result["status"] != "Slutförd":
+        result["role"] = role = UNKNOWN
     if role in CASH_ROLES:
         fee = _fee(amounts)
         sek = _payment(amounts, fee)
     else:
         result.update(asset=asset, units=_text(units), fee_units=_text(fee_units))
         fee, sek = _fee(amounts), None
-        if role == "Köp" or provider != "Exodus" and role == UNKNOWN:
+        if role in ("Köp", "Sälj") or provider != "Exodus" and role == UNKNOWN:
             # Wallets show today's value of a transfer, which is not what was paid.
             value = documents.receipt_value(amounts, "Sälj" if kind == "Sälj" else "Köp")
             sek = value[0] if value and value[1] == "SEK" else None
@@ -174,7 +176,7 @@ def _role(cells, amounts, issuer, kind, asset):
         spent = any(re.match(rf"-\s?(?:{documents.CASH.pattern})", line, re.I) for line in amounts)
         if card or spent and any(CARD_NUMBER.search(cell) for cell in cells):
             return payer, "Kortbetalning"
-    role = {"Köp": "Köp", "Inkommande": "Mottaget", "Utgående": "Skickat"}.get(kind, UNKNOWN)
+    role = {"Köp": "Köp", "Sälj": "Sälj", "Inkommande": "Mottaget", "Utgående": "Skickat"}.get(kind, UNKNOWN)
     if not asset and issuer not in (*SELLERS, "Exodus"):
         role = UNKNOWN  # Bought or sent what?
     return issuer, role
@@ -230,6 +232,9 @@ def _amount_lines(lines, issuer):
         line = re.sub(r"\(?(?<![\d.,])\d+(?:[.,]\d+)?\s*%\)?", "", documents.DATE.sub(" ", line)).strip()
         line = re.sub(r"\bSEK\s*-\s*(?=\d)", "SEK ", line, flags=re.I)
         line = re.sub(r"^fees in total\b", "Total fees", line, flags=re.I)
+        if issuer == "MoonPay":
+            line = re.sub(r"^(Total|Network fee|MoonPay fee|Ecosystem fee) +kr *(?=[0-9])",
+                          r"\1 SEK ", line, flags=re.I)
         if issuer == "Ramp":
             line = re.sub(rf"^for (?={documents.CASH.pattern}$)", "Total paid ", line, flags=re.I)
         if line and not GLUED.search(line):

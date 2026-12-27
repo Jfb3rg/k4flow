@@ -113,3 +113,10 @@ body>.quick-hide{position:fixed;right:12px;bottom:12px;z-index:21;box-shadow:0 2
  body:has(.mobilebar) nav:not(.mobilebar){margin:12px 0}
 }
 </style>
+<style>
+nav.main-nav{display:flex;gap:4px;padding:5px;border:1px solid var(--edge);background:var(--panel);border-radius:14px;margin:16px 0}
+nav.main-nav a{flex:1;text-align:center;min-height:44px;border:0;padding:11px 8px;font-weight:600;color:var(--dim)}
+nav.main-nav a:hover{color:var(--fg);background:var(--bg)}
+nav.main-nav a[aria-current=page]{background:var(--accent,#ffb34e);color:var(--ink,#111927)}
+@media(max-width:750px){nav.main-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}nav.main-nav a{font-size:clamp(12px,3vw,14px);padding:12px 0}}
+</style>
