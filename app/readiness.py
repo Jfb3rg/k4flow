@@ -14,7 +14,7 @@ ENTRY = re.compile(r"(.+) · journalpost (\d+)(?: och (\d+))?")
 REVIEW = "Granska posten mot underlaget och markera den som verifierad."
 
 
-def build(db, year, portfolio, checks, docs):
+def build(db, year, portfolio, checks, docs, *, history=None):
     entries = {e["id"]: e for data in portfolio.values() for e in data["entries"]}
     # Adjustments cannot be verified. They have their own review under Deklaration.
     normal = {i: e for i, e in entries.items() if e["kind"] != "Justering"}
@@ -59,7 +59,7 @@ def build(db, year, portfolio, checks, docs):
     return dict(
         total=len(normal),
         verified=sum(checks[i]["verified"] for i in normal),
-        blockers=blockers(db, year, portfolio, mark),
+        blockers=blockers(db, year, portfolio, mark, history=history),
         done=mark["done"],
         items={i: sorted(found, key=lambda x: x["level"] != "warn") for i, found in items.items()},
     )
@@ -69,9 +69,9 @@ def editor(entry, year, anchor=""):
     return f"/andra?asset={entry['asset']}&year={year}&id={entry['id']}{anchor}"
 
 
-def blockers(db, year, portfolio, mark):
+def blockers(db, year, portfolio, mark, history=None):
     found = [f"{c['asset']} · {c['title']} · {c['detail']}"
-             for c in annual_checks.build(db, year, portfolio) if c["attention"]]
+             for c in annual_checks.build(db, year, portfolio, history=history) if c["attention"]]
     if mark["date"] and not mark["done"]:
         found.append(f"Årsstatus · Underlaget har ändrats sedan {year} klarmarkerades {mark['date']}. "
                      "Granska året igen.")

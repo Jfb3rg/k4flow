@@ -143,12 +143,86 @@ def differences(entry, files, fees):
     return result
 
 
+def comparison_reasons(comparisons, verified):
+    for x in comparisons:
+        if x["status"] == "Avvikelse":
+            yield "Avgiften på kvittot skiljer sig från journalen"
+        elif x["status"] == "Saknar separat avgift" and not verified:
+            yield "Kvittot visar en avgift som kan ingå i totalen"
+
+
+def prior_tasks(db, year, portfolio, checks, docs, files, history):
+    """Expand historical checks and compare older receipts without changing any snapshots."""
+    from . import readiness, ledger
+    older = {}
+    for coin in portfolio:
+        rows = db.execute("SELECT * FROM events WHERE asset=? AND NOT cancelled AND stamp<? ORDER BY instant,id",
+                          (coin, str(year))).fetchall()
+        entries = []
+        for period in sorted({int(r["stamp"][:4]) for r in rows}, reverse=True):
+            entries.extend(ledger.report(rows, period)["entries"])
+        older[coin] = dict(entries=entries)
+    index = {e["id"]: e for data in older.values() for e in data["entries"]}
+    amounts, reasons = defaultdict(dict), defaultdict(list)
+    tasks = defaultdict(list)
+
+    def add(event, title, *_):
+        if title not in reasons[event]:
+            reasons[event].append(title)
+
+    for line in charges.annual(db, older, checks=checks)["lines"]:
+        if "event" in line:
+            event = line["event"]
+            amounts[event][line["currency"]] = line["amount"]
+            readiness.fee(int(line["date"][:4]), index[event], line, add)
+    for coin, period, text in history:
+        match = readiness.ENTRY.fullmatch(text)
+        if match:
+            title, first, second = match.groups()
+            if title == "Uppskattat belopp" and index[int(first)]["kind"] == "Egen flytt" and reasons.get(int(first)):
+                continue
+            if not second:
+                add(int(first), title)
+                continue
+            rows = [index[int(first)], index[int(second)]]
+            text = title
+        else:
+            rows = [e for e in older[coin]["entries"] if e["stamp"][:4] == str(period)
+                    and e["legacy"] and e["kind"] != "Justering" and not checks[e["id"]]["verified"]
+                    and text.startswith("Krypto-K4")]
+        tasks[period].append(dict(title=text, asset=coin, rows=rows))
+    for event, entry in index.items():
+        coin = entry["asset"]
+        if entry["fee"]:
+            amounts[event].setdefault(coin, Decimal(entry["fee"]))
+        attached = [files[k] for k,_ in docs.get(event, [])]
+        comparisons = differences(entry, attached, amounts[event])
+        for reason in comparison_reasons(comparisons, checks[event]["verified"]):
+            add(event, reason)
+        if reasons.get(event):
+            tasks[int(entry["stamp"][:4])].append(dict(title=" · ".join(reasons[event]), asset=coin, rows=[entry]))
+    return dict(sorted(tasks.items(), reverse=True))
+
+
+def unresolved_groups(files, docs):
+    owners = defaultdict(set)
+    for event, links in docs.items():
+        for key, _ in links:
+            owners[key].add(event)
+    for group in groups(files):
+        links = [owners[f["key"]] for f in group["files"]]
+        if len(links[0]) != 1 or any(ids != links[0] for ids in links):
+            yield group
+
+
 def build(db, year, portfolio):
     from . import readiness
     checks = verification.states(db)
     docs = archive.event_docs(db)
     files = observations(db)
-    state = readiness.build(db,year,portfolio,checks,docs)
+    history = []
+    state = readiness.build(db,year,portfolio,checks,docs,history=history)
+    prior = prior_tasks(db, year, portfolio, checks, docs, files, history)
     fee_map = defaultdict(dict)
     for line in charges.annual(db,portfolio,checks=checks)["lines"]:
         if "event" in line:
@@ -207,10 +281,13 @@ def build(db, year, portfolio):
             if not f["asset"] or f["asset"] == card["row"]["asset"]:
                 card["suggestions"].append(dict(file=f, reason=reason))
     for card in cards:
-        card["attention"] = bool(card["issues"] or card["suggestions"] or
-                                 any(x["status"]=="Avvikelse" or
-                                     (x["status"]=="Saknar separat avgift" and not card["verified"])
-                                     for x in card["comparisons"]))
-    return dict(state=state, cards=cards, duplicates=list(groups(files)), files=files,
+        reasons = [i["title"] for i in card["issues"]]
+        if card["suggestions"]:
+            reasons.append("Möjligt underlag att koppla")
+        reasons.extend(comparison_reasons(card["comparisons"], card["verified"]))
+        card["reasons"] = list(dict.fromkeys(reasons))
+        card["attention"] = bool(reasons)
+    return dict(state=state, cards=cards, prior=prior, duplicates=list(unresolved_groups(files, docs)), files=files,
+                unlinked=sum(1 for k,f in files.items() if f["preview"] and k not in linked),
                 unreadable=[f for f in files.values() if f.get("unreadable")],
                 queue=[k for k,f in files.items() if f["preview"] and not f["analyzed"]])

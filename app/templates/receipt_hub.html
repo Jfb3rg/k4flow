@@ -58,7 +58,16 @@
 <div class="docs" data-gallery>
 {% for item in pending %}{{card(item)}}{% else %}<section>Inga okopplade bilder eller PDF-filer.</section>{% endfor %}
 </div>
-<details id="automatic" {{'open' if done and not pending}}><summary>Automatiskt kopplade · {{done|length}}</summary>
+{% if grouped %}
+<section id="by-event"><h2>Bilder och PDF per transaktion · alla år</h2>
+{% for id,e in events.items() if id in grouped %}
+<details id="group-{{id}}" data-gallery><summary>{{description(e)}} · {{grouped[id]|length}} {{'fil' if grouped[id]|length==1 else 'filer'}}</summary>
+<div class="strip">{% for f in grouped[id]|sort(attribute='name') %}
+<a class="photo" href="/arkiv/{{f.key}}" download data-preview><img data-thumb="/arkiv/{{f.key}}/visa/1?mini=1" alt="">{{f.name}}</a>
+{% endfor %}</div>
+<a class="entry" href="/granskning?year={{e.stamp[:4]}}#post-{{id}}">Visa tidslinje och avgifter</a>
+</details>{% endfor %}</section>{% endif %}
+<details id="automatic"><summary>Automatiskt kopplade · {{done|length}}</summary>
 <div class="docs" data-gallery>{% for item in done %}{{card(item,true)}}{% endfor %}</div></details>
 </main>
 {% include 'viewer.html' %}

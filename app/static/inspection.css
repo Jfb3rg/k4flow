@@ -38,3 +38,5 @@ main .original,main .advice .original{display:flex;align-items:center;gap:14px;m
   .jump{display:flex;position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--edge);margin:0 -3.5vw;padding:4px 4vw calc(4px + env(safe-area-inset-bottom));justify-content:space-between;z-index:3}
   html{scroll-padding-bottom:72px}
 }
+#tasks .task{display:block;padding:10px 0 4px;line-height:1.55}
+#tasks small,.case summary small{line-height:1.5}

@@ -21,6 +21,42 @@ class Inspection(TestCase):
         groups = list(inspection.groups(files))
         self.assertEqual([[f["key"] for f in g["files"]] for g in groups], [["0","1"]])
 
+    def test_prior_receipts_and_estimates(self):
+        self.post("Köp", "1", "100")
+        self.post("Egen flytt", "", "", "2024-07-01T10:00", fee="0.001", fee_value="4")
+        key = self.add("receipt.png", Path("app/static/ikon.png").read_bytes(), 1)
+        with closing(web.connect()) as db, db:
+            db.execute("UPDATE events SET source='Test · uppskattning' WHERE id=2")
+            db.execute("INSERT INTO cash_charges VALUES(1,'Handelsavgift','9','SEK')")
+            inspection.save(db, key, self.receipt, [])
+            before = list(db.iterdump())
+        html = self.get("/granskning?year=2025").text
+        self.assertIn("2024 · 2 att gå igenom", html)
+        self.assertIn("Tillbaka till 2025", self.get("/granskning?year=2024&origin=2025").text)
+        self.assertEqual(html.count("Uppskattad avgift"), 1)
+        self.assertIn("Avgiften på kvittot skiljer sig", html)
+        for event in (1, 2):
+            self.assertIn(f"/granskning?year=2024&amp;origin=2025#post-{event}", html)
+        with closing(web.connect()) as db:
+            self.assertEqual(before, list(db.iterdump()))
+
+    def test_gallery_separates_same_time_and_amount(self):
+        for _ in range(2):
+            self.post("Köp", "1", "100")
+        image = Path("app/static/ikon.png").read_bytes()
+        keys = [self.add(f"pic{i}.png", image + bytes([i]), event) for i,event in enumerate((1,1,2))]
+        with closing(web.connect()) as db, db:
+            for k in keys[:2]:
+                inspection.save(db, k, self.receipt, [])
+        html = self.get("/underlag").text
+        for event, count in [(1,2),(2,1)]:
+            group = html.split(f'id="group-{event}"')[1].split('</details>')[0]
+            self.assertEqual(group.count('data-preview'), count)
+        self.assertNotIn('id="duplicates"', self.get("/granskning?year=2024").text)
+        with closing(web.connect()) as db, db:
+            inspection.save(db, keys[2], self.receipt, [])
+        self.assertIn('id="duplicates"', self.get("/granskning?year=2024").text)
+
     def test_chain(self):
         self.post("Köp","1","100")
         keys = [self.add(str(i)+".csv",str(i).encode(),1) for i in range(3)]

@@ -1558,11 +1558,14 @@ def receipt_hub():
             "SELECT id,stamp,asset,kind,sek FROM events WHERE NOT cancelled ORDER BY instant DESC,id DESC")}
         linked = {k: (event, label) for k, event, label in db.execute(
             "SELECT digest,event,label FROM review_log WHERE label LIKE ? ORDER BY id", (AUTO+"%",))}
+        grouped = {}
         pending, done = [], []
         for key, f in queue.files.items():
             if not f["preview"]:
                 continue
             if queue.links[key]:
+                for event in queue.links[key]:
+                    grouped.setdefault(event, []).append(f)
                 if key in linked and linked[key][0] in queue.links[key]:
                     event, label = linked[key]
                     done.append(dict(file=f, reason=label, hits=[event]))
@@ -1571,7 +1574,7 @@ def receipt_hub():
             pending.append(dict(file=f, reason="Kontrollera mot originalet" if safe else reason, hits=hits))
         pending.sort(key=lambda i: not i["hits"])
         return render_template("receipt_hub.html", year=year, events=events, checks=queue.checks,
-                               pending=pending, done=done, token=session.setdefault("token",secrets.token_hex(24)))
+                               grouped=grouped, pending=pending, done=done, token=session.setdefault("token",secrets.token_hex(24)))
 
 
 @app.post("/underlag")
@@ -2213,7 +2216,9 @@ def inspection_view():
             if data["kind"]!="Justering":
                 counters[0] += int(data["verified"])
                 counters[1] += 1
+        origin = request.args.get("origin", 0, type=int)
         return render_template("inspection.html",**view,year=year,periods=sorted(periods,reverse=True),
+                               origin=origin if year < origin <= datetime.now(TZ).year else None,
                                totals=totals,marks=states,log=log,page=page,more=more,
                                checks=checks,upload_notice=session.pop("upload_notice",None),
                                token=session.setdefault("token",secrets.token_hex(24)))
