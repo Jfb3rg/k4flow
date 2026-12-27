@@ -12,18 +12,6 @@
 .entry-review small,.entry-review label{display:block;margin:8px 0}
 .bundle{display:inline-block;padding:9px 13px;border:1px solid var(--edge);border-radius:9px;text-decoration:none}
 #journal .bar a{overflow-wrap:anywhere;max-width:100%}
-#viewer{background:var(--panel);color:var(--fg);border:1px solid var(--edge);border-radius:16px;padding:12px;width:min(96vw,960px);height:92dvh}
-#viewer[open]{display:flex;flex-direction:column;gap:10px}
-#viewer::backdrop{background:#000b}
-#viewer .bar{margin:0;gap:8px}
-#viewer strong{flex:1;overflow-wrap:anywhere}
-#viewer figure{flex:1;min-height:0;overflow:auto;background:var(--bg);margin:0;text-align:center;border-radius:8px}
-#viewer img{width:100%;height:100%;object-fit:contain;cursor:zoom-in}
-#viewer img.large{width:180%;height:auto;max-width:none;cursor:zoom-out}
-#viewer #file-nav{justify-content:center}
-#viewer #file-title{max-height:4.5em;overflow:auto}
-#viewer figure{touch-action:pan-y pinch-zoom}
-#viewer figure:has(.large){touch-action:auto}
 #journal .receipt{display:flex;flex-direction:column;gap:6px;max-width:132px;font-size:13px}
 .receipt img{width:128px;height:104px;object-fit:contain;background:var(--bg);border:1px solid var(--edge);border-radius:8px}
 .receipt:hover img{border-color:var(--gold)}
@@ -31,13 +19,11 @@
 .progress-card progress{width:100%;height:10px;accent-color:var(--ok)}
 .progress-card .pending{max-height:18rem;overflow:auto}
 .pending a{display:block;padding:10px 0;border-top:1px solid var(--edge)}
-#viewer [hidden]{display:none}
-body:has(#viewer[open]){overflow:hidden}
 </style><body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <small class="push"><span>Lokal journal · </span>Testversion {{version}}</small><a href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
 <nav aria-label="Urval">
-<a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}">Deklaration</a><a href="/rapporter?year={{year}}">Rapporter</a><a href="/arkiv">Dokumentarkiv</a>
+<a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}">Deklaration</a><a href="/rapporter?year={{year}}">Rapporter</a><a href="/granskning?year={{year}}">Granskning</a><a href="/arkiv">Dokumentarkiv</a>
 {% for coin in ['BTC','SOL'] %}<a aria-current="{{'true' if coin==asset else 'false'}}" href="/?asset={{coin}}&year={{year}}{{'&scope=year#watch' if request.args.scope=='year' else ''}}">{{coin}}</a>{% endfor %}
 <a href="/revolut">Revolut X</a><a href="/floden?year={{year}}">Plånboksflöden</a><a href="/byten?year={{year}}">Kryptobyten</a><a href="/avstamning?asset={{asset}}&year={{year}}">Saldoavstämning</a><a href="/matchning?asset={{asset}}&year={{year}}">Matchning</a><a href="/planbocker?asset={{asset}}&year={{year}}">Mina plånböcker</a><form class="push" method="get"><input type="hidden" name="asset" value="{{asset}}">
 {% if request.args.scope=="year" %}<input type="hidden" name="scope" value="year">{% endif %}<label>Inkomstår<select name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option {{'selected' if year==y}} value="{{y}}">{{y}}{{" ✓" if year_states[y].done else " · Granska igen" if year_states[y].date}}</option>{% endfor %}</select></label></form></nav>
@@ -128,6 +114,7 @@ body:has(#viewer[open]){overflow:hidden}
 {% set verified=checks.values()|rejectattr('kind','equalto','Justering')|selectattr('verified')|list|length %}
 {% set total=verified+pending|length %}
 <div class="progress-card">
+<a href="/granskning?year={{year}}">Granskningsassistent · {{year}}</a>
 <div class="line"><strong>Granskning · alla år och tillgångar</strong><b>{{verified}} av {{total}} verifierade</b></div>
 <progress aria-label="Verifierade journalposter" value="{{verified}}" max="{{total or 1}}"></progress>
 {% if total < checks|length %}<small>Justeringar granskas separat i historiken.</small>{% endif %}
@@ -149,6 +136,7 @@ body:has(#viewer[open]){overflow:hidden}
 {% set mark=checks[r.id] %}
 <details id="affar-{{r.id}}" {{'open' if request.args.get('post')|int==r.id}}><summary><small>{{r.stamp}}</small><b>{{r.kind}}{% if fee_lines.get(r.id,[])|selectattr('changed')|list %} <small class="warn">Granska avgift igen</small>{% endif %}{% if mark.verified %} <small class="ok">✓ Verifierad</small>{% elif mark.stale %} <small class="warn">Granska igen</small>{% endif %}{% if comparisons.get(r.id) and comparisons[r.id].warning %} <small class="warn">Kontrollera pris</small>{% endif %}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
 <div class="bar" style="margin-top:12px">
+<a class="bundle" href="/granskning?year={{year}}#post-{{r.id}}">Visa tidslinje och avgifter</a>
 {% set files=originals.get(r.id,[]) %}
 {% for key,name in files %}
 {% if name.lower().endswith(('.pdf','.jpg','.jpeg','.png')) %}
@@ -176,19 +164,11 @@ body:has(#viewer[open]){overflow:hidden}
 {% else %}<p>Inga registrerade poster för {{asset}} under {{year}}.</p>{% endfor %}
 </section>
 </main>
-<dialog id="viewer" aria-labelledby="file-title">
-<div class="bar"><strong id="file-title"></strong><button type="button" autofocus>Stäng ×</button></div>
-<div class="bar" id="file-nav" hidden><button type="button" aria-label="Föregående fil">←</button><span aria-live="polite"></span><button type="button" aria-label="Nästa fil">→</button></div>
-<figure><p role="status"></p><button id="retry" type="button" hidden>Försök igen</button><img hidden alt="Förhandsvisning av underlag"></figure>
-<div class="bar">
-<button type="button" id="prev-page" hidden>Föregående</button>
-<span id="page-count" aria-live="polite"></span>
-<button type="button" id="next-page" hidden>Nästa</button>
-<button type="button" id="zoom" hidden>Förstora</button>
-<a class="push" download>Ladda ner original</a>
-</div>
-</dialog>
-<script src="/static/viewer.js"></script>
+{% include "viewer.html" %}
+{% if scan_journal %}
+<div id="analysis" data-token="{{token}}" data-queue="{{scan_journal|join(',')}}" data-auto><output aria-live="polite"></output></div>
+<script src="/static/inspection.js"></script>
+{% endif %}
 {% include "mobilebar.html" %}
 <footer>K4Flow · Testversion med lokal lagring · Kontrollera alltid underlaget</footer>
 <script src="/static/columns.js"></script>

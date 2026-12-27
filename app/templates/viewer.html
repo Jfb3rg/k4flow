@@ -1,0 +1,35 @@
+<style>
+#viewer{background:var(--panel);color:var(--fg);border:1px solid var(--edge);border-radius:16px;padding:12px;width:min(96vw,960px);height:92dvh}
+#viewer[open]{display:flex;flex-direction:column;gap:10px}
+#viewer::backdrop{background:#000b}
+#viewer .bar{margin:0;gap:8px}
+#viewer strong{flex:1;overflow-wrap:anywhere}
+#viewer figure{flex:1;min-height:0;overflow:auto;background:var(--bg);margin:0;text-align:center;border-radius:8px}
+#viewer img{width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+#viewer img.large{width:180%;height:auto;max-width:none;cursor:zoom-out}
+#viewer #file-nav{justify-content:center}
+#viewer #file-title{max-height:4.5em;overflow:auto}
+#viewer figure{touch-action:pan-y pinch-zoom}
+#viewer figure:has(.large){touch-action:auto}
+#viewer [hidden]{display:none}
+body:has(#viewer[open]){overflow:hidden}
+@media(max-width:760px){
+ #viewer{height:100dvh;width:100vw;max-width:none;max-height:none;border:0;border-radius:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+ #viewer .bar{gap:4px}#viewer button,#viewer a{min-height:44px}
+ #viewer #file-title{font-size:14px;max-height:3em}
+ #viewer #file-nav{gap:18px}#file-nav button{min-width:50px}
+}
+</style>
+<dialog id="viewer" aria-labelledby="file-title">
+<div class="bar"><strong id="file-title"></strong><button type="button" autofocus>Stäng ×</button></div>
+<div class="bar" id="file-nav" hidden><button type="button" aria-label="Föregående fil">←</button><span aria-live="polite"></span><button type="button" aria-label="Nästa fil">→</button></div>
+<figure><p role="status"></p><button id="retry" type="button" hidden>Försök igen</button><img hidden alt="Förhandsvisning av underlag"></figure>
+<div class="bar">
+<button type="button" id="prev-page" hidden>Föregående</button>
+<span id="page-count" aria-live="polite"></span>
+<button type="button" id="next-page" hidden>Nästa</button>
+<button type="button" id="zoom" hidden>Förstora</button>
+<a class="push" download>Ladda ner original</a>
+</div>
+</dialog>
+<script src="/static/viewer.js"></script>

@@ -180,3 +180,7 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 ## 0.23.10 – Kvittokopplingar
 
 [Befintliga kopplingar och äldre Ramp-kvitton](release-notes/0.23.10.md).
+
+## 0.24.0 – Granskning
+
+[Lokal dokumentanalys, betalningskedjor, dubbletter, avgiftskontroll, saknade underlag, tidslinje, granskningsassistent, årskontroller, mobilvy och händelselogg](release-notes/0.24.0.md).

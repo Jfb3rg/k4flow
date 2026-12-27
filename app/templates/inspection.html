@@ -1,0 +1,84 @@
+<!doctype html><html lang="sv">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Granskning · {{year}} · K4Flow</title>
+{% include 'style.html' %}
+<link rel="stylesheet" href="/static/inspection.css">
+<body>
+<header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
+<a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
+<nav><a href="/oversikt?year={{year}}">Översikt</a><a href="/?year={{year}}#journal">Journal</a>
+<a href="/deklaration?year={{year}}">Deklaration</a><a href="/rapporter?year={{year}}">Rapporter</a><a href="/arkiv">Dokumentarkiv</a></nav>
+{% macro file(f) %}
+<a href="/arkiv/{{f.key}}" download {% if f.preview %}data-preview{% endif %} class="original">{% if f.preview %}<img data-thumb="/arkiv/{{f.key}}/visa/1?mini=1" alt="">{% endif %}<span>{{f.name}}</span></a>
+{% endmacro %}
+<main>
+<div class="line"><h1>Granskning · {{year}}</h1><a href="/rapporter?year={{year}}#annual">Hämta årsunderlag</a></div>
+<div class="periods">{% for y in periods %}{% set n=totals.get(y,[0,0]) %}
+<a href="?year={{y}}" aria-current="{{'true' if year==y else 'false'}}"><b>{{y}}</b>
+<small>{{'Klarmarkerat' if marks[y].done else 'Granska igen' if marks[y].date else 'Utkast'}}</small>
+<progress aria-label="Verifierade poster {{y}}" max="{{n[1] or 1}}" value="{{n[0]}}"></progress>
+<span>{{n[0]}} av {{n[1]}} verifierade</span></a>{% endfor %}</div>
+<div class="panels">
+<section><h2>Deklarationsberedskap</h2>
+<p>{{state.verified}} av {{state.total}} poster verifierade · {{'Klarmarkerat' if state.done else 'Utkast'}}</p>
+{% if state.blockers %}<details><summary>Årskontroller att gå igenom · {{state.blockers|length}}</summary>
+<ul>{% for line in state.blockers %}<li>{{line}}</li>{% endfor %}</ul></details>
+{% else %}<small>Inga öppna årskontroller hittades. Kontrollera även att alla affärer finns med.</small>{% endif %}
+<p><a href="/deklaration?year={{year}}">Gå till deklarationen</a></p></section>
+<section id="analysis" data-token="{{token}}" data-queue="{{queue|join(',')}}">
+<h2>Dokumentanalys · hela arkivet</h2>
+<p>Bilder och PDF-filer kvar att analysera · {{queue|length}}. Analysen sparar tolkade uppgifter lokalt. Inga belopp bokförs.</p>
+{% if queue %}<button class="primary" id="scan">Analysera återstående</button><button id="stop" hidden>Pausa</button>{% endif %}
+<output aria-live="polite"></output>
+{% if unreadable %}<details><summary>Kontrollera manuellt · {{unreadable|length}}</summary>
+<p>Texten kunde inte läsas eller dokumentet var för långt. Välj Hitta matchande post i arkivet för att försöka igen.</p>
+{% for f in unreadable %}<p><a href="/arkiv#doc-{{f.key}}">{{f.name}}</a></p>{% endfor %}</details>{% endif %}
+<a href="/arkiv">Öppna dokumentarkivet</a></section>
+</div>
+<section><details data-gallery id="duplicates"><summary>Möjliga dubbletter i arkivet · {{duplicates|length}} grupper</summary>
+<p>Flera bilder kan visa olika steg i samma affär. Kontrollera originalen. Inga filer tas bort automatiskt.</p>
+{% for group in duplicates %}<article><b>{{group.reason}} stämmer överens</b>
+{% for f in group.files %}{{file(f)}}{% endfor %}</article>{% endfor %}</details></section>
+<div class="line" id="transactions"><h2>Granskningsassistent · {{year}}</h2>
+<label><input id="focus-only" type="checkbox"> Visa bara poster att granska ({{cards|selectattr('attention')|list|length}})</label></div>
+<p class="intro">Öppna en post för att följa betalningen och jämföra avgifter. Tider och belopp på bilderna kan vara felavlästa.</p>
+{% for c in cards %}{% set r=c.row %}{% set target='/?year='~year~'&asset='~r.asset~'&post='~r.id~'#affar-'~r.id %}
+<details class="case" id="post-{{r.id}}" data-gallery data-review="{{1 if c.attention else 0}}">
+<summary><span><small>{{r.stamp[:10]}} · #{{r.id}}</small><b>{{r.kind}} · {{r.asset}}</b></span>
+<span>{{r.sek|fmt(2)}} kr<small class="{{'warn' if c.attention else 'ok'}}">{{'Granska' if c.attention else 'Verifierad' if c.verified else 'Visa'}}</small></span></summary>
+<div class="line"><span>{{r.units|fmt}} {{r.asset}} · {{c.files|length}} underlag</span><a href="{{target}}">Öppna journalpost</a></div>
+{% for issue in c.issues %}<article class="advice {{issue.level}}"><b>{{issue.title}}</b><p>{{issue.detail}}</p><a href="{{issue.href}}">{{issue.action}}</a></article>{% endfor %}
+<h3>Avgiftskontroll</h3>
+{% for x in c.comparisons %}<article><b class="{{'ok' if x.status=='Stämmer' else 'warn'}}">{{x.status}}</b>
+<p>Kvitto {{x.value|fmt}} {{x.currency}} · Journal {% if x.booked is not none %}{{x.booked|fmt}} {{x.currency}}{% else %}saknar separat belopp{% endif %}</p>
+<small>{{x.file.name}}</small></article>
+{% else %}<small>Ingen jämförbar avgift hittades i analyserade kvitton.</small>{% endfor %}
+<p><small>Avgiften kan redan ingå i totalen. Granska innan du ändrar något.</small></p>
+<h3>Betalningskedja och tidslinje</h3>
+<ol>{% for step in c.timeline %}<li>
+{% if step.file %}{% set f=step.file %}
+<small>{{f.stamp or 'Tid saknas'}} · {{f.provider if f.provider!='Okänd' else f.source or 'Okänd källa'}}</small>
+<b>{{f.role if f.analyzed else 'Original'}}{% if f.analyzed %} · {{f.status}}{% endif %}</b>
+{% if f.sek %}{{f.sek|fmt(2)}} kr {% endif %}{% if f.units and f.asset %}{{f.units|fmt}} {{f.asset}}{% endif %}
+{{file(f)}}
+{% else %}<small>{{step.stamp}}</small><b>{{step.label}}</b>{% endif %}
+</li>{% endfor %}</ol>
+{% for hit in c.suggestions %}<article class="advice"><b>Möjlig koppling · {{hit.reason}}</b>
+{{file(hit.file)}}<small>Kontrollera mottagare, tid och belopp innan du kopplar.</small>
+<a href="/arkiv?event={{r.id}}#doc-{{hit.file.key}}">Granska koppling</a></article>{% endfor %}
+<div class="line"><a href="/arkiv?event={{r.id}}">Hantera original</a><a href="{{target}}">Granska i journalen</a></div>
+</details>
+{% else %}<p>Inga journalposter för {{year}}.</p>{% endfor %}
+<section id="log"><h2>Händelselogg · alla år</h2>
+<p>Ändringshistorik samt förslag och kontroller från version 0.24.0.</p>
+{% for l in log %}<article><small>{{l.stamp}} {% if l.event %}· #{{l.event}}{% endif %}</small>
+<b>{{l.label}}</b> {% if l.name %}<a href="/arkiv#doc-{{l.digest}}">{{l.name}}</a>{% endif %}
+{% if l.asset %}<a href="/andra?year={{year}}&asset={{l.asset}}#historik">{{l.asset}} · Visa ändring</a>{% endif %}</article>
+{% else %}<small>Inga registrerade händelser.</small>{% endfor %}
+<div class="line">{% if page %}<a href="?year={{year}}&sida={{page-1}}#log">Nyare</a>{% endif %}
+{% if more %}<a href="?year={{year}}&sida={{page+1}}#log">Äldre</a>{% endif %}</div></section>
+</main>
+{% include 'viewer.html' %}
+<nav class="jump"><a href="#analysis">Analys</a><a href="#transactions">Poster</a><a href="#log">Logg</a><a href="#">Upp ↑</a></nav>
+<script src="/static/inspection.js"></script>
+</body></html>

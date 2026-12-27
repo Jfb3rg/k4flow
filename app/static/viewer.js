@@ -112,7 +112,7 @@
     loading = false;
   }
 
-  document.querySelectorAll('#journal details[id^="affar-"]').forEach(row => {
+  document.querySelectorAll('#journal details[id^="affar-"], details[data-gallery]').forEach(row => {
     if (row.open) thumbnails(row);
     row.addEventListener('toggle', () => { if (row.open) thumbnails(row); });
     row.querySelectorAll('[data-preview]').forEach(link => {

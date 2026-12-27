@@ -81,13 +81,13 @@
       card.querySelector('.matches')?.replaceChildren()
       try {
         const response = await fetch('/arkiv/tolka', {method:'POST',
-          body:new URLSearchParams({token, digest:box.dataset.scan})})
+          body:new URLSearchParams({token, analyze:"1", digest:box.dataset.scan})})
         const data = await response.json()
         if (!response.ok) throw Error()
         suggestions(card,box.dataset.scan,data.matches,data.existing)
-        result.textContent = ['Förslag',data.provider, data.count+(data.count === 1 ? ' rad' : ' rader'),...data.years,...data.assets].join(' · ')
+        result.textContent = ['Förslag',data.provider,data.analysis?.role,data.analysis?.status, data.count+(data.count === 1 ? ' rad' : ' rader'),...data.years,...data.assets].filter(Boolean).join(' · ')
         const meta = card.querySelector('[name=provider]').form.elements
-        if (!meta.provider.value) meta.provider.value = data.provider
+        if (!meta.provider.value && data.provider !== 'Okänd') meta.provider.value = data.provider
         if (!meta.docyear.value && data.years.length===1) meta.docyear.value = data.years[0]
         if (!meta.docasset.value && data.assets.length===1) meta.docasset.value = data.assets[0]
       } catch {

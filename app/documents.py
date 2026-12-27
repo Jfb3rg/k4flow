@@ -102,7 +102,7 @@ def _run(tmp, deadline, *cmd):
                        env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "OMP_THREAD_LIMIT": "1",
                             "HOME": tmp, "TMPDIR": tmp})
         if result.tell() > 400000:
-            raise ValueError("För mycket text. Dela upp underlaget.")
+            raise Unreadable("För mycket text. Dela upp underlaget.")
         result.seek(0)
         return result.read().decode("utf-8", "replace")
 
@@ -162,6 +162,10 @@ def _render_page(tmp, data, page, small):
         raise ValueError("PDF-filen kunde inte visas.") from exc
 
 
+class Unreadable(ValueError):
+    """The original needs manual review. Retrying transient failures stays possible."""
+
+
 def extract(data):
     suffix = next((ext for magic, ext in FORMATS.items() if data.startswith(magic)), None)
     if not suffix or len(data) > MAX_SIZE:
@@ -184,7 +188,7 @@ def extract(data):
                 info = run("pdfinfo", str(src))
                 count = re.search(r"^Pages:\s+(\d+)", info, re.M)
                 if not count or not 1 <= int(count[1]) <= MAX_PAGES:
-                    raise ValueError("Välj en PDF med högst sex sidor.")
+                    raise Unreadable("Välj en PDF med högst sex sidor.")
                 pages = []
                 for i in range(1, int(count[1])+1):
                     page = run("pdftotext", "-layout", "-f", str(i), "-l", str(i), str(src), "-")
@@ -197,9 +201,9 @@ def extract(data):
             else:
                 text = scan(src)
             if not text.strip():
-                raise ValueError("Ingen läsbar text. Prova en tydligare bild.")
+                raise Unreadable("Ingen läsbar text. Prova en tydligare bild.")
             if len(text) > 400000:
-                raise ValueError("För mycket text. Dela upp underlaget.")
+                raise Unreadable("För mycket text. Dela upp underlaget.")
             return text
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError("Dokumentet kunde inte läsas. Prova en mindre, olåst PDF eller en tydligare bild.") from exc

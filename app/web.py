@@ -24,7 +24,7 @@ from flask import (
     url_for,
 )
 
-from . import verification, ramp
+from . import verification, ramp, inspection
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from . import revx, revx_sync, past, exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report, k4_view
@@ -90,6 +90,7 @@ def initialize(location=None):
     declarations.schema(conn)
     edits.schema(conn)
     archive.schema(conn)
+    inspection.schema(conn)
     charges.schema(conn)
     exchanges.schema(conn)
     from . import flows
@@ -186,7 +187,7 @@ def secure():
                 return "För många försök. Vänta en minut.", 429
         if not allowed:
             if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
-                if request.endpoint in ("index","overview","copies","editor","match_history",
+                if request.endpoint in ("index","inspection_view","overview","copies","editor","match_history",
                                          "revolut","wallet_flows","swaps","reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
                     query = urlencode(list(request.args.items(multi=True)))[:1024]
                     session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
@@ -443,6 +444,7 @@ def insert(conn, asset, now):
             source,
         ),
     )
+    inspection.record(conn,"Journalpost skapad",created.lastrowid)
     if fx:
         exchanges.set_fx(conn, created.lastrowid, fx)
     charges.save(conn, created.lastrowid, f, kind, value, source)
@@ -1088,7 +1090,7 @@ def index():
             year=year,
             current=now.year,
             now=now.strftime("%Y-%m-%dT%H:%M"),
-            originals=archive.event_docs(conn),
+            originals=archive.event_docs(conn), scan_journal=session.pop("scan_journal",[]),
             pending=[r for r in conn.execute("SELECT id,stamp,kind,asset FROM events WHERE NOT cancelled AND kind!='Justering' ORDER BY instant DESC,id DESC")
                      if not checks[r["id"]]["verified"]],
             checks=checks, receipt_types=verification.RECEIPTS, fee_lines=fee_lines,
@@ -1186,6 +1188,7 @@ def verify_entry(event):
             abort(404)
         try:
             session["edit_notice"]=verification.apply(db,event,request.form)
+            inspection.record(db, "Verifiering borttagen" if request.form["action"]=="undo" else "Post verifierad",event)
         except ValueError as exc:
             session["edit_notice"]=str(exc)
         return redirect(url_for("index",asset=row["asset"],year=row["stamp"][:4],post=event,_anchor=f"affar-{event}"),303)
@@ -1203,11 +1206,13 @@ def verify_fee():
             session["fee_notice"]="Underlaget har ändrats. Kontrollera avgiften igen."
         elif request.form.get("action")=="undo" and line["status"]==charges.CONFIRMED:
             verification.record_fee(db,line,undo=True)
+            inspection.record(db,"Avgiftsbekräftelse borttagen",line["event"])
             session["fee_notice"]="Bekräftelsen togs bort."
         elif request.form.get("confirm")=="yes" and request.form.get("action")=="verify":
             try:
                 verification.check_documents(db,line["event"])
                 verification.record_fee(db,line)
+                inspection.record(db,"Avgift bekräftad",line["event"])
                 session["fee_notice"]="Avgiften är bekräftad. Beräkningen är oförändrad."
             except ValueError as exc:
                 session["fee_notice"]=str(exc)
@@ -1378,6 +1383,7 @@ def archive_view():
                                 raise ValueError(verification.STALE)
                         added = total = 0
                         keys = set()
+                        images = set()
                         for file in files:
                             data = file.read()
                             total += len(data)
@@ -1385,9 +1391,12 @@ def archive_view():
                                 raise ValueError("Välj högst 8 MB totalt per uppladdning.")
                             key,new = archive.save(db,file.filename,data,request.form)
                             keys.add(key)
+                            if file.filename.lower().endswith(archive.IMAGE):
+                                images.add(key)
                             added += new
                             if request.form.get("event"):
                                 archive.manage(db,key,dict(action="link",event=request.form["event"]))
+                                inspection.record(db,"Original kopplat",int(request.form["event"]),key)
                         message = f"Sparade {added} nya dokument. Redan i arkivet: {len(files)-added}."
                         if request.form.get("event"):
                             message += f" Kopplade till journalposten: {len(keys)}."
@@ -1400,16 +1409,28 @@ def archive_view():
                             if any(request.form["digest"] in keys for keys in archive.linked(db).values()):
                                 raise ValueError("Originalet är redan kopplat. Uppdatera arkivet.")
                             archive.manage(db,request.form["digest"],dict(action="link",event=str(target)))
+                            inspection.record(db,"Förslag godkänt",target,request.form["digest"])
                             updated = verification.states(db)[target]["key"]
                         else:
                             archive.manage(db,request.form["digest"],request.form)
+                            action = request.form["action"]
+                            key = request.form["digest"]
+                            if action == "delete":
+                                db.execute("DELETE FROM doc_facts WHERE digest=?",(key,))
+                                db.execute("DELETE FROM review_log WHERE digest=? AND label LIKE 'Matchningsförslag%'",(key,))
+                                inspection.record(db,"Original borttaget")
+                            elif action in ("link","unlink","edit"):
+                                inspection.record(db,{"link":"Original kopplat","unlink":"Original bortkopplat",
+                                                      "edit":"Dokumentuppgifter ändrade"}[action],
+                                                  request.form.get("event",type=int),key)
                         message = "Arkivet har uppdaterats."
                 if request.form.get("action") == "suggested" and request.form.get("inline"):
                     return {"linked": target, "snapshot": updated}
-                if request.form.get("action")=="upload" and not request.form.get("event"):
-                    session["match_uploads"] = sorted(keys)
+                if request.form.get("action")=="upload" and not request.form.get("journal"):
+                    session["match_uploads"] = sorted(images)
                 if request.form.get("journal") and request.form["action"]=="upload":
                     session["edit_notice"]=message
+                    session["scan_journal"]=sorted(images)
                     return redirect(url_for("index",asset=check["asset"],year=check["year"],post=target,_anchor=f"affar-{target}"),303)
                 session["archive_notice"] = message
                 return redirect(url_for("archive_view",event=request.args.get("event",type=int)),303)
@@ -1422,7 +1443,7 @@ def archive_view():
             view = archive.catalogue(db,request.args)
         except ValueError:
             abort(404)
-        return render_template("archive.html",**view,auto_match=session.pop("match_uploads",[]),error=error,notice=session.pop("archive_notice",None),
+        return render_template("archive.html",**view,facts=inspection.observations(db),auto_match=session.pop("match_uploads",[]),error=error,notice=session.pop("archive_notice",None),
                                token=session.setdefault("token",secrets.token_hex(24)))
 
 
@@ -1524,26 +1545,54 @@ def classify_original():
             name,data = archive.read(db,key)
         candidates = []
         existing = []
+        observation = None
+        persist = request.form.get("analyze") == "1"
         if name.lower().endswith(archive.IMAGE):
             from . import receipt_match
-            text = documents.extract(data)
-            provider, rows = receipt_match.archive_fields(text)
-            with closing(connect()) as db:
-                db.execute("BEGIN")
+            try:
+                text = documents.extract(data)
+            except documents.Unreadable:
+                if not persist:
+                    raise
+                text = ""
+            if persist:
+                from . import doc_analysis
+                observation = inspection.clean(doc_analysis.analyze(text) if text else {"unreadable":True})
+            try:
+                provider, rows = receipt_match.archive_fields(text)
+            except ValueError:
+                if not persist:
+                    raise
+                provider, rows = observation["provider"], []
+            if persist and observation["provider"] != "Okänd":
+                provider = observation["provider"]
+            with closing(connect()) as db, db:
+                if persist:
+                    if not backups.MUTATION.acquire(False):
+                        abort(409)
+                    g.writing = True
+                    if session.get("generation") != GENERATION or backups.RESETTING.is_set():
+                        abort(409)
+                db.execute("BEGIN IMMEDIATE" if persist else "BEGIN")
                 existing = sorted(event for event,keys in archive.linked(db).items() if key in keys)
-                if not existing:
+                if not existing and rows and (not persist or observation["status"] not in ("Avvisad","Pågår")):
                     checks = verification.states(db)
                     for hit in receipt_match.suggest(db,text):
                         event = hit["id"]
                         amount_sek = db.execute("SELECT sek FROM events WHERE id=?", (event,)).fetchone()[0]
                         candidates.append(dict(hit, sek=fmt(amount_sek, 2), snapshot=checks[event]["key"],
                                                verified=checks[event]["verified"]))
+                if persist:
+                    inspection.save(db,key,observation,candidates)
+            if observation and observation.get("unreadable"):
+                return {"error":"Kontrollera originalet manuellt."},400
             dates = [r["stamp"][:4] for r in rows if r["stamp"]]
         else:
             rows = readers.parse(data,name)
             provider = ", ".join(sorted({r["source"] for r in rows}))[:60]
             dates = [(r.get("month") or datetime.fromtimestamp(r["timestamp"],TZ).date().isoformat())[:4] for r in rows]
-        return dict(matches=candidates,existing=existing,provider=provider,count=len(rows),years=sorted(set(dates)),
+        return dict(analysis={k:v for k,v in (observation or {}).items() if k!="refs"},
+                    matches=candidates,existing=existing,provider=provider,count=len(rows),years=sorted(set(dates)),
                     assets=sorted({r["asset"] for r in rows if r["asset"]}))
     except (ValueError,TypeError,KeyError,ArithmeticError,OverflowError,OSError,sqlite3.Error):
         return {"error":"Kunde inte tolka automatiskt. Kontrollera originalet."},400
@@ -1556,6 +1605,10 @@ def document_upload():
         text = documents.extract(data)
         proposals = documents.suggestions(text)
         key = keep_original(name,data,key)
+        if key and request.form.get("keep_original"):
+            from . import doc_analysis
+            with closing(connect()) as db, db:
+                inspection.save(db,key,doc_analysis.analyze(text),[])
         session.pop("ramp_preview", None)
         if proposals and proposals[0].get("ramp"):
             row = proposals[0]
@@ -2055,3 +2108,27 @@ def editor():
             logs=logs, options=options, duplicates=duplicates, helper=edits, error=error, preview=preview,
             names=sorted(set(wallets.labels(db,asset).values()) | {a["name"] for a in past.accounts(db,asset)}), revision=edits.revision(db,asset,data),
             token=session.setdefault("token",secrets.token_hex(24)))
+
+
+@app.get("/granskning")
+def inspection_view():
+    year = selected_year()
+    page = min(100000,max(0,request.args.get("sida",0,type=int)))
+    with closing(connect()) as db:
+        db.execute("BEGIN")
+        portfolio = {c:k4_view(report(rows(db,c),year)) for c in ASSETS}
+        view = inspection.build(db,year,portfolio)
+        log, more = inspection.history(db,page)
+        states = years.states(db,datetime.now(TZ).year)
+        periods = {year,datetime.now(TZ).year}
+        totals = {}
+        for data in verification.states(db).values():
+            y = data["year"]
+            periods.add(y)
+            counters = totals.setdefault(y,[0,0])
+            if data["kind"]!="Justering":
+                counters[0] += int(data["verified"])
+                counters[1] += 1
+        return render_template("inspection.html",**view,year=year,periods=sorted(periods,reverse=True),
+                               totals=totals,marks=states,log=log,page=page,more=more,
+                               token=session.setdefault("token",secrets.token_hex(24)))

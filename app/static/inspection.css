@@ -1,0 +1,40 @@
+main{overflow-wrap:anywhere;padding-bottom:24px}
+main h1{font-size:clamp(22px,3vw,32px);letter-spacing:-.03em}
+main h3,#transactions,#log{margin-top:28px}
+main small,main output,main article b,.case summary b{display:block}
+main output:not(:empty){margin:12px 0}
+main [hidden]{display:none}
+main button,main label,.jump a,main .line a{min-height:44px;align-content:center}
+main label{cursor:pointer}
+main input{vertical-align:middle;width:20px;height:20px}
+.periods,.panels{display:grid;gap:14px;margin:18px 0;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.periods{grid-template-columns:repeat(auto-fit,minmax(154px,1fr));gap:8px}
+.periods a,main .case{background:var(--panel);border:1px solid var(--edge);padding:16px;border-radius:14px}
+.periods a{color:var(--fg);text-decoration:none;font-size:13px}
+.periods b{font-size:18px}
+.periods a[aria-current=true],.periods a:hover,main .case[open]{border-color:var(--gold)}
+.periods progress{display:block;width:100%;height:8px;margin:10px 0;accent-color:var(--ok)}
+#analysis button{margin:0 12px 10px 0}
+main details>summary{display:flex;justify-content:space-between;font-size:16px;min-height:44px}
+main summary:after{color:var(--gold)}
+main .case summary span:last-child{margin-left:auto;text-align:right}
+main .case{scroll-margin:12px}
+main .case .line{margin:16px 0}
+main article{margin-top:12px;padding:14px 0;border-top:1px solid var(--edge)}
+main article p{margin:6px 0}
+main .advice{background:var(--bg);color:var(--fg);padding:16px;border-radius:10px;border:0;border-left:3px solid var(--gold)}
+main .advice.info{border-color:var(--edge)}
+main .advice a{display:inline-block;margin-top:8px}
+main ol{list-style:none;padding:0 0 0 18px;margin-left:8px;border-left:2px solid var(--edge)}
+main ol li{position:relative;padding-bottom:20px}
+main ol li:before{content:'';position:absolute;left:-25px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--ok)}
+main ol b{display:block;margin:4px 0}
+main .original,main .advice .original{display:flex;align-items:center;gap:14px;margin:10px 0;min-height:44px}
+.original img{object-fit:contain;width:min(38%,120px);height:150px;background:var(--bg);border-radius:8px}
+.jump{display:none}
+@media(max-width:680px){
+  main section,main .case,.periods a{padding:12px}
+  main .case summary{font-size:14px}
+  .jump{display:flex;position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--edge);margin:0 -3.5vw;padding:4px 4vw calc(4px + env(safe-area-inset-bottom));justify-content:space-between;z-index:3}
+  html{scroll-padding-bottom:72px}
+}

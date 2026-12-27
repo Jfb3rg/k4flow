@@ -7,7 +7,7 @@
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
-<nav><a href="/?year={{year}}&asset={{asset or 'BTC'}}">Journal</a><a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}">Deklaration</a><a aria-current="true" href="/rapporter?year={{year}}&asset={{asset}}">Rapporter</a><a href="/arkiv">Dokumentarkiv</a>
+<nav><a href="/?year={{year}}&asset={{asset or 'BTC'}}">Journal</a><a href="/oversikt?year={{year}}">Översikt</a><a href="/deklaration?year={{year}}">Deklaration</a><a aria-current="true" href="/rapporter?year={{year}}&asset={{asset}}">Rapporter</a><a href="/granskning?year={{year}}">Granskning</a><a href="/arkiv">Dokumentarkiv</a>
 <form class="push"><input type="hidden" name="asset" value="{{asset}}"><label>Inkomstår <select aria-label="Inkomstår" name="year" onchange="this.form.submit()">{% for y in range(current,2008,-1) %}<option value="{{y}}" {{'selected' if year==y}}>{{y}}</option>{% endfor %}</select></label><noscript><button>Visa</button></noscript></form></nav>
 {% macro auth() %}
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="revision" value="{{revision}}">

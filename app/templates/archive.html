@@ -20,7 +20,7 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 </style>
 <body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/?asset={{selected.asset if selected else request.args.asset or 'BTC'}}&year={{selected.stamp[:4] if selected else request.args.year or current}}#{{'affar-'~selected.id if selected else 'journal'}}">Journal</a>
-<a href="/kopior#import-folder">Importmapp</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
+<a href="/granskning?year={{request.args.year or current}}">Granskning</a><a href="/kopior#import-folder">Importmapp</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
 {% macro auth(action,key='') %}
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="action" value="{{action}}">
 {% if key %}<input type="hidden" name="digest" value="{{key}}">{% endif %}{% endmacro %}
@@ -39,7 +39,7 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <a href="/arkiv">Avsluta val</a></section>{% endif %}
 <section><details {{'open' if selected or not total}}>
 <summary>Spara original i arkivet</summary>
-<p>Välj upp till 20 filer samtidigt, totalt högst 8 MB. PDF, JPEG, PNG, CSV och XLSX. Bilder och PDF utan vald post jämförs automatiskt med journalen. Du godkänner varje koppling. Ingen affär bokförs här.</p>
+<p>Välj upp till 20 filer samtidigt, totalt högst 8 MB. PDF, JPEG, PNG, CSV och XLSX. Bilder och PDF jämförs lokalt med journalen. Tolkade belopp, datum, dokumenttyp, status och referensfingeravtryck sparas för granskning. Du godkänner varje koppling. Ingen affär bokförs här.</p>
 <form method="post" enctype="multipart/form-data">{{auth('upload')}}
 {% if selected %}<input type="hidden" name="event" value="{{selected.id}}">{% endif %}
 <label class="wide">Välj filer<input name="original" type="file" multiple required accept=".csv,.xlsx,.pdf,.png,.jpg,.jpeg"></label>
@@ -68,6 +68,9 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <small>Föreslår handelsplats, år, tillgång och matchande journalposter för kvitton lokalt. Granska under Ändra uppgifter. Importera sedan en fil i taget.</small>
 <output style="display:block" aria-live="polite"></output>
 </section>{% endif %}
+{% if selected and auto_match %}
+<div id="analysis" data-year="{{selected.stamp[:4]}}" data-token="{{token}}" data-queue="{{auto_match|join(',')}}" data-auto><output aria-live="polite"></output></div>
+<script src="/static/inspection.js"></script>{% endif %}
 <div class="docs">
 {% for d in items %}
 <section id="doc-{{d.digest}}">
@@ -77,6 +80,9 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <div class="matches" aria-live="polite"></div>{% endif %}{% endif %}
 <div class="tag">{{d.type}} · {{d.provider or 'Ingen handelsplats'}}</div>
 <h2>{{d.name}}</h2>
+{% set fact=facts.get(d.digest) %}
+{% if fact and fact.unreadable %}<p>Kontrollera originalet manuellt.</p>{% elif fact and fact.analyzed %}<p>Tolkat · {{fact.provider}} · {{fact.role}} · {{fact.status}}
+{% if fact.stamp %} · {{fact.stamp}}{% endif %}{% if fact.sek %} · {{fact.sek|fmt(2)}} kr{% endif %}</p>{% endif %}
 <small>{{d.saved}} · {{(d.size/1024)|round(1)}} kB {{'· Importerad' if d.applied}}</small>
 <div>{% for y,a in d.periods|sort %}<small>{{y}} {{a}}{{' · ' if not loop.last}}</small>{% endfor %}</div>
 <div class="actions">
