@@ -1397,6 +1397,8 @@ def archive_view():
                             check = verification.states(db).get(target)
                             if not check or request.form.get("snapshot") != check["key"]:
                                 raise ValueError(verification.STALE)
+                            if any(request.form["digest"] in keys for keys in archive.linked(db).values()):
+                                raise ValueError("Originalet är redan kopplat. Uppdatera arkivet.")
                             archive.manage(db,request.form["digest"],dict(action="link",event=str(target)))
                             updated = verification.states(db)[target]["key"]
                         else:
@@ -1521,29 +1523,27 @@ def classify_original():
             db.execute("BEGIN")
             name,data = archive.read(db,key)
         candidates = []
+        existing = []
         if name.lower().endswith(archive.IMAGE):
             from . import receipt_match
             text = documents.extract(data)
+            provider, rows = receipt_match.archive_fields(text)
             with closing(connect()) as db:
                 db.execute("BEGIN")
-                checks = verification.states(db)
-                linked = archive.linked(db)
-                for hit in receipt_match.suggest(db,text):
-                    event = hit["id"]
-                    if event in checks and key not in linked.get(event, ()):
+                existing = sorted(event for event,keys in archive.linked(db).items() if key in keys)
+                if not existing:
+                    checks = verification.states(db)
+                    for hit in receipt_match.suggest(db,text):
+                        event = hit["id"]
                         amount_sek = db.execute("SELECT sek FROM events WHERE id=?", (event,)).fetchone()[0]
                         candidates.append(dict(hit, sek=fmt(amount_sek, 2), snapshot=checks[event]["key"],
                                                verified=checks[event]["verified"]))
-            provider = documents.provider(text)
-            rows = documents.suggestions(text)
-            if rows and rows[0].get("ramp"):
-                provider = "Ramp"
             dates = [r["stamp"][:4] for r in rows if r["stamp"]]
         else:
             rows = readers.parse(data,name)
             provider = ", ".join(sorted({r["source"] for r in rows}))[:60]
             dates = [(r.get("month") or datetime.fromtimestamp(r["timestamp"],TZ).date().isoformat())[:4] for r in rows]
-        return dict(matches=candidates,provider=provider,count=len(rows),years=sorted(set(dates)),
+        return dict(matches=candidates,existing=existing,provider=provider,count=len(rows),years=sorted(set(dates)),
                     assets=sorted({r["asset"] for r in rows if r["asset"]}))
     except (ValueError,TypeError,KeyError,ArithmeticError,OverflowError,OSError,sqlite3.Error):
         return {"error":"Kunde inte tolka automatiskt. Kontrollera originalet."},400

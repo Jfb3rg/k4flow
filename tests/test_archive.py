@@ -281,3 +281,44 @@ class Archive(TestCase):
         with closing(web.connect()) as db:
             self.assertEqual(archive.linked(db)[1], {key})
             self.assertEqual(db.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)
+
+    def test_existing_receipt_never_offers_another_identical_order(self):
+        for _ in range(2):
+            self.post("Köp","1","500")
+        with closing(web.connect()) as db, db:
+            key, _ = archive.save(db, "demo.pdf", b"%PDF-1.6")
+        text = "MoonPay\nBuy 1 BTC\nTotal 500 SEK\nOrder completed 2024-06-07 12:00"
+        with patch("app.documents.extract", return_value=text):
+            hits = self.send("/arkiv/tolka", digest=key).json["matches"]
+            self.assertEqual(len(hits), 2)
+            for i, hit in enumerate(hits):
+                response = self.send(action="suggested", digest=key, event=str(hit["id"]),
+                                     inline="1", snapshot=hit["snapshot"])
+                self.assertEqual(response.status_code, 409 if i else 200)
+            result = self.send("/arkiv/tolka", digest=key).json
+            self.assertEqual(result["matches"], [])
+            self.assertEqual(result["existing"], [hits[0]["id"]])
+
+    def test_old_ramp_summary_is_only_used_to_suggest_a_link(self):
+        self.post("Köp","0.00123456","500")
+        with closing(web.connect()) as db, db:
+            key, _ = archive.save(db, "summary.pdf", b"%PDF-1.6")
+        text = """Transaction completed
+Bought 0,001235 BTC
+for 500,00 kr
+Completed 7 jun. 2024 12:00
+Service provider Ramp Swaps (Ireland) Ltd.
+Fees in total 20,00 kr
+Price 1 BTC = 388 802,49 kr
+Fees in total 20,00 kr"""
+        with self.assertRaises(ValueError):
+            web.documents.suggestions(text)
+        with patch("app.documents.extract", return_value=text):
+            result = self.send("/arkiv/tolka", digest=key).json
+            self.assertEqual(result["provider"], "Ramp")
+            self.assertEqual(result["years"], ["2024"])
+            self.assertEqual([m["id"] for m in result["matches"]], [1])
+        with patch("app.documents.extract", return_value=text+"\nSaving on your next transaction"):
+            self.assertEqual(self.send("/arkiv/tolka", digest=key).status_code,400)
+        with patch("app.documents.extract", return_value=text+"\nPending"):
+            self.assertEqual(self.send("/arkiv/tolka", digest=key).status_code,400)

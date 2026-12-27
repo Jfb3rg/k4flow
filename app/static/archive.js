@@ -6,10 +6,14 @@
   const progress = panel.querySelector('output')
   const token = panel.dataset.token
   let running = false
-  function suggestions(card, digest, matches) {
+  function suggestions(card, digest, matches, existing) {
     const list = card.querySelector('.matches')
     if (!list) return
     list.replaceChildren()
+    if (existing.length) {
+      list.textContent = 'Redan kopplat till ' + existing.map(id => '#' + id).join(', ') + '.'
+      return
+    }
     const label = document.createElement('p')
     label.textContent = matches.length > 1 ? 'Flera möjliga poster. Kontrollera vilken som stämmer.' :
       matches.length ? 'Kontrollera förslaget innan du kopplar kvittot.' : 'Inga nya träffar. Välj en post manuellt vid behov.'
@@ -80,7 +84,7 @@
           body:new URLSearchParams({token, digest:box.dataset.scan})})
         const data = await response.json()
         if (!response.ok) throw Error()
-        suggestions(card,box.dataset.scan,data.matches)
+        suggestions(card,box.dataset.scan,data.matches,data.existing)
         result.textContent = ['Förslag',data.provider, data.count+(data.count === 1 ? ' rad' : ' rader'),...data.years,...data.assets].join(' · ')
         const meta = card.querySelector('[name=provider]').form.elements
         if (!meta.provider.value) meta.provider.value = data.provider

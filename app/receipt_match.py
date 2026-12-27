@@ -500,3 +500,24 @@ def _narrow(hits):
         for _, hit in hits:
             hit["notes"].insert(0, f"{len(hits)} möjliga poster. Välj själv rätt post.")
     return hits
+
+
+def archive_fields(text):
+    """Classify older completed Ramp summaries without treating rounded values as an import."""
+    try:
+        rows = documents.suggestions(text)
+    except ValueError:
+        clean = documents.clean(text)
+        completed = re.findall(r"^\s*completed\s+([^\n]+)$", clean, re.I | re.M)
+        if (len(completed) != 1 or QUOTE.search(clean) or "next transaction" in clean.lower()
+                or not re.search(r"\btransaction completed\b", clean, re.I)
+                or not re.search(r"\bramp swaps\b", clean, re.I)
+                or not re.search(r"^\s*bought\s+\d+[.,]\d+\s+btc\s*$", clean, re.I | re.M)
+                or not re.search(r"\bfees in total\b", clean, re.I)
+                or re.search(rf"\b{STOPPED}\b", clean, re.I)):
+            raise
+        when = documents.instant(list(documents.DATE.finditer(completed[0])))
+        if when is None:
+            raise
+        return "Ramp", [dict(asset="BTC", stamp=datetime.fromtimestamp(when, TZ).isoformat())]
+    return ("Ramp" if rows and rows[0].get("ramp") else documents.provider(text)), rows
