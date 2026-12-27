@@ -11,7 +11,7 @@ main summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 {% set partial = journal and journal.entries and journal.entries[-1].kind=='Startsaldo' %}
 {% if journal %}
 <section><h2>Ingående saldo · {{year}}</h2>
-{% if partial %}<p>Journalen börjar med ett startsaldo {{journal.entries[-1].stamp}}. Saldot vid årets början är okänt.</p>
+{% if partial %}<p>Journalen börjar med ett startsaldo {{journal.entries[-1].stamp}} · #{{journal.entries[-1].id}}. Saldot vid årets början är okänt.</p>
 <div class="line"><span>Startsaldo i journalen</span><b>{{journal.opening|fmt}} {{asset}}</b></div>
 {% else %}<div class="line"><span>Journalen</span><b>{{journal.opening|fmt}} {{asset}}</b></div>
 {% if not analysis.error %}<div class="line"><span>Bevakade plånböcker</span><b>{{analysis.opening|fmt}} {{asset}}</b></div>
@@ -22,7 +22,7 @@ main summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 <details><summary><b>Journalposter · {{journal.entries|length}}</b></summary>
 {% for e in journal.entries %}
 {% set previous = journal.opening if loop.last else journal.entries[loop.index].balance %}
-<p><a href="/?asset={{asset}}&year={{year}}#affar-{{e.id}}">{{e.stamp}} · {{e.kind}}</a>
+<p><a href="/?asset={{asset}}&year={{year}}#affar-{{e.id}}">{{e.stamp}} · {{e.kind}} · #{{e.id}}</a>
 {% if e.kind!='Startsaldo' %} · {{'+' if e.balance>previous}}{{(e.balance-previous)|fmt}} {{asset}}{% endif %}
  · Saldo efteråt {{e.balance|fmt}} {{asset}}</p>
 {% endfor %}

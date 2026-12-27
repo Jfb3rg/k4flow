@@ -32,7 +32,7 @@
         form.append(input)
       }
       const save = document.createElement('button')
-      save.textContent = 'Koppla till #' + hit.id
+      save.textContent = 'Koppla till ' + link.textContent
       form.append(save)
       form.onsubmit = async event => {
         event.preventDefault()

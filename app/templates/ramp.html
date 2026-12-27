@@ -4,7 +4,7 @@
 {% set back = url_for('index', asset='BTC', year=target.stamp[:4], post=target.event, _anchor='affar-' ~ target.event) %}
 <main style="max-width:720px"><section style="display:block;margin-top:24px">
 <h1>Ramp · Köpet finns redan</h1>
-<p>Journalen visar <b>{{target.stamp}}</b>. Ramp slutförde köpet {{row.stamp[:16]|replace('T',' ')}}.</p>
+<p>Journalen visar <b>{{target.stamp}} · #{{target.event}}</b>. Ramp slutförde köpet {{row.stamp[:16]|replace('T',' ')}}.</p>
 <p>{{row.units|replace('.',',')}} BTC · Totalt <b>{{row.value|replace('.',',')}} kr</b></p>
 <p>Avgiften på <b>{{row.fee|replace('.',',')}} kr</b> ingår i totalen. Antal, saldo och inköpskostnad förblir oförändrade.</p>
 {% if key %}<p><a href="/arkiv/{{key}}" download>Hämta kvittot</a> · Originalet kopplas till köpet när du sparar.</p>

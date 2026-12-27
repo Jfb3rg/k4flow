@@ -24,9 +24,9 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 {% if action %}<input type="hidden" name="action" value="{{action}}">{% endif %}
 {% if entry %}<input type="hidden" name="entry" value="{{entry}}">{% endif %}
 {% endmacro %}
-{% macro describe(r) %}
+{% macro describe(r,saved=true) %}
 {% if r %}
-<small>{{r.stamp}} · {{r.source}}</small>
+<small>{{r.stamp}}{% if saved %} · #{{r.id}}{% endif %} · {{r.source}}</small>
 <b>{{r.kind}} · {{helper.units(r)|fmt}} {{asset}}</b>
 {% if r.cancelled %}<b class="loss">Utanför beräkningen</b>{% endif %}
 <small>{{r.original|fmt}} {{r.currency}} · {{r.sek|fmt(2)}} kr {{'· Faktiskt SEK' if r.verified}}</small>
@@ -38,15 +38,15 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 {% if r.link %}<small>Underlag · {{r.link.source or 'Bevakning'}} · {{r.link.txid[:12]}}… {% if r.link.original %}{{r.link.original|fmt}} {{r.link.currency}}{% endif %}</small>{% endif %}
 {% else %}<small>Ingen post</small>{% endif %}
 {% endmacro %}
-{% macro compare(changes) %}
-{% for old,new in changes %}<div class="review"><div><strong>Före</strong><br>{{describe(old)}}</div><div><strong class="ok">Efter</strong><br>{{describe(new)}}</div></div>{% endfor %}
+{% macro compare(changes,saved=true) %}
+{% for old,new in changes %}<div class="review"><div><strong>Före</strong><br>{{describe(old)}}</div><div><strong class="ok">Efter</strong><br>{{describe(new,saved or old)}}</div></div>{% endfor %}
 {% endmacro %}
 <main>
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 {% if preview %}
 <section><h2>Förhandsgranskning · {{helper.ACTIONS[request.form.action]}}</h2>
 <p>Inget har sparats. Jämför uppgifterna och kontrollera årsresultaten nedan.</p>
-{{compare(preview.changes)}}
+{{compare(preview.changes,false)}}
 {% for warning in preview.warnings %}<p class="warn">{{warning}}</p>{% endfor %}
 {% if request.form.action=='merge' %}<p class="warn">Endast dubbletten tas ur beräkningen. Den valda originalposten behålls.</p>{% endif %}
 {% for old,new in preview.changes %}
@@ -72,7 +72,7 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 {% else %}
 <datalist id="names">{% for name in names %}<option value="{{name}}">{% endfor %}</datalist>
 {% if row and not row.cancelled %}
-<section><h2>Redigera transaktion</h2><p>{{row.source}} · {{row.stamp}}</p>
+<section><h2>Redigera transaktion</h2><p>{{row.stamp}} · #{{row.id}} · {{row.source}}</p>
 <form method="post">{{auth('edit',row.id)}}
 <div class="fields">
 <label>Typ<select name="kind">{% for kind in helper.KINDS + ((row.kind,) if row.kind not in helper.KINDS else ()) %}<option {{'selected' if values.kind==kind}}>{{kind}}</option>{% endfor %}</select></label>
@@ -135,8 +135,8 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 <p>Välj upp till 200 affärer. Plånboksnamnet gäller journalen. Det ändrar inte vilka adresser du bevakar.</p>
 <form method="post">{{auth('')}}
 {% for r in entries %}<article>
-{% if not r.cancelled %}<label class="pick"><input type="checkbox" name="entry" value="{{r.id}}"> {{r.stamp}} · {{r.kind}} · {{helper.units(r)|fmt}} {{asset}} · {{r.sek|fmt(2)}} kr {{r.wallet}}</label>
-{% else %}<small>{{r.stamp}} · {{r.kind}} · Utanför beräkningen</small>{% endif %}
+{% if not r.cancelled %}<label class="pick"><input type="checkbox" name="entry" value="{{r.id}}"> {{r.stamp}} · #{{r.id}} · {{r.kind}} · {{helper.units(r)|fmt}} {{asset}} · {{r.sek|fmt(2)}} kr {{r.wallet}}</label>
+{% else %}<small>{{r.stamp}} · #{{r.id}} · {{r.kind}} · Utanför beräkningen</small>{% endif %}
 <a href="?asset={{asset}}&year={{year}}&id={{r.id}}">{{'Återställ' if r.cancelled else 'Redigera'}}</a></article>{% endfor %}
 <div class="fields"><label>Nytt plånboksnamn<input name="wallet" list="names" maxlength="40"></label></div>
 <button name="action" value="batch">Förhandsgranska namnbyte</button>

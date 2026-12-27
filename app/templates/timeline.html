@@ -30,7 +30,7 @@
 <p>Plånbokssaldo {{p.total|fmt}} {{asset}} · Journal {{p.journal|fmt}} {{asset}}</p>
 {% for hint in p.hints %}<p>{{hint}}</p>{% endfor %}
 {% for o in p.observations %}<p>{{'Egen överföring' if o.own else 'Rörelse'}} {{'+' if o.units>0}}{{o.units|fmt}} {{asset}} {% if o.txid %}<a href="/?asset={{asset}}&year={{p.day[:4]}}&scope=all#post-{{o.txid|postref}}">Visa i inkorgen</a>{% endif %}</p>{% endfor %}
-{% for e in p.entries %}<p><a href="/?asset={{asset}}&year={{p.day[:4]}}#affar-{{e.id}}">{{e.kind}} · {{e.stamp}} · Visa i journalen</a></p>{% endfor %}
+{% for e in p.entries %}<p><a href="/?asset={{asset}}&year={{p.day[:4]}}#affar-{{e.id}}">{{e.kind}} · {{e.stamp}} · #{{e.id}} · Visa i journalen</a></p>{% endfor %}
 </details>
 {% endfor %}
 {% endmacro %}

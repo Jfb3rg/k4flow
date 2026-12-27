@@ -15,7 +15,7 @@
 <p><small>Vid egen flytt räknar K4Flow en avgift betald i krypto som betalning för en tjänst. Kontrollera avgiftens värde och om den redan ingår i underlaget.</small></p>
 <details {{"open" if fee_notice}}><summary style="display:flex;justify-content:space-between">Visa händelser och påverkan på resultatet</summary>
 {% for item in charges.lines %}
-<div class="line" style="margin-top:14px"><b>{{item.date}} · {{item.asset}} · {{item.label}}</b><span>{{item.amount|fmt}} {{item.currency}}</span></div>
+<div class="line" style="margin-top:14px"><b>{{item.date}} · #{{item.event|default(item.adjustment_id)}} · {{item.asset}} · {{item.label}}</b><span>{{item.amount|fmt}} {{item.currency}}</span></div>
 <small><b>{{item.status}}.</b> {{item.reason}}</small><br>
 <small>{{item.effect}}{% if item.result is defined %} Resultat före skatt {{item.result|fmt(2)}} kr.{% endif %}</small>
 {% if item.sek_value is defined %}<p>Avgiftens värde · {{item.sek_value|fmt}} kr</p>{% endif %}

@@ -158,7 +158,7 @@ def annual(db, portfolio, *, checks=None):
                 missing += 1  # Unknown, never assumed to be zero.
             if kind == "Justering":
                 adjustments += 1
-                lines.append(dict(date=entry["stamp"], asset=coin, label="Historisk justering",
+                lines.append(dict(adjustment_id=entry["id"], date=entry["stamp"], asset=coin, label="Historisk justering",
                                   amount=entry["units"], currency=coin,
                                   effect="Minskar saldo. Inte med i avgiftssumman. Se granskningen under Deklaration.",
                                   status=ADJUSTMENT, reason="Förklarar en skillnad i saldo. Är aldrig en styrkt avgift."))

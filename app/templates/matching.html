@@ -17,7 +17,7 @@ main label{cursor:pointer;width:100%}main input[type=checkbox]{width:auto;margin
 <form method="post" action="/matchning?asset={{asset}}&year={{year}}"><input type="hidden" name="token" value="{{token}}">
 {% for key,i,e,why in ready %}
 <label><input type="checkbox" name="pair" value="{{key}}"><b>{{trade(e)}}</b>
-<small>Journal · {{e.time}} · {{e.source}}</small>
+<small>Journal · {{e.time}} · #{{e.id}} · {{e.source}}</small>
 <small>Inkorg · {{i.time}} · {{i.source or 'Bevakning'}}{% if i.original %} · {{i.original|fmt}} {{i.currency}}{% endif %}</small>
 <small class="ok">{{why}}</small></label>
 {% endfor %}
@@ -32,5 +32,5 @@ main label{cursor:pointer;width:100%}main input[type=checkbox]{width:auto;margin
 <section><h2>Möjliga dubbletter i journalen · {{duplicates|length}}</h2>
 <p>Likadana affärer inom tre dygn kan vara separata köp eller försäljningar. Kontrollera originalen. Ingenting tas bort automatiskt.</p>
 {% for a,b in duplicates %}<article><b>{{trade(a)}}</b>
-{% for e in [a,b] %}<small><a href="/andra?asset={{asset}}&year={{e.time[:4]}}&id={{e.id}}#dubletter">{{e.time}} · Granska</a> · {{e.source}}</small>{% endfor %}</article>{% endfor %}</section>
+{% for e in [a,b] %}<small><a href="/andra?asset={{asset}}&year={{e.time[:4]}}&id={{e.id}}#dubletter">{{e.time}} · #{{e.id}} · Granska</a> · {{e.source}}</small>{% endfor %}</article>{% endfor %}</section>
 </main></body></html>

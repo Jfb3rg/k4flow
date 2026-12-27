@@ -1045,6 +1045,8 @@ def index():
         conn.execute("BEGIN")
         portfolio = {coin: k4_view(report(rows(conn, coin), year)) for coin in ASSETS}
         inbox = watch.view(conn, asset)
+        journal_transfers = {i["event"]: i for i in inbox["items"]
+                             if i["event"] and not i["stale"] and not i["conflict"]}
         inbox["fields"] = wallets.fields(conn, asset, inbox["addresses"])
         inbox["groups"] = wallets.groups(conn, asset)
         if year == now.year:
@@ -1084,7 +1086,7 @@ def index():
             cash_fees={r["event"]:r for r in conn.execute("SELECT * FROM cash_charges")},
             estimates=tax.overview(portfolio), year_states=years.states(conn, now.year),
             auto_error=backups.AUTO_ERROR,
-            inbox=inbox, single=single, focus=focus, focus_label=review.LABELS.get(focus),
+            inbox=inbox, journal_transfers=journal_transfers, single=single, focus=focus, focus_label=review.LABELS.get(focus),
             watch_saved=session.pop("watch_saved", None) == asset,
             asset=asset,
             year=year,
@@ -1441,9 +1443,14 @@ def archive_view():
         db.execute("BEGIN")
         try:
             view = archive.catalogue(db,request.args)
+            selected = view["selected"]
+            picking = bool(selected and request.args.get("pick") == "1")
+            if selected:
+                view["items"] = [d for d in view["items"] if (selected in d["events"]) != picking]
+                view["items"].sort(key=lambda d: d["type"] not in ("Bild", "PDF"))
         except ValueError:
             abort(404)
-        return render_template("archive.html",**view,facts=inspection.observations(db),auto_match=session.pop("match_uploads",[]),error=error,notice=session.pop("archive_notice",None),
+        return render_template("archive.html",**view,picking=picking,facts=inspection.observations(db),auto_match=session.pop("match_uploads",[]),error=error,notice=session.pop("archive_notice",None),
                                token=session.setdefault("token",secrets.token_hex(24)))
 
 

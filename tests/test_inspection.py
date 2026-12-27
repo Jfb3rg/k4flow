@@ -120,3 +120,22 @@ class Inspection(TestCase):
         with patch("app.documents.extract",return_value="MoonPay"):
             self.assertEqual(self.send("/arkiv/tolka",digest=key,analyze="1").status_code,200)
         self.assertNotIn("Kontrollera manuellt · 1",self.get("/granskning?year=2024").text)
+
+    def test_selected_originals_and_numbers(self):
+        self.post("Köp","1","100")
+        self.add("data.csv",b"data",1)
+        self.add("annan.png",Path("app/static/ikon.png").read_bytes())
+        page = self.get("/?year=2024&asset=BTC").text
+        self.assertIn('class="journal-number">#1',page)
+        self.assertIn("Ingen bild eller PDF",page)
+        linked = self.get("/arkiv?event=1").text
+        self.assertIn("data.csv",linked)
+        self.assertNotIn("annan.png",linked)
+        self.assertNotIn('value="link"',linked)
+        self.assertIn("Inga bilder är kopplade",linked)
+        pick = self.get("/arkiv?event=1&pick=1").text
+        self.assertIn("annan.png",pick)
+        self.assertNotIn("data.csv",pick)
+        self.assertIn("Koppla till 2024-06-07",pick)
+        self.assertIn("100 kr · #1",pick)
+        self.assertIn("data-thumb=",pick)

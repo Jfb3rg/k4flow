@@ -12,6 +12,9 @@ main .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:
 main .docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,410px),1fr));gap:14px}
 .docs section{margin:0}.docs .tag{font-weight:bold;font-size:12px;letter-spacing:1px;color:var(--gold)}
 .docs h2{margin:6px 0}main .selected{border-color:var(--gold)}main select{max-width:100%}
+.docs .photo{display:flex;align-items:center;gap:12px;margin:12px 0}
+.docs .photo img{width:128px;height:148px;object-fit:contain;background:var(--bg);border-radius:8px}
+.docs .group-title{grid-column:1/-1;margin:16px 0 0}
 main .link{border-top:1px solid var(--edge);padding-top:10px}
 main .link a{flex:1}.docs a,main button{min-height:42px}
 .matches:not(:empty){border-left:3px solid var(--gold);padding:4px 12px;margin:12px 0;background:var(--bg);border-radius:8px}
@@ -34,11 +37,13 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <div class="line"><h1>Dokumentarkiv</h1><small>{{total}} dokument · {{(size/1048576)|round(2)|fmt(2)}} MB</small></div>
 {% if notice %}<p role="status" class="ok">{{notice}}</p>{% endif %}
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
-{% if selected %}<section class="selected"><h2>Koppla underlag till affären</h2><p>{{trade(selected)}}</p>
-<p>Ladda upp original eller välj Koppla på ett sparat dokument.</p>
-<a href="/arkiv">Avsluta val</a></section>{% endif %}
-<section><details {{'open' if selected or not total}}>
-<summary>Spara original i arkivet</summary>
+{% if selected %}<section class="selected"><h2>Underlag för transaktionen</h2><p>{{trade(selected)}}</p>
+<div class="line"><a href="/?asset={{selected.asset}}&year={{selected.stamp[:4]}}&post={{selected.id}}#affar-{{selected.id}}">Tillbaka till transaktionen</a>
+{% if picking %}<a href="/arkiv?event={{selected.id}}">Visa kopplade underlag</a>
+{% else %}<a href="/arkiv?event={{selected.id}}&pick=1">Välj fler filer från arkivet</a>{% endif %}
+<a href="/arkiv">Hela dokumentarkivet</a></div></section>{% endif %}
+<section><details {{'open' if not total}}>
+<summary>{{'Ladda upp och koppla till ' ~ selected.stamp[:10] ~ ' · #' ~ selected.id if selected else 'Spara original i arkivet'}}</summary>
 <p>Välj upp till 20 filer samtidigt, totalt högst 8 MB. PDF, JPEG, PNG, CSV och XLSX. Bilder och PDF jämförs lokalt med journalen. Tolkade belopp, datum, dokumenttyp, status och referensfingeravtryck sparas för granskning. Du godkänner varje koppling. Ingen affär bokförs här.</p>
 <form method="post" enctype="multipart/form-data">{{auth('upload')}}
 {% if selected %}<input type="hidden" name="event" value="{{selected.id}}">{% endif %}
@@ -52,8 +57,8 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <small>Följer valt år och tillgång. Äldre importer kan ha bokförda belopp utan sparad fil.</small>
 {% for e in missing %}<div class="line"><span>{{trade(e)}}</span><a href="/arkiv?event={{e.id}}">Koppla original</a></div>{% endfor %}
 </details>{% endif %}</section>
-<section>
-<form method="get">{% if selected %}<input type="hidden" name="event" value="{{selected.id}}">{% endif %}
+{% if not selected or picking %}<section>
+<form method="get">{% if picking %}<input type="hidden" name="pick" value="1">{% endif %}{% if selected %}<input type="hidden" name="event" value="{{selected.id}}">{% endif %}
 <label class="grow">Sök<input type="search" name="q" value="{{request.args.q}}" placeholder="Filnamn eller handelsplats"></label>
 <label>Inkomstår<select name="year"><option value="">Alla år</option>{% for y in range(current,2008,-1) %}<option {{'selected' if request.args.year==y|string}}>{{y}}</option>{% endfor %}</select></label>
 <label>Tillgång<select name="asset"><option value="">Alla</option>{% for c in ['BTC','SOL'] %}<option {{'selected' if request.args.asset==c}}>{{c}}</option>{% endfor %}</select></label>
@@ -61,7 +66,11 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <label class="check"><input type="checkbox" name="free" {{'checked' if request.args.free}}> Utan journalpost</label>
 <button>Filtrera</button><a href="/arkiv{{'?event=' ~ selected.id if selected}}">Visa alla</a>
 </form></section>
-<div class="line"><h2>Original · {{items|length}} av {{total}}</h2></div>
+{% endif %}
+{% if picking %}<h2>Välj ett dokument · {{items|length}} tillgängliga</h2><p>Listan visar filer som inte är kopplade till den valda transaktionen. Kontrollera originalet innan du väljer. En ny koppling kräver ny granskning.</p>
+{% elif selected %}<h2>Kopplade underlag · {{items|length}}</h2>
+{% if not items|selectattr('type','equalto','Bild')|list %}<p>Inga bilder är kopplade till den här transaktionen.</p>{% endif %}
+{% else %}<div class="line"><h2>Original · {{items|length}} av {{total}}</h2></div>{% endif %}
 {% if items and not selected %}
 <section id="scan-list" data-token="{{token}}">
 <div class="line"><label class="check"><input type="checkbox"> Markera upp till 20</label><button>Läs markerade filer</button></div>
@@ -71,8 +80,9 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 {% if selected and auto_match %}
 <div id="analysis" data-year="{{selected.stamp[:4]}}" data-token="{{token}}" data-queue="{{auto_match|join(',')}}" data-auto><output aria-live="polite"></output></div>
 <script src="/static/inspection.js"></script>{% endif %}
-<div class="docs">
+<div class="docs" data-gallery>
 {% for d in items %}
+{% if selected and loop.changed(d.type in ['PDF','Bild']) %}<h2 class="group-title">{{'Bilder och PDF' if d.type in ['PDF','Bild'] else 'Importfiler'}}</h2>{% endif %}
 <section id="doc-{{d.digest}}">
 {% if not selected %}<label class="check"><input type="checkbox" data-scan="{{d.digest}}" {% if d.digest in auto_match and d.type in ['PDF','Bild'] %}data-auto{% endif %}> Markera för läsning</label>
 <output class="warn" style="display:block"></output>
@@ -80,6 +90,7 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <div class="matches" aria-live="polite"></div>{% endif %}{% endif %}
 <div class="tag">{{d.type}} · {{d.provider or 'Ingen handelsplats'}}</div>
 <h2>{{d.name}}</h2>
+{% if d.type in ['PDF','Bild'] %}<a class="photo" href="/arkiv/{{d.digest}}" data-preview download><img alt="" data-thumb="/arkiv/{{d.digest}}/visa/1?mini=1"><span>Visa {{'bild' if d.type=='Bild' else 'PDF'}}</span></a>{% endif %}
 {% set fact=facts.get(d.digest) %}
 {% if fact and fact.unreadable %}<p>Kontrollera originalet manuellt.</p>{% elif fact and fact.analyzed %}<p>Tolkat · {{fact.provider}} · {{fact.role}} · {{fact.status}}
 {% if fact.stamp %} · {{fact.stamp}}{% endif %}{% if fact.sek %} · {{fact.sek|fmt(2)}} kr{% endif %}</p>{% endif %}
@@ -88,14 +99,14 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <div class="actions">
 <a href="/arkiv/{{d.digest}}" download>Hämta original</a>
 {% if selected and selected not in d.events %}
-<form method="post">{{auth('link',d.digest)}}<input type="hidden" name="event" value="{{selected.id}}"><button class="primary">Koppla till #{{selected.id}}</button></form>
+<form method="post">{{auth('link',d.digest)}}<input type="hidden" name="event" value="{{selected.id}}"><button class="primary">Koppla till {{trade(selected)}}</button></form>
 {% elif not selected and not d.applied %}
 <form method="post" action="{{'/dokument' if d.type in ['PDF','Bild'] else '/import'}}">
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="archived" value="{{d.digest}}">
 <button class="primary">{{'Läs dokument' if d.type in ['PDF','Bild'] else 'Förhandsgranska import'}}</button></form>
 {% endif %}</div>
 {% for e in d.events %}
-<div class="line link"><a href="/?asset={{e.asset}}&year={{e.stamp[:4]}}#affar-{{e.id}}">{{trade(e)}}</a>
+<div class="line link"><a href="/?asset={{e.asset}}&year={{e.stamp[:4]}}&post={{e.id}}#affar-{{e.id}}">{{trade(e)}}</a>
 <form method="post">{{auth('unlink',d.digest)}}<input type="hidden" name="event" value="{{e.id}}"><button>Koppla loss</button></form></div>
 {% else %}<p class="unlinked"><small>{{'Kontrollera inkorgen eller koppla en journalpost manuellt.' if d.applied else 'Ingen kopplad journalpost.'}}</small></p>{% endfor %}
 <details><summary>Ändra uppgifter</summary>
@@ -104,6 +115,7 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <form method="post">{{auth('delete',d.digest)}}<label class="check"><input type="checkbox" name="confirm" value="yes" required> Ta bort den sparade filen och dess kopplingar. Journalen och tidigare säkerhetskopior behålls.</label>
 <button class="loss">Ta bort original</button></form></details>
 </section>
-{% else %}<p>{{'Inga dokument matchar filtret.' if total else 'Arkivet är tomt. Spara ett kvitto eller kontoutdrag ovan.'}}</p>{% endfor %}
+{% else %}<p>{{'Inga kopplade underlag.' if selected and not picking else 'Inga dokument matchar filtret.' if total else 'Arkivet är tomt. Spara ett kvitto eller kontoutdrag ovan.'}}</p>{% endfor %}
 </div></main><footer>K4Flow {{version}} · Dokumentarkiv</footer>
+{% include 'viewer.html' %}
 <script src="/static/archive.js"></script></body></html>

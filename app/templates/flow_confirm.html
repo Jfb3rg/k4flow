@@ -4,7 +4,7 @@
 <body><main><h1>Kontrollera före ändring · BTC {{year}}</h1><section><h2>Föreslagna ändringar</h2>
 <p>Inget har sparats. K4Flow skapar en skyddskopia innan du sparar. Hela journaländringen går att ångra via Ändringshistorik.</p>
 {% for old,new in preview.changes %}<article>
-<b>{{new.kind}} · {{'Journalpost '+(new.id|string) if old else new.wallet}}</b>
+<b>{{new.kind}} · {{'#'+(new.id|string) if old else new.wallet}}</b>
 {% if new.cancelled %}<p>{{units(new)|fmt}} BTC · Tas bort ur beräkningen</p>
 {% else %}<div>{{(old.stamp+' → ') if old and old.stamp!=new.stamp}}{{new.stamp}} ·
 {% if old and units(old)!=units(new) %}{{units(old)|fmt}} → {% endif %}{{units(new,'fee_atoms')|fmt if new.kind=='Egen flytt' else units(new)|fmt}} BTC ·

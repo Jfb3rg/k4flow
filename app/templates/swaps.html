@@ -11,7 +11,7 @@ main input[type=checkbox]{width:auto}main .full{grid-column:1/-1}main article{ma
 {% macro auth(action) %}
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="revision" value="{{data.revision}}"><input type="hidden" name="action" value="{{action}}">
 {% endmacro %}
-{% macro entry(r) %}<a href="/andra?asset={{r.asset}}&year={{year}}&id={{r.id}}">{{r.stamp}} · {{r.kind}} {{r.quantity|fmt}} {{r.asset}} · {{r.sek|fmt}} kr · #{{r.id}}</a>{% endmacro %}
+{% macro entry(r) %}<a href="/andra?asset={{r.asset}}&year={{year}}&id={{r.id}}">{{r.stamp}} · #{{r.id}} · {{r.kind}} {{r.quantity|fmt}} {{r.asset}} · {{r.sek|fmt}} kr</a>{% endmacro %}
 {% macro pair(action,a,b,title) %}
 <form method="post">{{auth(action)}}<input type="hidden" name="sale" value="{{a.id}}"><input type="hidden" name="purchase" value="{{b.id}}">
 <button name="confirm" value="yes">{{title}}</button></form>
@@ -42,7 +42,7 @@ main input[type=checkbox]{width:auto}main .full{grid-column:1/-1}main article{ma
 <form method="post">{{auth('link')}}
 {% for key,kind in [('sale','Sälj'),('purchase','Köp')] %}
 <label>{{kind}}<select name="{{key}}" required><option value="">Välj post</option>
-{% for r in data.free[kind] %}<option value="{{r.id}}">{{r.stamp}} · {{r.quantity|fmt}} {{r.asset}} · {{r.sek|fmt}} kr · #{{r.id}}</option>{% endfor %}</select></label>
+{% for r in data.free[kind] %}<option value="{{r.id}}">{{r.stamp}} · #{{r.id}} · {{r.quantity|fmt}} {{r.asset}} · {{r.sek|fmt}} kr</option>{% endfor %}</select></label>
 {% endfor %}<button class="primary" name="confirm" value="yes">Koppla ihop</button></form>
 {% else %}<small>Inga lediga köp och försäljningar med känd dag att koppla.</small>{% endif %}</section>
 <section><h2>Kopplade byten · {{year}}</h2>

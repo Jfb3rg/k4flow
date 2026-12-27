@@ -55,6 +55,7 @@
 {% else %}<small>Ingen jämförbar avgift hittades i analyserade kvitton.</small>{% endfor %}
 <p><small>Avgiften kan redan ingå i totalen. Granska innan du ändrar något.</small></p>
 <h3>Betalningskedja och tidslinje</h3>
+{% if not c.files|selectattr('preview')|list %}<p>Ingen bild eller PDF är kopplad till den här transaktionen.</p>{% endif %}
 <ol>{% for step in c.timeline %}<li>
 {% if step.file %}{% set f=step.file %}
 <small>{{f.stamp or 'Tid saknas'}} · {{f.provider if f.provider!='Okänd' else f.source or 'Okänd källa'}}</small>
@@ -65,7 +66,7 @@
 </li>{% endfor %}</ol>
 {% for hit in c.suggestions %}<article class="advice"><b>Möjlig koppling · {{hit.reason}}</b>
 {{file(hit.file)}}<small>Kontrollera mottagare, tid och belopp innan du kopplar.</small>
-<a href="/arkiv?event={{r.id}}#doc-{{hit.file.key}}">Granska koppling</a></article>{% endfor %}
+<a href="/arkiv?event={{r.id}}&pick=1#doc-{{hit.file.key}}">Granska koppling</a></article>{% endfor %}
 <div class="line"><a href="/arkiv?event={{r.id}}">Hantera original</a><a href="{{target}}">Granska i journalen</a></div>
 </details>
 {% else %}<p>Inga journalposter för {{year}}.</p>{% endfor %}

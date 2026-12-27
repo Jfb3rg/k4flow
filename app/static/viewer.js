@@ -64,7 +64,7 @@
     if (i < 0 || i >= files.length) return;
     index = i;
     const link = files[index];
-    box.querySelector('strong').textContent = link.textContent;
+    box.querySelector('strong').textContent = link.closest('.docs section')?.querySelector('h2')?.textContent || link.textContent;
     download.href = link.href;
     nav.hidden = files.length < 2;
     nav.querySelector('span').textContent = 'Fil ' + (index + 1) + ' av ' + files.length;
@@ -83,7 +83,7 @@
     loading = true;
     while (queue.length) {
       const img = queue.shift();
-      if (!img.dataset.thumb || !img.closest('details').open) continue;
+      if (!img.dataset.thumb || img.closest('details:not([open])')) continue;
       const src = img.dataset.thumb;
       delete img.dataset.thumb;
       let thumb;
@@ -112,8 +112,18 @@
     loading = false;
   }
 
-  document.querySelectorAll('#journal details[id^="affar-"], details[data-gallery]').forEach(row => {
-    if (row.open) thumbnails(row);
+  document.querySelectorAll('#journal details[id^="affar-"], [data-gallery]').forEach(row => {
+    if (row.matches('.docs')) {
+      if ('IntersectionObserver' in window) {
+        const observer = new IntersectionObserver(entries => {
+          for (const entry of entries) if (entry.isIntersecting) {
+            observer.unobserve(entry.target);
+            thumbnails(entry.target);
+          }
+        }, {rootMargin:'240px'});
+        row.querySelectorAll('.photo').forEach(link => observer.observe(link));
+      } else thumbnails(row);
+    } else if (row.open) thumbnails(row);
     row.addEventListener('toggle', () => { if (row.open) thumbnails(row); });
     row.querySelectorAll('[data-preview]').forEach(link => {
       link.addEventListener('click', event => {

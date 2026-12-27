@@ -18,7 +18,7 @@
 {% for r in d.entries if r.id in comparisons %}
 {% set c=comparisons[r.id] %}
 <div style="padding:14px 0;border-top:1px solid var(--edge)">
-<div class="line"><b>{{r.stamp}} · {{r.kind}} · {{r.sek|fmt(2)}} kr</b><a href="#affar-{{r.id}}">Visa affär</a></div>
+<div class="line"><b>{{r.stamp}} · #{{r.id}} · {{r.kind}} · {{r.sek|fmt(2)}} kr</b><a href="#affar-{{r.id}}">Visa affär</a></div>
 <small>{{r.original|fmt}} {{r.currency}} · {% if r.verified %}Faktiskt SEK{% elif r.currency!='SEK' %}Riksbanken {{r.observed}} · {{r.rate|fmt}} SEK per {{r.currency}}{% else %}{{r.source}}{% endif %}</small>
 {% if c.status=='ok' %}
 <p class="{{'warn' if c.warning}}">Marknad {{c.total|fmt(2)}} kr · {{'+' if c.percent>0}}{{c.percent|fmt(2)}} % {{'· Kontrollera priset' if c.warning}}</p>

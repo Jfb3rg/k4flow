@@ -30,7 +30,7 @@
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="asset" value="{{coin}}">
 <input type="hidden" name="event" value="{{e.id}}"><input type="hidden" name="snapshot" value="{{state.snapshot}}">
 <input type="hidden" name="previous" value="{{state.reviewed or ''}}">
-<p><a href="/andra?asset={{coin}}&year={{year}}&id={{e.id}}">{{e.stamp}} · {{coin}} · Justering · {{e.units|fmt}} {{coin}}</a></p>
+<p><a href="/andra?asset={{coin}}&year={{year}}&id={{e.id}}">{{e.stamp}} · #{{e.id}} · {{coin}} · Justering · {{e.units|fmt}} {{coin}}</a></p>
 {% if state.reviewed %}<p class="ok">Granskad {{state.reviewed}} · Orsaken är inte styrkt som avgift.</p>
 <button name="action" value="reopen_adjustment">Granska igen</button>
 {% else %}<p>En saldojustering visar hur mycket innehavet minskades. Även när saldot stämmer kan orsaken vara okänd.</p>

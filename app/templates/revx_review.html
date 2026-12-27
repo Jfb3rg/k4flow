@@ -1,6 +1,6 @@
 {% if r.fee and r.kind in ('send','receive') %}
-{% if r.fee_hits %}<p class="warn">Samma avgift finns på journalpost {{r.fee_hits|join(', ')}} under perioden. Registrera inte samma avgift två gånger.</p>{% endif %}
-{% for i in r.adjustments %}<small class="warn">Kontrollera om avgiften ingår i saldojusteringen på {{i.units|fmt}} {{r.asset}} ({{i.stamp[:10]}}). Justeringen ändras inte när du kopplar en överföring.</small>{% endfor %}
+{% if r.fee_hits %}<p class="warn">Samma avgift finns på journalpost #{{r.fee_hits|join(', #')}} under perioden. Registrera inte samma avgift två gånger.</p>{% endif %}
+{% for i in r.adjustments %}<small class="warn">Kontrollera om avgiften ingår i saldojusteringen på {{i.units|fmt}} {{r.asset}} ({{i.stamp[:10]}} · #{{i.key[1]}}). Justeringen ändras inte när du kopplar en överföring.</small>{% endfor %}
 {% endif %}
 {% if r.saved and r.stale %}<p>Tidigare val · {{labels[r.saved.choice]}} {{r.saved.wallet}}</p>{% endif %}
 {% if not info.busy and (r.options or r.saved) %}
@@ -11,7 +11,7 @@
 {{auth("review")}}<input type="hidden" name="uid" value="{{r.id}}"><input type="hidden" name="snapshot" value="{{r.snapshot}}">
 {% if r.kind=='buy' %}
 {% for i in r.candidates %}
-<label><input required type="radio" name="event" value="{{i.event}}" {{'checked' if r.candidates|length==1 and not i.blocked}} {{'disabled' if i.blocked}}> Journalpost {{i.event}} · {{i.stamp}} · {{i.units|fmt}} {{r.asset}} · {{i.sek|fmt(2)}} kr {{'· redan kopplad' if i.blocked}}</label>
+<label><input required type="radio" name="event" value="{{i.event}}" {{'checked' if r.candidates|length==1 and not i.blocked}} {{'disabled' if i.blocked}}> {{i.stamp}} · #{{i.event}} · {{i.units|fmt}} {{r.asset}} · {{i.sek|fmt(2)}} kr {{'· redan kopplad' if i.blocked}}</label>
 <small>Revolut visar {{r.quantity|fmt}} {{r.asset}}. Skillnad {{i.delta|fmt}} {{r.asset}}. <a href="/andra?asset={{r.asset}}&year={{i.stamp[:4]}}&id={{i.event}}">Redigera journalpost</a></small>
 {% endfor %}
 {% if 'correct' in r.options and r.fee %}<p class="warn">Kontrollera att köpavgiften redan ingår i skillnaden mellan köpt och mottaget antal. Dra inte av den igen.</p>{% endif %}
@@ -19,7 +19,7 @@
 {% for i in r.adjustments if i.units.as_tuple().exponent < (-8 if r.asset=='BTC' else -9) %}
 <div data-for="correct">
 <p class="warn">Excel innehåller extra decimaler. För att behålla slutsaldot kan både köpet och justeringen behöva rättas. Kontrollera originalet först. Fyll bara i om beloppet kan styrkas.</p>
-<label><input type="radio" name="paired" value="{{i.key[1]}}"> Rätta även justeringen {{i.stamp[:10]}} på {{i.units|fmt}} {{r.asset}}</label>
+<label><input type="radio" name="paired" value="{{i.key[1]}}"> Rätta även justeringen {{i.stamp[:10]}} · #{{i.key[1]}} på {{i.units|fmt}} {{r.asset}}</label>
 {% if r.candidates|length==1 %}<small>Oförändrat slutsaldo skulle kräva {{(i.units+r.candidates[0].delta)|fmt}} {{r.asset}}. Det är en beräkning, inte ett verifierat belopp.</small>{% endif %}
 </div>
 {% if loop.last %}<label data-for="correct">Verifierat nytt antal {{r.asset}} för vald justering<input inputmode="decimal" name="adjusted"></label>{% endif %}
@@ -42,7 +42,7 @@
 {% if r.candidates %}
 {% for i in r.candidates %}
 <label><input type="radio" name="event" value="{{i.event}}" {{'checked' if r.suggest or (r.saved and r.saved.event==i.event)}} {{'disabled' if i.blocked}}>
-Sälj · {{i.stamp}} · {{i.sek|fmt(2)}} kr · Journalpost {{i.event}} {{'· redan kopplad' if i.blocked}}</label>
+Sälj · {{i.stamp}} · #{{i.event}} · {{i.sek|fmt(2)}} kr {{'· redan kopplad' if i.blocked}}</label>
 <small>{{i.units|fmt}} {{r.asset}} + avgift {{i.fee|fmt}} {{r.asset}}. {{'Antal och avgift stämmer exakt.' if i.exact else 'Kontrollera datum och avgift. Alla uppgifter matchar inte exakt.'}}</small>
 {% endfor %}
 <small>Kopplingen skapar ingen ny försäljning.</small>

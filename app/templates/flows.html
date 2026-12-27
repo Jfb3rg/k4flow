@@ -34,8 +34,8 @@ article small{display:block;margin:4px 0}main label{max-width:100%}.flow{border-
 <small>{{m.reason}}</small>{% if m.booked %}<small class="ok">Flyttavgiften finns i journalen.</small>{% elif m.conflict %}<p class="warn">En journalpost kan redan omfatta beloppet. Kontrollera innan du bokför.</p>{% endif %}
 </article>{% else %}<small>Inga entydiga par hittades för valt år.</small>{% endfor %}</section>
 <section id="split"><h2>Saldojustering · {{year}}</h2>
-{% for e in p.adjustments %}<p>Journalpost {{e.id}} · {{units(e)|fmt}} BTC</p>{% else %}<p>Ingen aktiv saldojustering för året.</p>{% endfor %}
-{% for r in p.corrections %}<p class="warn">{{r.wallet}} {{r.date}} · Köpet ändras vid uppdelning från {{r.old|fmt}} till {{r.qty|fmt}} BTC. Köpbeloppet i kr behålls.</p>{% endfor %}
+{% for e in p.adjustments %}<p>{{e.stamp}} · #{{e.id}} · Justering · {{units(e)|fmt}} BTC</p>{% else %}<p>Ingen aktiv saldojustering för året.</p>{% endfor %}
+{% for r in p.corrections %}<p class="warn">{{r.wallet}} {{r.date}} · #{{r.hit.id}} · Köpet ändras vid uppdelning från {{r.old|fmt}} till {{r.qty|fmt}} BTC. Köpbeloppet i kr behålls.</p>{% endfor %}
 <p>Summa flyttskillnader <b>{{p.total|fmt}} BTC</b>{% if p.adjustments %} · Justering efter eventuella köprättelser <b>{{p.expected|fmt}} BTC</b>{% endif %}</p>
 {% if p.ready %}
 <p class="ok">Antalet går ihop. Det bekräftar inte i sig att alla skillnader är avgifter.</p>
@@ -54,7 +54,7 @@ article small{display:block;margin:4px 0}main label{max-width:100%}.flow{border-
 <p>Safello CSV · {{r.sek|fmt(2)}} kr{% if r.fee_sek %} · Angiven avgift {{r.fee_sek|fmt(2)}} kr{% endif %}</p>
 <small>CSV-beloppet kan sakna köpavgiften även när avgiften står som noll. Öppna köpet i Safello och jämför med <b>Total kostnad</b>. Avgiften ingår redan i totalen.</small>
 {% if r.hit %}
-<p>Journalpost {{r.hit.id}} · Sparat belopp {{r.hit.sek|fmt(2)}} kr</p>
+<p>Journalpost #{{r.hit.id}} · Sparat belopp {{r.hit.sek|fmt(2)}} kr</p>
 {% if r.order_conflict %}<p class="warn">Ordern finns redan men uppgifterna skiljer sig. Kontrollera datum, typ och antal.</p>{% endif %}
 {% if r.gap %}<p>Journalen visar {{r.gap|abs|fmt(2)}} kr {{'mer' if r.gap>0 else 'mindre'}} än CSV-filen.</p>{% endif %}
 {% if r.hit.charge %}<p>Registrerad avgift {{r.hit.charge.amount|fmt(2)}} {{r.hit.currency}} ingår i beloppet.</p>{% endif %}
@@ -71,7 +71,7 @@ article small{display:block;margin:4px 0}main label{max-width:100%}.flow{border-
 {% endif %}
 {% else %}
 <p>Utdrag · {{r.sek|fmt(2)}} kr</p>
-{% if r.hit %}<p>Journalpost {{r.hit.id}} · {{r.old|fmt}} BTC · {{r.hit.sek|fmt(2)}} kr</p>
+{% if r.hit %}<p>Journalpost #{{r.hit.id}} · {{r.old|fmt}} BTC · {{r.hit.sek|fmt(2)}} kr</p>
 {% if r.hit.sek|fmt(2)!=r.sek|fmt(2) or r.old!=r.qty %}<p class="warn">Beloppen skiljer sig. Kontrollera köpavgifter och vad du faktiskt betalade.</p>
 {% else %}<small class="ok">Finns redan. Registrera inte igen.</small>{% endif %}
 {% elif r.ambiguous %}<small class="warn">Flera möjliga träffar. Kontrollera journalen.</small>{% else %}<small>Ingen säker träff i journalen.</small>{% endif %}
@@ -80,5 +80,5 @@ article small{display:block;margin:4px 0}main label{max-width:100%}.flow{border-
 {% endif %}</article>{% else %}<p>Inga köp i utdragen för året.</p>{% endfor %}</section>
 <section><h2>Andra insättningar och uttag</h2><p>Ett uttag i ett utdrag bevisar inte att du har sålt. Kontrollera mottagaren och ersättningen.</p>
 {% for r in p.rest %}<article>{{r.date}} · {{r.wallet}} · {{'In' if r.kind=='in' else 'Ut'}} {{r.qty|fmt}} BTC
-{% if r.hit %}<small>Antalet stämmer med journalpost {{r.hit.id}} · {{r.hit.kind}} · {{r.hit.sek|fmt(2)}} kr.</small>{% else %}<small class="warn">Kontrollera mot journalen och tidigare konton.</small>{% endif %}</article>{% endfor %}</section>
+{% if r.hit %}<small>Antalet stämmer med journalpost #{{r.hit.id}} · {{r.hit.kind}} · {{r.hit.sek|fmt(2)}} kr.</small>{% else %}<small class="warn">Kontrollera mot journalen och tidigare konton.</small>{% endif %}</article>{% endfor %}</section>
 </main></body></html>

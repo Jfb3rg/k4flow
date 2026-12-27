@@ -11,6 +11,8 @@
 .entry-review input,.entry-review button,.entry-review select{max-width:100%}
 .entry-review small,.entry-review label{display:block;margin:8px 0}
 .bundle{display:inline-block;padding:9px 13px;border:1px solid var(--edge);border-radius:9px;text-decoration:none}
+#journal .journal-number{display:inline-block;font-size:16px;color:var(--gold);margin-right:5px}
+#journal .file-title{flex-basis:100%;margin-top:8px}
 #journal .bar a{overflow-wrap:anywhere;max-width:100%}
 #journal .receipt{display:flex;flex-direction:column;gap:6px;max-width:132px;font-size:13px}
 .receipt img{width:128px;height:104px;object-fit:contain;background:var(--bg);border:1px solid var(--edge);border-radius:8px}
@@ -134,14 +136,21 @@
 {% if session.edit_notice %}<p role="status" class="ok">{{session.pop("edit_notice")}}</p>{% endif %}
 {% for r in d.entries %}
 {% set mark=checks[r.id] %}
-<details id="affar-{{r.id}}" {{'open' if request.args.get('post')|int==r.id}}><summary><small>{{r.stamp}}</small><b>{{r.kind}}{% if fee_lines.get(r.id,[])|selectattr('changed')|list %} <small class="warn">Granska avgift igen</small>{% endif %}{% if mark.verified %} <small class="ok">✓ Verifierad</small>{% elif mark.stale %} <small class="warn">Granska igen</small>{% endif %}{% if comparisons.get(r.id) and comparisons[r.id].warning %} <small class="warn">Kontrollera pris</small>{% endif %}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
+<details id="affar-{{r.id}}" {{'open' if request.args.get('post')|int==r.id}}><summary><small><strong class="journal-number">#{{r.id}}</strong> {{r.stamp}}</small><b>{{r.kind}}{% if fee_lines.get(r.id,[])|selectattr('changed')|list %} <small class="warn">Granska avgift igen</small>{% endif %}{% if mark.verified %} <small class="ok">✓ Verifierad</small>{% elif mark.stale %} <small class="warn">Granska igen</small>{% endif %}{% if comparisons.get(r.id) and comparisons[r.id].warning %} <small class="warn">Kontrollera pris</small>{% endif %}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else r.source.split(" · ")[0]}}</span></summary>
 <div class="bar" style="margin-top:12px">
 <a class="bundle" href="/granskning?year={{year}}#post-{{r.id}}">Visa tidslinje och avgifter</a>
 {% set files=originals.get(r.id,[]) %}
-{% for key,name in files %}
-{% if name.lower().endswith(('.pdf','.jpg','.jpeg','.png')) %}
+<b class="file-title">Bilder och PDF-kvitton</b>
+{% for key,name in files if name.lower().endswith(('.pdf','.jpg','.jpeg','.png')) %}
+
 <a download href="/arkiv/{{key}}" class="receipt" data-preview title="Visa på sidan"><img decoding="async" alt="" data-thumb="/arkiv/{{key}}/visa/1?mini=1"><span>{{name}}</span></a>
-{% else %}<a download href="/arkiv/{{key}}">{{name}}</a>{% endif %}
+{% else %}<small>Ingen bild eller PDF är kopplad till den här transaktionen.</small>
+{% endfor %}
+{% for key,name in files if not name.lower().endswith(('.pdf','.jpg','.jpeg','.png')) %}
+{% if loop.first %}<b class="file-title">Importfiler</b>
+{% set tx=journal_transfers.get(r.id) %}
+{% if tx %}<div class="file-title">Kopplad händelse · {{tx.time}} · {{tx.label}} · {{tx.atoms_units|abs|fmt}} {{asset}} · Avgift {{tx.fee_units|fmt}} {{asset}}<br><small style="overflow-wrap:anywhere">{{tx.txid}}</small></div>{% endif %}{% endif %}
+<a download href="/arkiv/{{key}}">{{name}}</a>
 {% endfor %}
 {% if files|length > 1 %}<a class="bundle" href="/underlag/{{asset}}/{{year}}/{{r.id}}.zip">↓ Ladda ner alla för posten (ZIP)</a>{% endif %}
 <a href="/arkiv?event={{r.id}}">{{'Hantera original' if originals.get(r.id) else 'Koppla original'}}</a></div>

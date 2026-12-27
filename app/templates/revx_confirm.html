@@ -10,7 +10,7 @@
 {% if request.form.choice in ('unknown','gift') %}<p>Händelsen ligger kvar under Behöver granskas.</p>{% endif %}
 {% else %}
 {% for old,new in preview.changes %}
-<p>{{new.stamp}} · {{new.kind}} · {% if old %}{{units(old)|fmt}} → {% endif %}<b>{{units(new)|fmt}} {{new.asset}}</b> · {{new.sek|fmt(2)}} kr</p>
+<p>{{new.stamp}}{% if old %} · #{{old.id}}{% endif %} · {{new.kind}} · {% if old %}{{units(old)|fmt}} → {% endif %}<b>{{units(new)|fmt}} {{new.asset}}</b> · {{new.sek|fmt(2)}} kr</p>
 {% if new.fee_atoms %}<p>Avgift {{units(new,'fee_atoms')|fmt}} {{new.asset}} · {{new.fee_value|fmt}} kr</p>{% endif %}
 {% endfor %}
 <p>En skyddskopia skapas före ändringen. Du kan ångra journaländringen i Ändringshistorik.</p>
