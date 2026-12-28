@@ -53,7 +53,7 @@
 <label>Tid i Stockholm<input name="stamp" type="datetime-local" required value="{{request.form.get('stamp',now if year==current else year|string+'-01-01T12:00')}}"></label>
 <label>Antal {{asset}}<input name="units" inputmode="decimal" value="{{request.form.units}}"></label>
 <label>Belopp (0 kr för kostnadsfri insättning eller aktiveringsbelopp)<input name="original" inputmode="decimal" value="{{request.form.original}}"></label>
-<label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR'] %}<option {{'selected' if request.form.currency==c}}>{{c}}</option>{% endfor %}</select></label>
+<label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR','NOK','DKK'] %}<option {{'selected' if request.form.currency==c}}>{{c}}</option>{% endfor %}</select></label>
 <label class="actual">Faktiskt SEK (valfritt)<input name="verified" inputmode="decimal" value="{{request.form.verified}}"></label>
 {% from 'fx.html' import conversion %}{{conversion(request.form.fx_date,request.form.fx_later)}}
 <label>Avgift i {{asset}}<input name="fee" inputmode="decimal" value="{{request.form.fee}}"></label>

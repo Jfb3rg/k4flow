@@ -48,8 +48,8 @@ def observations(currency, year):
 def quote(currency, day):
     if currency == "SEK":
         return Decimal(1), day
-    if currency not in ("EUR", "USD"):
-        raise ValueError("Välj SEK, USD eller EUR.")
+    if currency not in ("EUR", "USD", "NOK", "DKK"):
+        raise ValueError("Välj SEK, USD, EUR, NOK eller DKK.")
     try:
         data = observations(currency, day.year)
         observed = max(d for d in data if day - timedelta(days=7) <= d <= day)

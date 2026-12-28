@@ -138,7 +138,7 @@ class Duplicate(TestCase):
         for bad in [None, "row", {k: v for k, v in event().items() if k != "sek"},
                     event(instant="nonsense"), event(instant="2024-06-07T10:00:00"), event(asset="ETH"),
                     event(atoms=True), event(atoms=0), event(atoms=-1), event(fee_atoms=None),
-                    event(currency="NOK"), event(verified=2), event(cancelled=None), event(sek="abc"),
+                    event(currency="JPY"), event(verified=2), event(cancelled=None), event(sek="abc"),
                     event(sek="-1"), event(original="NaN"), event(fee_value="x"), event(legacy="[]"),
                     event(legacy="{"), event(legacy=legacy(precision=[])), event(stamp="2024/06/07"),
                     event(id=0), event(id="7"), event(kind=None)]:

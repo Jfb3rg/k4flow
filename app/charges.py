@@ -5,7 +5,7 @@ import re
 from .ledger import amount, line_result, money
 
 CATEGORIES = ("Handelsavgift", "Växlingsavgift", "Uttagsavgift", "Nätverksavgift")
-IMPORTED = re.compile(r" · Avgift enligt utdrag ([0-9]+(?:,[0-9]+)?) (SEK|EUR|USD)")
+IMPORTED = re.compile(r" · Avgift enligt utdrag ([0-9]+(?:,[0-9]+)?) (SEK|EUR|USD|NOK|DKK)")
 HIGH = Decimal("0.2")  # Ask before accepting fees above 20 % of the sale.
 NEAR = Decimal("0.05")  # Fees this close in SEK may be the same fee entered twice.
 # The templates show the confirmation box when an error ends with this sentence.

@@ -203,3 +203,5 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 - [0.24.1 – journalnummer och underlag](release-notes/0.24.1.md)
 - [0.24.2 – central uppladdning och automatisk matchning](release-notes/0.24.2.md)
 - [0.24.3 – Kvar att göra, äldre avgifter och bilder per transaktion](release-notes/0.24.3.md)
+- [0.24.4 – historiska kursuppslag för köp](release-notes/0.24.4.md)
+- [0.24.5 – läs köp från Bitpanda och Firi](release-notes/0.24.5.md). Nästa verkliga köp används för att kontrollera belopp, avgift, tid och referens mot kvittot.

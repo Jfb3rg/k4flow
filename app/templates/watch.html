@@ -159,7 +159,7 @@ Kontrollera att båda kontona är dina innan du väljer överföring.</p>
 <input type="hidden" name="txid" value="{{i.txid}}"><input type="hidden" name="kind" value="{{kind}}">
 {% if i.kind in ('in','out','opening') %}
 <label>{{'Totalt betalt' if i.kind=='in' else 'Omkostnad SEK' if i.kind=='opening' else 'Säljbelopp' if i.fee else 'Mottaget'}}<input required name="original" oninput="if(this.form.estimate)this.form.estimate.value=''" value="{{request.form.original if retry else i.imported.original if i.imported else ''}}" inputmode="decimal"></label>
-<label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR'] %}<option {{'selected' if (request.form.currency if retry else i.imported.currency if i.imported else 'SEK')==c}}>{{c}}</option>{% endfor %}</select></label>
+<label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR','NOK','DKK'] %}<option {{'selected' if (request.form.currency if retry else i.imported.currency if i.imported else 'SEK')==c}}>{{c}}</option>{% endfor %}</select></label>
 {% if i.kind!="opening" %}<label class="actual">Faktiskt SEK<input name="verified" value="{{request.form.verified if retry else ''}}" inputmode="decimal" placeholder="Valfritt"></label>{% endif %}
 {% if i.kind=='out' %}{% from 'fx.html' import conversion %}{{conversion(request.form.fx_date if retry else '',request.form.fx_later if retry else false)}}{% endif %}
 {% if i.proposal and i.proposal.total and not (i.imported and i.imported.original) and i.kind!='opening' %}

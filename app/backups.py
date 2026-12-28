@@ -220,7 +220,7 @@ def validate(copy, db):
         from .ledger import amount
         for row in copy.execute("""SELECT c.*,e.kind FROM cash_charges c LEFT JOIN events e ON e.id=c.event"""):
             if (row["kind"] not in ("Köp", "Sälj") or row["category"] not in CATEGORIES
-                    or row["currency"] not in ("SEK", "EUR", "USD")):
+                    or row["currency"] not in ("SEK", "EUR", "USD", "NOK", "DKK")):
                 raise ValueError("Kontrollera avgifterna i säkerhetskopian.")
             amount(str(row["amount"]), 2)
     if copy.execute("""SELECT 1 FROM inbox i LEFT JOIN events e ON i.event=e.id

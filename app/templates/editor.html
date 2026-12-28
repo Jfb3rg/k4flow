@@ -79,8 +79,8 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 <label>Tid i Stockholm<input name="stamp" type="datetime-local" value="{{values.stamp}}" {{'required' if row.stamp|length>7}}></label>
 <label>Antal {{asset}}<input name="units" inputmode="decimal" value="{{values.units}}"></label>
 <label>Köp- eller säljbelopp<input name="original" inputmode="decimal" value="{{values.original}}"></label>
-<label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR'] %}<option {{'selected' if values.currency==c}}>{{c}}</option>{% endfor %}</select></label>
-<label>Faktiskt SEK vid USD eller EUR<input name="verified" inputmode="decimal" value="{{values.verified}}"></label>
+<label>Valuta<select name="currency">{% for c in ['SEK','USD','EUR','NOK','DKK'] %}<option {{'selected' if values.currency==c}}>{{c}}</option>{% endfor %}</select></label>
+<label>Faktiskt SEK vid växling<input name="verified" inputmode="decimal" value="{{values.verified}}"></label>
 {% from 'fx.html' import conversion %}{{conversion(values.fx_date,values.fx_later)}}
 <label>Nätverksavgift i {{asset}}<input name="fee" inputmode="decimal" value="{{values.fee}}"></label>
 <label>Avgiftens värde i SEK<input name="fee_value" inputmode="decimal" value="{{values.fee_value}}"></label>

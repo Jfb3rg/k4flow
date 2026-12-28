@@ -188,7 +188,7 @@ def secure():
         if not allowed:
             if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
                 if request.endpoint in ("index","inspection_view","receipt_hub","overview","copies","editor","match_history",
-                                         "revolut","wallet_flows","swaps","reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
+                                         "broker_purchases","revolut","wallet_flows","swaps","reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
                     query = urlencode(list(request.args.items(multi=True)))[:1024]
                     session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
                 return redirect(url_for("sign_in"),303)
@@ -203,7 +203,7 @@ def secure():
     ):
         abort(403)
     if request.method == "POST":
-        if request.endpoint in ("identify","classify_original","reports_view") or (request.endpoint=="document_upload" and not request.form.get("keep_original")):
+        if (request.endpoint == "broker_purchases" and "apply" not in request.form) or request.endpoint in ("identify","classify_original","reports_view") or (request.endpoint=="document_upload" and not request.form.get("keep_original")):
             # Read-only requests still need a valid session and generation.
             if session.get("generation") != GENERATION or backups.RESETTING.is_set():
                 abort(409)
@@ -371,6 +371,8 @@ def insert(conn, asset, now):
     atoms = int(units.scaleb(ASSETS[asset]))
     if atoms + fee_atoms > 2**63 - 1:
         raise ValueError("För stort antal.")
+    if f["currency"] in ("NOK", "DKK") and kind != "Köp":
+        raise ValueError("NOK och DKK stöds för köp.")
     value = charges.sale_amount(f, kind, f["currency"], value, fee_value, fee_atoms)
     verified = f.get("verified", "").strip()
     fx = exchanges.settlement(f, kind, f["currency"], stamp.isoformat(), verified, now.date())
@@ -652,7 +654,7 @@ def exchange_rate():
         day = date.fromisoformat(request.args.get("day", ""))
     except ValueError:
         abort(400)
-    if currency not in ("USD", "EUR") or not date(2009, 1, 1) <= day <= datetime.now(TZ).date():
+    if currency not in ("USD", "EUR", "NOK", "DKK") or not date(2009, 1, 1) <= day <= datetime.now(TZ).date():
         abort(400)
     try:
         rate, observed = quote(currency, day)
@@ -1615,6 +1617,62 @@ def receipt_action():
     except (ValueError, KeyError, OSError, sqlite3.Error) as exc:
         message = str(exc) if isinstance(exc, ValueError) else archive.ERROR
         return {"error": message}, 409
+
+
+@app.route("/borskop", methods=["GET", "POST"])
+def broker_purchases():
+    from . import broker_api
+    year = selected_year()
+    service = request.form.get("service", "")
+    rows, skipped, more, error = [], 0, False, ""
+    key = None
+    if request.method == "POST":
+        try:
+            if service not in broker_api.SERVICES:
+                abort(400)
+            if "apply" in request.form:
+                key = session.get("broker_preview")
+                with closing(connect()) as db, db:
+                    if not key or key != request.form["apply"]:
+                        abort(409)
+                    saved = db.execute("SELECT payload FROM previews WHERE id=? AND created>=unixepoch()-1800",
+                                       (key,)).fetchone()
+                    if not saved:
+                        raise broker_api.Error("Förhandsvisningen har löpt ut. Hämta köpen igen.")
+                    records, signature = json.loads(saved[0])
+                    if any(row["source"] != service for row in records):
+                        abort(409)
+                    backups.protect(db, DB)
+                    db.execute("BEGIN IMMEDIATE")
+                    result = broker_api.confirm(db, records, request.form.get("row", -1, type=int), signature)
+                    db.execute("DELETE FROM previews WHERE id=?", (key,))
+                session.pop("broker_preview", None)
+                return redirect(url_for("index", asset=result["asset"], year=result["when"][:4],
+                                        _anchor="post-" + imports.digest(result["target"])), 303)
+            if request.form.get("action") != "fetch":
+                abort(400)
+            records, skipped, more = broker_api.fetch(service)
+            if not backups.MUTATION.acquire(False):
+                abort(409)
+            g.writing = True
+            if session.get("generation") != GENERATION or backups.RESETTING.is_set():
+                abort(409)
+            with closing(connect()) as db, db:
+                db.execute("DELETE FROM previews WHERE id=? OR created<unixepoch()-1800",
+                           (session.pop("broker_preview", None),))
+                if records:
+                    rows = broker_api.preview(db, records)
+                    key = secrets.token_hex(24)
+                    db.execute("INSERT INTO previews(id,payload) VALUES (?,?)",
+                               (key, json.dumps([records, imports.digest(rows)])))
+                    session["broker_preview"] = key
+        except broker_api.Error as exc:
+            error = str(exc)
+        except (ValueError, sqlite3.Error, ArithmeticError, OSError):
+            error = "Kunde inte kontrollera köpen. Kontrollera journalen och backupmappen."
+    return render_template("broker_purchases.html", year=year, services=broker_api.configured(),
+                           service=service, rows=rows, skipped=skipped, more=more, error=error,
+                           key=key, token=session.setdefault("token", secrets.token_hex(24)))
 
 
 @app.post("/arkiv/tolka")

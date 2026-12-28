@@ -169,7 +169,9 @@ def update_values(r, form, now, rates):
     kind, currency = f["kind"], f["currency"]
     if kind not in KINDS and not (kind == r["kind"] and (kind == "Mottaget" or (r["legacy"] and kind=="Justering"))):
         raise ValueError("Välj en transaktionstyp.")
-    if currency not in ("SEK", "EUR", "USD") or (currency != "SEK" and kind not in ("Köp", "Sälj")):
+    if currency in ("NOK", "DKK") and kind != "Köp":
+        raise ValueError("NOK och DKK stöds för köp.")
+    if currency not in ("SEK", "EUR", "USD", "NOK", "DKK") or (currency != "SEK" and kind not in ("Köp", "Sälj")):
         raise ValueError("Välj SEK för den här typen.")
     raw = f["stamp"]
     if raw != initial["stamp"]:

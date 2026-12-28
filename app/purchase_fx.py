@@ -5,7 +5,7 @@ import re
 
 from . import documents, readers
 
-FOREIGN = ("EUR", "USD")
+FOREIGN = ("EUR", "USD", "NOK", "DKK")
 ORIGINAL = re.compile(r"^(?:original(?: amount|belopp)|ursprungligt belopp|transaction amount|transaction value)\b", re.I)
 DEBIT = re.compile(r"^(?:debiterat(?: belopp)?|belopp draget|charged(?: amount)?|amount charged|card charged)\b", re.I)
 
