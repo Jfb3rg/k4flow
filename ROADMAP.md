@@ -127,7 +127,19 @@ Import av BTC-utdrag, jämförelse av köp, flyttar och avgifter, kursförslag o
 
 Valbara ntfy- och Home Assistant-meddelanden om nya transaktioner, saknade belopp, dubbletter, saldofel, synk, backup och deklaration. Daglig eller veckovis sammanfattning. Dölj adresser och belopp som standard.
 
-### 0.24.0 – säkerhet och integritet
+### 0.24.4 – historiska valutakurser från köpunderlag (nästa etapp)
+
+Journalen hämtar redan historiska kurser för EUR och USD och tar emot faktiskt debiterat SEK-belopp. Utöka detta till central uppladdning och befintliga underlag.
+
+- Läs köpdatum, valuta, belopp och avgifter från kvitto, PDF eller import. Skilj köp från kortpåfyllning och koppla bara en växling som hör till just köpet.
+- Vid styrkt växling på köpdagen, använd faktiskt SEK-belopp och visa den faktiska kursen. Räkna varje avgift en gång.
+- Utan växling, hämta Riksbankens kurs för köpdatumet. Om dagen saknar notering, använd den senaste tidigare publicerade kursen, även över ett årsskifte. Kräv inget exakt klockslag för dagskursen. Skilj saknad notering från anslutningsfel.
+- Visa originalbelopp, SEK, kurs, kursdatum, källa och skäl i samma vy. Lägg osäkra träffar i **Kvar att göra**. Visa förslag för äldre poster utan att skriva över sparade belopp eller verifieringar.
+- Testa vardag, helg, nyår, saknad kurs, avbrott, två likadana köp och faktisk kortdebitering. Håll försäljning och senare växling separat.
+
+Källor för kontroll inför leverans är [Skatteverkets kryptovägledning](https://www.skatteverket.se/privat/skatter/vardepapper/andratillgangar/kryptovalutor), [Skatteverkets regler för utländsk valuta](https://www.skatteverket.se/privat/skatter/vardepapper/omovrigavardepapper/utlandskvaluta.4.233f91f71260075abe8800098753.html) och [Riksbankens valutakurser](https://www.riksbank.se/sv/statistik/rantor-och-valutakurser/sok-rantor-och-valutakurser).
+
+### Säkerhet och integritet inför 0.25.0
 
 Granska inloggning, sessioner, externa anslutningar, adressmaskering, avvisning av privata nycklar och återställningsord, filhantering, diagnostik, container och beroenden. Kontrollera att privata data aldrig hamnar i publicerade filer.
 
@@ -184,3 +196,10 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 ## 0.24.0 – Granskning
 
 [Lokal dokumentanalys, betalningskedjor, dubbletter, avgiftskontroll, saknade underlag, tidslinje, granskningsassistent, årskontroller, mobilvy och händelselogg](release-notes/0.24.0.md).
+
+
+### Levererat efter 0.24.0
+
+- [0.24.1 – journalnummer och underlag](release-notes/0.24.1.md)
+- [0.24.2 – central uppladdning och automatisk matchning](release-notes/0.24.2.md)
+- [0.24.3 – Kvar att göra, äldre avgifter och bilder per transaktion](release-notes/0.24.3.md)

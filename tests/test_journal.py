@@ -74,6 +74,18 @@ class Journal(TestCase):
             with patch('app.rates.urlopen',return_value=BytesIO(data)), self.assertRaises(ValueError):
                 quote(currency,date(2024,6,10))
 
+    @patch.dict("app.rates.CACHE", clear=True)
+    def test_euro_purchase_on_new_years_day(self):
+        data = b'[{"date":"2023-12-29","value":11.20},{"date":"2024-01-02","value":11.45}]'
+        with patch("app.rates.urlopen", return_value=BytesIO(data)):
+            self.post("Köp", "1", "100", "2024-01-01T10:00", currency="EUR")
+        entry = self.report()["entries"][0]
+        self.assertEqual(entry["observed"], "2023-12-29")
+        self.assertEqual(Decimal(entry["sek"]), 1120)
+        with patch("app.web.quote", side_effect=AssertionError):
+            self.post("Köp", "1", "100", "2024-01-01T11:00", currency="EUR", verified="1137")
+        self.assertEqual(self.report()["cost"], 2257)
+
     def test_year(self):
         self.post('Köp','2','2000','2023-12-30T12:00',asset='SOL')
         self.post('Sälj','1','1500','2023-12-31T23:59',asset='SOL')
