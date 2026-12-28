@@ -45,9 +45,16 @@ class Queue:
         if f["status"] in ("Avvisad", "Pågår"):
             return [], f["status"] + " · saknar slutbekräftelse", False
         refs = {event for ref in f["refs"] for event in self.refs[ref]}
-        day = f["stamp"][:10]
+        foreign = (Decimal(f["foreign"]), f["currency"]) if f.get("foreign") else None
+        day = f["stamp"][:10] or f.get("purchase_day", "")
         units = Decimal(f["units"]) if f["units"] else None
         sek = Decimal(f["sek"]) if f["sek"] else None
+        if foreign and f["role"] in ("Bank", "Kortbetalning"):
+            # A card debit alone cannot prove which asset or trade was bought.
+            matches = [event for event in self.days[day]
+                       if self.entries[event]["kind"] == "Köp"
+                       and foreign in self.entries[event]["cash"] and (not refs or event in refs)]
+            return matches, "Jämför originalbelopp, datum och kortdebitering", False
         hits = []
         for event in self.days[day]:
             e = self.entries[event]
@@ -55,11 +62,13 @@ class Queue:
                 continue
             if units and units not in e["quantities"]:
                 continue
+            if foreign and foreign not in e["cash"]:
+                continue
             if sek and (sek, "SEK") not in e["cash"]:
                 continue
             if f["provider"] in ("Ramp", "MoonPay") and e["sellers"] and f["provider"] not in e["sellers"]:
                 continue
-            if units or sek or event in refs:
+            if units or sek or foreign or event in refs:
                 hits.append(event)
         if refs:
             if len(refs) != 1 or not refs.issubset(hits):
@@ -76,9 +85,11 @@ class Queue:
             return hits, "Tidigare granskad · kräver ditt godkännande", False
         if f["status"] != "Slutförd":
             return hits, "Slutstatus saknas", False
+        if foreign and f.get("debit") and (Decimal(f["debit"]), "SEK") not in self.entries[hits[0]]["cash"]:
+            return hits, "Debiterat SEK behöver jämföras", False
         if refs and units:
             return hits, "Referens, datum och antal stämmer", True
-        if units and sek and f["role"] in ("Köp", "Sälj"):
+        if units and (sek or foreign) and f["role"] in ("Köp", "Sälj"):
             return hits, "Datum, belopp och antal stämmer", True
         return hits, "Ofullständigt underlag", False
 

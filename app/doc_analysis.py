@@ -107,6 +107,9 @@ def analyze(text):
     if sek is not None and fee is not None and fee >= sek:
         sek = fee = None
     result.update(sek=_text(sek), fee_sek=_text(fee))
+    from . import purchase_fx
+    if not TOPUP.search(text):
+        purchase_fx.extract(result, lines, amounts)
     return result
 
 

@@ -1555,7 +1555,7 @@ def receipt_hub():
         db.execute("BEGIN")
         queue = Queue(db)
         events = {r["id"]: dict(r) for r in db.execute(
-            "SELECT id,stamp,asset,kind,sek FROM events WHERE NOT cancelled ORDER BY instant DESC,id DESC")}
+            "SELECT id,stamp,asset,kind,sek,original,currency FROM events WHERE NOT cancelled ORDER BY instant DESC,id DESC")}
         linked = {k: (event, label) for k, event, label in db.execute(
             "SELECT digest,event,label FROM review_log WHERE label LIKE ? ORDER BY id", (AUTO+"%",))}
         grouped = {}
@@ -1574,6 +1574,7 @@ def receipt_hub():
             pending.append(dict(file=f, reason="Kontrollera mot originalet" if safe else reason, hits=hits))
         pending.sort(key=lambda i: not i["hits"])
         return render_template("receipt_hub.html", year=year, events=events, checks=queue.checks,
+                               legacy=[k for k,f in queue.files.items() if f["preview"] and f["analyzed"] and not f.get("fx_read")],
                                grouped=grouped, pending=pending, done=done, token=session.setdefault("token",secrets.token_hex(24)))
 
 
@@ -1641,6 +1642,8 @@ def classify_original():
             if persist:
                 from . import doc_analysis
                 observation = inspection.clean(doc_analysis.analyze(text) if text else {"unreadable":True})
+                if request.form.get("fx_refresh") == "1" and not text:
+                    return {"error":"Kunde inte läsa originalet. Tidigare analys behålls."},400
             try:
                 provider, rows = receipt_match.archive_fields(text)
             except ValueError:

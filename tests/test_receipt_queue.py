@@ -30,6 +30,62 @@ class ReceiptQueue(TestCase):
         self.assertEqual(result.status_code, 200, result.text)
         return digest, result.json
 
+    def test_foreign_purchase_without_clock(self):
+        event = self.add("0.00123", "100", currency="EUR", sek="1110", rate="11.1", observed="2024-06-07")
+        text = "MoonPay\nYou bought 0.00123 BTC\nTotal paid €100\n2024-06-07\nStatus Completed"
+        key, result = self.scan(text)
+        self.assertEqual(result["analysis"]["purchase_day"], "2024-06-07")
+        self.assertEqual(result["analysis"]["stamp"], "")
+        self.assertEqual(result["automatic"], event)
+        html = self.get("/granskning?year=2024").text
+        self.assertIn('data-fx="EUR"', html)
+        self.assertIn('Sparad kurs · Riksbanken 2024-06-07', html)
+
+    def test_distinct_currencies_and_equal_purchases(self):
+        for currency in ("EUR","EUR","USD","SEK"):
+            self.add("0.00123", "100", currency=currency, sek="1110")
+        _, result = self.scan(ORDER.replace("kr1 000,00","100 EUR"))
+        self.assertIsNone(result["automatic"])
+        from app.receipt_queue import Queue
+        queue = Queue(self.db)
+        self.assertEqual(queue.evaluate(next(iter(queue.files)))[0], [1,2])
+
+    def test_card_charge_requires_review(self):
+        event = self.add("0.00123", "100", currency="EUR", sek="1110", rate="11.1", observed="2024-06-07")
+        key, result = self.scan(ORDER.replace("kr1 000,00","100 EUR") + "\nAmount charged 1150 SEK")
+        self.assertIsNone(result["automatic"])
+        with self.db:
+            archive.link(self.db, key, "event", event)
+        self.assertIn("Debiterat SEK skiljer sig", self.get("/granskning?year=2024").text)
+        self.assertIn("Debiterat SEK skiljer sig", self.get("/granskning?year=2025").text)
+        self.assertEqual(self.db.execute("SELECT sek FROM events").fetchone()[0], "1110")
+
+    def test_reread_foreign_without_changing_links(self):
+        import json
+        event = self.add("0.00123", "100", currency="EUR", sek="1110", rate="11.1", observed="2024-06-07")
+        key, _ = self.scan(ORDER.replace("kr1 000,00","100 EUR"))
+        with self.db:
+            fact = json.loads(self.db.execute("SELECT payload FROM doc_facts").fetchone()[0])
+            for k in ("fx_read","foreign","purchase_day","currency"):
+                fact.pop(k, None)
+            self.db.execute("UPDATE doc_facts SET payload=?", (json.dumps(fact),))
+        before = archive.linked(self.db)
+        self.assertIn('id="fx-scan"',self.get("/underlag").text)
+        with patch("app.documents.extract", return_value=ORDER.replace("kr1 000,00","100 EUR")):
+            result = self.send("/arkiv/tolka",digest=key,analyze="1",fx_refresh="1")
+        self.assertEqual(result.json["analysis"]["currency"], "EUR")
+        self.assertNotIn('id="fx-scan"',self.get("/underlag").text)
+        self.assertEqual(before, archive.linked(self.db))
+        self.assertEqual(self.db.execute("SELECT sek FROM events WHERE id=?", (event,)).fetchone()[0],"1110")
+
+    def test_bank_proposes_only_same_currency(self):
+        self.add("0.00123","100",currency="USD",sek="940")
+        event = self.add("0.00123","100",currency="EUR",sek="1110")
+        key,result = self.scan("Revolut\nCard payment\n2024-06-07\nCompleted\nOriginal amount 100 EUR\nCharged 1110 SEK")
+        from app.receipt_queue import Queue
+        self.assertEqual(Queue(self.db).evaluate(key)[0], [event])
+        self.assertIsNone(result["automatic"])
+
     def test_auto_and_undo(self):
         event = self.add("0.001","510")
         key, result = self.scan(RAMP)

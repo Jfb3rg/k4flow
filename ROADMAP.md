@@ -127,9 +127,9 @@ Import av BTC-utdrag, jämförelse av köp, flyttar och avgifter, kursförslag o
 
 Valbara ntfy- och Home Assistant-meddelanden om nya transaktioner, saknade belopp, dubbletter, saldofel, synk, backup och deklaration. Daglig eller veckovis sammanfattning. Dölj adresser och belopp som standard.
 
-### 0.24.4 – historiska valutakurser från köpunderlag (nästa etapp)
+### 0.24.4 – historiska valutakurser från köpunderlag
 
-Journalen hämtar redan historiska kurser för EUR och USD och tar emot faktiskt debiterat SEK-belopp. Utöka detta till central uppladdning och befintliga underlag.
+Journalen hämtar redan historiska kurser för EUR och USD och tar emot faktiskt debiterat SEK-belopp. [Valutakontroll i Underlag, import och Granskning](release-notes/0.24.4.md).
 
 - Läs köpdatum, valuta, belopp och avgifter från kvitto, PDF eller import. Skilj köp från kortpåfyllning och koppla bara en växling som hör till just köpet.
 - Vid styrkt växling på köpdagen, använd faktiskt SEK-belopp och visa den faktiska kursen. Räkna varje avgift en gång.

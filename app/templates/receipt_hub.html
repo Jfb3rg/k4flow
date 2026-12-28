@@ -3,6 +3,8 @@
 <title>Underlag · K4Flow</title>
 {% include 'style.html' %}
 <link rel="stylesheet" href="/static/receipt_hub.css">
+{% import 'purchase_fx.html' as fx %}
+<script defer src="/static/fx.js"></script>
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
@@ -19,14 +21,18 @@
 <progress hidden></progress><output role="status"></output>
 <noscript>Aktivera JavaScript för automatisk matchning.</noscript>
 </section>
+{% if legacy %}<section><b>Äldre underlag · {{legacy|length}} filer</b>
+<p>Kontrollera valutor i tidigare analyserade bilder och PDF-filer. Kopplingar och journalbelopp behålls.</p>
+<button id="fx-scan" data-keys="{{legacy|join(',')}}">Läs om för valutakontroll</button></section>{% endif %}
 <div id="errors" role="alert"></div>
-{% macro description(e) %}{{e.stamp[:16]}} · {{e.kind}} {{e.asset}} · {{e.sek|fmt(2)}} kr · #{{e.id}}{% endmacro %}
+{% macro description(e) %}{{e.stamp[:16]}} · {{e.kind}} {{e.asset}} · {{e.sek|fmt(2)}} kr{% if e.currency in ("EUR","USD") %} · {{e.original|fmt}} {{e.currency}}{% endif %} · #{{e.id}}{% endmacro %}
 {% macro card(item,automatic=false) %}
 {% set f=item.file %}
 <article id="receipt-{{f.key}}" {% if not automatic %}data-key="{{f.key}}"{% endif %}>
 <a class="photo" href="/arkiv/{{f.key}}" data-preview download aria-label="Visa {{f.name}}"><img data-thumb="/arkiv/{{f.key}}/visa/1?mini=1" alt=""></a>
 <div><b>{{f.name}}</b>
 {% if f.analyzed %}<small>{{f.provider}} · {{f.role}}{% if f.stamp %} · {{f.stamp}}{% endif %}{% if f.units %} · {{f.units|fmt}} {{f.asset}}{% endif %}{% if f.sek %} · {{f.sek|fmt(2)}} kr{% endif %}</small>{% endif %}
+{{fx.receipt(f)}}
 <p class="{{'ok' if automatic else 'warn'}}">{{item.reason}}</p>
 {% if automatic %}
 {% set e=events[item.hits[0]] %}
@@ -63,7 +69,7 @@
 {% for id,e in events.items() if id in grouped %}
 <details id="group-{{id}}" data-gallery><summary>{{description(e)}} · {{grouped[id]|length}} {{'fil' if grouped[id]|length==1 else 'filer'}}</summary>
 <div class="strip">{% for f in grouped[id]|sort(attribute='name') %}
-<a class="photo" href="/arkiv/{{f.key}}" download data-preview><img data-thumb="/arkiv/{{f.key}}/visa/1?mini=1" alt="">{{f.name}}</a>
+<a class="photo" href="/arkiv/{{f.key}}" download data-preview><img data-thumb="/arkiv/{{f.key}}/visa/1?mini=1" alt="">{{f.name}}{{fx.receipt(f)}}</a>
 {% endfor %}</div>
 <a class="entry" href="/granskning?year={{e.stamp[:4]}}#post-{{id}}">Visa tidslinje och avgifter</a>
 </details>{% endfor %}</section>{% endif %}

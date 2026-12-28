@@ -6,6 +6,8 @@
 <link rel="stylesheet" href="/static/attachments.css">
 <script defer src="/static/attachments.js"></script>
 {% from 'attachments.html' import attachments %}
+{% import 'purchase_fx.html' as fx %}
+<script defer src="/static/fx.js"></script>
 <body>
 <header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b>
 <a class="push" href="/kopior?year={{year}}">Inställningar</a>{% include 'theme.html' %}{% include 'logout.html' %}</header>
@@ -73,6 +75,7 @@
 {% if upload_notice and upload_notice.event==r.id %}<p role="status" class="ok">{{upload_notice.message}}</p>{% endif %}
 <details class="manual-attach"><summary>Lägg till underlag manuellt</summary>{{attachments(r,checks[r.id],'review',c.files|selectattr('preview')|list|length,token)}}</details>
 {% for issue in c.issues %}<article class="advice {{issue.level}}"><b>{{issue.title}}</b><p>{{issue.detail}}</p><a href="{{issue.href}}">{{issue.action}}</a></article>{% endfor %}
+{{fx.comparison(c.fx,r,year)}}
 <h3>Avgiftskontroll</h3>
 {% for x in c.comparisons %}<article><b class="{{'ok' if x.status=='Stämmer' else 'warn'}}">{{x.status}}</b>
 <p>Kvitto {{x.value|fmt}} {{x.currency}} · Journal {% if x.booked is not none %}{{x.booked|fmt}} {{x.currency}}{% else %}saknar separat belopp{% endif %}</p>
@@ -86,6 +89,7 @@
 <small>{{f.stamp or 'Tid saknas'}} · {{f.provider if f.provider!='Okänd' else f.source or 'Okänd källa'}}</small>
 <b>{{f.role if f.analyzed else 'Original'}}{% if f.analyzed %} · {{f.status}}{% endif %}</b>
 {% if f.sek %}{{f.sek|fmt(2)}} kr {% endif %}{% if f.units and f.asset %}{{f.units|fmt}} {{f.asset}}{% endif %}
+{% if c.fx and c.fx.value and f.foreign %}<small>{{f.foreign|fmt}} {{f.currency}}{% if f.foreign_fee %} · Avgift {{f.foreign_fee|fmt}} {{f.currency}}{% endif %}{% if f.debit %} · Debiterat {{f.debit|fmt}} kr{% endif %}</small>{% else %}{{fx.receipt(f)}}{% endif %}
 {{file(f)}}
 {% else %}<small>{{step.stamp}}</small><b>{{step.label}}</b>{% endif %}
 </li>{% endfor %}</ol>

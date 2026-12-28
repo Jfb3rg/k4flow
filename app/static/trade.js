@@ -1,30 +1,3 @@
-// Only the currency and Stockholm date leave the browser for a preview.
-const rates = new Map()
-function loadRate(currency, day) {
-  const url = '/kurs?' + new URLSearchParams({currency, day})
-  if (!rates.has(url)) {
-    const pending = fetch(url).then(async response => {
-      if (!response.ok) throw Error()
-      return response.json()
-    }).catch(error => {
-      rates.delete(url)
-      throw error
-    })
-    rates.set(url, pending)
-  }
-  return rates.get(url)
-}
-
-// Multiply minor units by a decimal rate and round half up, as in the journal.
-function convert(value, rate) {
-  const [whole, fraction=''] = value.split('.')
-  const cents = BigInt(whole + fraction.padEnd(2, '0'))
-  const decimals = (rate.split('.')[1] || '').length
-  const factor = 10n ** BigInt(decimals)
-  const total = (cents * BigInt(rate.replace('.', '')) + factor / 2n) / factor
-  return (total / 100n).toLocaleString('sv-SE') + ',' + String(total % 100n).padStart(2, '0')
-}
-
 for (const form of document.querySelectorAll('form.trade')) {
   const fields = form.elements
   const output = form.querySelector('output')

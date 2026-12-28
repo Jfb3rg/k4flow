@@ -1,0 +1,27 @@
+{% macro preview(value,currency,day,booked='') -%}
+{% if day and day|length==10 %}
+<small data-fx="{{currency}}" data-day="{{day}}" data-value="{{value}}" data-booked="{{booked}}">Dagskurs för {{day}} · kräver JavaScript</small>
+{% else %}<small class="warn">Köpdatum saknas för kursuppslag.</small>{% endif %}
+{%- endmacro %}
+
+{% macro receipt(f) %}
+{% if f.foreign %}
+<small>{{f.purchase_day or 'Datum saknas'}} · {{f.foreign|fmt}} {{f.currency}}{% if f.foreign_fee %} · Avgift {{f.foreign_fee|fmt}} {{f.currency}}{% endif %}</small>
+{% if f.debit %}<small>Avläst debitering · {{f.debit|fmt}} kr · kontrollera mot originalet</small>
+{% elif f.role=='Köp' and f.status=='Slutförd' %}{{preview(f.foreign,f.currency,f.purchase_day)}}{% endif %}
+{% endif %}
+{% endmacro %}
+
+{% macro comparison(x,r,year) %}
+{% if x %}<article><b>Valutakontroll · Köp</b>
+{% if x.value %}
+<p>{{x.value|fmt}} {{x.currency}} · {{x.day}} · Journal {{r.sek|fmt(2)}} kr</p>
+{% if x.actual %}<small>Faktiskt SEK enligt journalen · {{x.actual|fmt}} kr</small>{% endif %}
+{% if x.debit %}<small>Avläst debitering · {{x.debit|fmt}} kr · kontrollera mot originalet</small>{% endif %}
+{% if x.effective %}<small>Effektiv kurs · {{x.effective|round(6)|fmt}} SEK per {{x.currency}}</small>{% endif %}
+{% if x.rate %}<small>Sparad kurs · Riksbanken {{x.observed}} · {{x.rate|fmt}} SEK per {{x.currency}}</small>{% endif %}
+{% if not x.actual and not x.debit %}{{preview(x.value,x.currency,x.day,r.sek)}}{% endif %}
+{% endif %}
+{% if x.issue %}<p class="warn">{{x.issue}}</p><a href="/andra?asset={{r.asset}}&year={{year}}&id={{r.id}}">Jämför och redigera</a>{% endif %}
+</article>{% endif %}
+{% endmacro %}

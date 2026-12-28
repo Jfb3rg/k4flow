@@ -44,7 +44,7 @@
     if (!response.ok) throw Error(result.error || 'Kunde inte behandla filen. Kontrollera inloggningen.');
     return result;
   }
-  async function run(items) {
+  async function run(items, reread=false) {
     if (!items.length || choose.disabled) return;
     const buttons = document.querySelectorAll('main button');
     buttons.forEach(b => b.disabled = true);
@@ -68,7 +68,7 @@
         if (!digest) throw Error('Filen kunde inte sparas.');
         if (seen.has(digest)) { existing++; continue; }
         seen.add(digest);
-        const data = await post('/arkiv/tolka', new URLSearchParams({digest, analyze:'1', central:'1'}));
+        const data = await post('/arkiv/tolka', new URLSearchParams({digest, analyze:'1', central:reread?'0':'1', fx_refresh:reread?'1':'0'}));
         if (data.automatic) linked++;
         else if (data.existing?.length) existing++;
         else review++;
@@ -79,7 +79,8 @@
         errors.append(p);
       } finally { progress.value++; }
     }
-    const summary = 'Automatiskt kopplade ' + linked + ' · Att kontrollera ' + review +
+    const summary = reread ? 'Valutakontroll · Lästa ' + (items.length - failed) + ' · Misslyckade ' + failed :
+      'Automatiskt kopplade ' + linked + ' · Att kontrollera ' + review +
       ' · Redan kopplade eller dubbletter ' + existing + ' · Misslyckade ' + failed;
     status.textContent = summary;
     input.value = '';
@@ -103,6 +104,8 @@
     panel.classList.remove('drag');
     run([...event.dataTransfer.files]);
   };
+  const fx = document.querySelector('#fx-scan');
+  if (fx) fx.onclick = () => run(fx.dataset.keys.split(',').map(key => ({key, name:'Äldre underlag'})), true);
   if (rescan) rescan.onclick = () => run([...document.querySelectorAll('article[data-key]')].map(row =>
     ({key:row.dataset.key, name:row.querySelector('b').textContent})));
 })();

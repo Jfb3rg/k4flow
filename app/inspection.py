@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from . import archive, charges, edits, verification
+from . import archive, charges, edits, verification, purchase_fx
 from .imports import TZ, digest
 
 TABLES = ("doc_facts", "review_log")
@@ -35,6 +35,20 @@ def clean(raw):
     for key in MONEY:
         value = str(raw.get(key, ""))
         result[key] = value if re.fullmatch(r"[0-9]{1,16}(?:\.[0-9]{1,12})?", value) else ""
+    if raw.get("fx_read") is True:
+        result["fx_read"] = True
+    foreign = str(raw.get("foreign", ""))
+    if (raw.get("currency") in purchase_fx.FOREIGN
+            and re.fullmatch(r"[0-9]{1,14}(?:\.[0-9]{1,2})?", foreign) and Decimal(foreign) > 0):
+        result.update(currency=raw["currency"], foreign=foreign)
+        for key in ("foreign_fee", "debit"):
+            value = str(raw.get(key, ""))
+            if re.fullmatch(r"[0-9]{1,14}(?:\.[0-9]{1,2})?", value):
+                result[key] = value
+        try:
+            result["purchase_day"] = datetime.strptime(str(raw.get("purchase_day","")), "%Y-%m-%d").date().isoformat()
+        except ValueError:
+            pass
     result["refs"] = sorted({x for x in raw.get("refs", []) if isinstance(x,str) and re.fullmatch("[a-f0-9]{64}", x)})[:20]
     return result
 
@@ -63,7 +77,7 @@ def record(db, label, event=None, key=None):
 
 def save(db, key, observed, suggestions):
     archive.info(db,key)
-    fact = clean(observed)
+    fact = clean(dict(observed, fx_read=True))
     payload = json.dumps(fact, sort_keys=True)
     old = db.execute("SELECT payload FROM doc_facts WHERE digest=?", (key,)).fetchone()
     if not old or old[0] != payload:
@@ -128,7 +142,10 @@ def differences(entry, files, fees):
             continue
         if f["asset"] and f["asset"] != entry["asset"]:
             continue
-        for field, currency in (("fee_sek","SEK"),("fee_units",entry["asset"])):
+        fields = [("fee_sek","SEK"),("fee_units",entry["asset"])]
+        if f.get("foreign_fee") and f.get("currency") == entry.get("currency"):
+            fields.append(("foreign_fee", f["currency"]))
+        for field, currency in fields:
             if not f[field] or field=="fee_units" and f["asset"] != currency:
                 continue
             value = Decimal(f[field])
@@ -199,6 +216,9 @@ def prior_tasks(db, year, portfolio, checks, docs, files, history):
         comparisons = differences(entry, attached, amounts[event])
         for reason in comparison_reasons(comparisons, checks[event]["verified"]):
             add(event, reason)
+        fx = purchase_fx.review(entry, attached)
+        if fx and fx["issue"]:
+            add(event, fx["issue"])
         if reasons.get(event):
             tasks[int(entry["stamp"][:4])].append(dict(title=" · ".join(reasons[event]), asset=coin, rows=[entry]))
     return dict(sorted(tasks.items(), reverse=True))
@@ -242,7 +262,7 @@ def build(db, year, portfolio):
                     continue
                 for ref in f["refs"]:
                     by_ref[ref].add(event)
-                if (f["stamp"] and f["role"] in ("Köp","Kortbetalning") and entry["kind"]=="Köp"
+                if (not f.get("foreign") and f["stamp"] and f["role"] in ("Köp","Kortbetalning") and entry["kind"]=="Köp"
                         and (not f["sek"] or Decimal(f["sek"]) == Decimal(entry["sek"]))
                         and (not f["asset"] or f["asset"] == coin)):
                     anchors[Decimal(entry["sek"])].append((datetime.fromisoformat(f["stamp"]),event))
@@ -271,7 +291,7 @@ def build(db, year, portfolio):
             continue
         targets = {event for ref in f["refs"] for event in by_ref[ref]}
         reason = "Gemensam referens"
-        if not targets and f["role"] in ("Bank","Påfyllning","Kortbetalning") and f["sek"] and f["stamp"]:
+        if not targets and not f.get("foreign") and f["role"] in ("Bank","Påfyllning","Kortbetalning") and f["sek"] and f["stamp"]:
             t = datetime.fromisoformat(f["stamp"])
             targets = {event for when,event in anchors[Decimal(f["sek"])] if abs((when-t).total_seconds())<=1800}
             reason = "Samma belopp inom 30 minuter"
@@ -282,6 +302,9 @@ def build(db, year, portfolio):
                 card["suggestions"].append(dict(file=f, reason=reason))
     for card in cards:
         reasons = [i["title"] for i in card["issues"]]
+        card["fx"] = purchase_fx.review(card["row"], card["files"])
+        if card["fx"] and card["fx"]["issue"]:
+            reasons.append(card["fx"]["issue"])
         if card["suggestions"]:
             reasons.append("Möjligt underlag att koppla")
         reasons.extend(comparison_reasons(card["comparisons"], card["verified"]))

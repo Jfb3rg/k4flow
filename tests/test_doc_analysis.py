@@ -230,7 +230,16 @@ class Times(Base):
 
 class Amounts(Base):
     def test_other_currency(self):
-        self.check(MOONPAY.replace(" kr", " EUR"), sek="", fee_sek="", units="0.00123456")
+        result = analyze(MOONPAY.replace(" kr", " EUR"))
+        self.assertEqual(result, dict(analyze(MOONPAY), sek="", fee_sek="", currency="EUR",
+                                     foreign="500", foreign_fee="20", purchase_day="2024-06-07"))
+
+    def test_foreign_card_and_topup(self):
+        text = "Revolut\nCard payment\n2024-06-07\nCompleted\nOriginal amount 20 USD\nCharged 210 SEK"
+        self.assertEqual(analyze(text)["debit"], "210")
+        self.assertNotIn("foreign", analyze(text.replace("Card payment", "Money added")))
+        self.assertNotIn("debit", analyze(text.replace("Completed", "Pending")))
+        self.assertNotIn("debit", analyze(text + "\nCharged 212 SEK"))
 
     def test_contradictions(self):
         self.check(MOONPAY.replace("Total paid 500,00", "Total paid 900,00"), sek="", fee_sek="", units="", asset="BTC")
