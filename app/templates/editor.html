@@ -29,7 +29,7 @@ main .review{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,
 <small>{{r.stamp}}{% if saved %} · #{{r.id}}{% endif %} · {{r.source}}</small>
 <b>{{r.kind}} · {{helper.units(r)|fmt}} {{asset}}</b>
 {% if r.cancelled %}<b class="loss">Utanför beräkningen</b>{% endif %}
-<small>{{r.original|fmt}} {{r.currency}} · {{r.sek|fmt(2)}} kr {{'· Faktiskt SEK' if r.verified}}</small>
+<small><strong>{{r.sek|fmt(2)}} kr</strong>{% if r.currency!="SEK" %} · {{r.original|fmt}} {{r.currency}}{% endif %} {{'· Faktiskt SEK' if r.verified}}</small>
 {% if r.rate and r.currency!='SEK' %}<small>Kurs {{r.rate|fmt}} · {{r.observed}}</small>{% endif %}
 {% if helper.units(r,'fee_atoms') %}<small>Avgift {{helper.units(r,'fee_atoms')|fmt}} {{asset}} · {{'Ingår i Excel' if r.legacy and not r.fee_value|float else (r.fee_value|fmt ~ ' kr')}}</small>{% endif %}
 {% if r.fx %}<small>{{helper.exchanges.fx_label(r.fx)}}</small>{% endif %}

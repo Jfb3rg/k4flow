@@ -1651,6 +1651,8 @@ def broker_purchases():
                                         _anchor="post-" + imports.digest(result["target"])), 303)
             if request.form.get("action") != "fetch":
                 abort(400)
+            if service == "NBX" and request.form.get("nbx_ack") != "1":
+                raise broker_api.Error("Bekräfta först att NBX-nyckeln har handelsbehörighet.")
             records, skipped, more = broker_api.fetch(service)
             if not backups.MUTATION.acquire(False):
                 abort(409)

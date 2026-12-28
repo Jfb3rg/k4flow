@@ -2,6 +2,8 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from http.client import HTTPSConnection, HTTPException
+import base64
+import hmac
 import json
 import os
 import re
@@ -11,10 +13,12 @@ from urllib.parse import urlencode
 from . import imports, readers
 from .ledger import ASSETS, money
 
-SERVICES = {
+KEY_SERVICES = {
     "Bitpanda": ("api.public.bitpanda.com", "x-api-key", "BITPANDA_API_KEY"),
     "Firi": ("api.firi.com", "firi-access-key", "FIRI_API_KEY"),
 }
+NBX_VARS = ("NBX_ACCOUNT_ID", "NBX_KEY_ID", "NBX_SECRET", "NBX_PASSPHRASE")
+SERVICES = (*KEY_SERVICES, "NBX")
 CURRENCIES = ("SEK", "EUR", "USD", "NOK", "DKK")
 LIMIT = 100
 
@@ -24,28 +28,34 @@ class Error(Exception):
 
 
 def configured():
-    return {name: bool(os.getenv(var, "").strip()) for name, (_, _, var) in SERVICES.items()}
+    ready = {name: bool(os.getenv(var, "").strip()) for name, (_, _, var) in KEY_SERVICES.items()}
+    ready["NBX"] = all(os.getenv(var, "").strip() for var in NBX_VARS)
+    return ready
 
 
 def request(service, path, query, deadline):
-    host, header, var = SERVICES[service]
+    host, header, var = KEY_SERVICES[service]
     key = os.getenv(var, "").strip()
     if not re.fullmatch(r"[!-~]{1,2048}", key):
         raise Error("Kontrollera API-nyckeln i Unraid.")
+    return _json(host, "GET", path + ("?" + urlencode(query) if query else ""), {header: key}, deadline)
+
+
+def _json(host, method, path, headers, deadline, body=None):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise Error("Hämtningen tog för lång tid. Försök igen.")
     conn = HTTPSConnection(host, timeout=min(6, remaining))
     try:
         # Fixed origin, no redirects and no response bodies in errors.
-        conn.request("GET", path + ("?" + urlencode(query) if query else ""),
-                     headers={header: key, "Accept": "application/json", "User-Agent": "K4Flow"})
+        conn.request(method, path, body=body,
+                     headers={**headers, "Accept": "application/json", "User-Agent": "K4Flow"})
         response = conn.getresponse()
         if response.status in (401, 403):
             raise Error("Åtkomst nekad. Kontrollera nyckeln och läsbehörigheten.")
         if response.status == 429:
             raise Error("För många anrop. Vänta en stund och försök igen.")
-        if response.status != 200:
+        if response.status != 200 and not (method == "POST" and response.status == 201):
             raise Error(f"Tjänsten svarade med HTTP {response.status}. Försök igen senare.")
         data = response.read(4_000_001)
         if len(data) > 4_000_000:
@@ -123,6 +133,52 @@ def bitpanda(item, assets, fiat):
                     currency, number(str(cash["value"]).removeprefix("-")), charge)
 
 
+def nbx_orders(deadline):
+    account, key, secret, phrase = (os.getenv(var, "") for var in NBX_VARS)
+    if (not all(re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", v) for v in (account, key))
+            or not re.fullmatch(r"[!-9;-~]{1,512}", phrase) or not secret):
+        raise Error("Kontrollera NBX-inställningarna i Unraid.")
+    try:
+        signing_key = base64.b64decode(secret, validate=True)
+    except ValueError:
+        raise Error("Kontrollera NBX_SECRET i Unraid.") from None
+    host = "api.nbx.com"
+    path = f"/accounts/{account}/api_keys/{key}/tokens"
+    body = b'{"expiresIn": 1}'
+    stamp = str(time.time_ns() // 1_000_000)
+    message = (stamp + "POST" + path).encode() + body
+    signature = base64.b64encode(hmac.digest(signing_key, message, "sha256")).decode()
+    headers = {"Authorization": f"NBX-HMAC-SHA256 {phrase}:{signature}",
+               "X-NBX-TIMESTAMP": stamp, "Content-Type": "application/json"}
+    token = _json(host, "POST", path, headers, deadline, body)["token"]
+    if not re.fullmatch(r"[!-~]{1,8192}", token):
+        raise ValueError()
+    return _json(host, "GET", f"/accounts/{account}/orders", {"Authorization": "Bearer " + token}, deadline)
+
+
+def nbx(item):
+    if item["side"] != "BUY" or not item["events"].get("closedAt") or item["events"].get("rejectedAt"):
+        return
+    pair = re.fullmatch(r"(BTC|SOL)[-_/]?(SEK|NOK|DKK|EUR|USD)", item["market"])
+    if not pair or not item["fills"]:
+        return
+    coin, currency = pair.groups()
+    units = total = Decimal(0)
+    moments = []
+    for fill in item["fills"]:
+        qty, price = number(fill["quantity"]), number(fill["price"])
+        moment = datetime.fromisoformat(fill["createdAt"].replace("Z", "+00:00"))
+        if not qty or not price or not moment.tzinfo or moment > datetime.now(timezone.utc):
+            return
+        moments.append(moment)
+        units += qty
+        total += qty * price
+    # Never use the limit price, guess the fee currency or merge different trading days.
+    if units != number(item["quantity"]) or len({m.astimezone(readers.TZ).date() for m in moments}) != 1:
+        return
+    return purchase("NBX", item["id"], min(moments).isoformat(), coin, units, currency, total)
+
+
 def fetch(service):
     deadline = time.monotonic() + 20
 
@@ -130,7 +186,11 @@ def fetch(service):
         return request(service, path, params, deadline)
 
     try:
-        if service == "Firi":
+        if service == "NBX":
+            items = nbx_orders(deadline)
+            parse = nbx
+            more = True  # NBX can truncate the returned history.
+        elif service == "Firi":
             items = get("/v2/history/orders", count=LIMIT)
             parse = firi
             more = len(items) >= LIMIT

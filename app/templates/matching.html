@@ -6,7 +6,7 @@ main form{display:block}main label,main article{display:block;border-top:1px sol
 main label{cursor:pointer;width:100%}main input[type=checkbox]{width:auto;margin-right:8px}main small{display:block;margin-top:5px}
 </style><body><header><img src="/static/ikon.png" width="44" alt=""><b>K4Flow</b><a href="/?asset={{asset}}&year={{year}}" class="push">Journal</a>{% include 'theme.html' %}</header>
 <nav><h1>Matchning</h1>{% for c in ['BTC','SOL'] %}<a aria-current="{{'true' if c==asset else 'false'}}" href="?asset={{c}}&year={{year}}">{{c}}</a>{% endfor %}<a class="push" href="/?asset={{asset}}&year={{year}}&scope=year#watch">Inkorg · {{year}}</a></nav>
-{% macro trade(e) %}{{e.booking}} · {{e.units|fmt}} {{asset}} · {{e.original|fmt}} {{e.currency}}{% endmacro %}
+{% macro trade(e) %}{{e.booking}} · {{e.units|fmt}} {{asset}} · {{e.sek|fmt(2)}} kr{% if e.currency!="SEK" %} · {{e.original|fmt}} {{e.currency}}{% endif %}{% endmacro %}
 <main>
 {% if error %}<p role="alert" class="loss">{{error}}</p>{% endif %}
 {% if notice %}<p role="status" class="ok">Sparade {{notice}} kopplingar. Journalens belopp är oförändrade.</p>{% endif %}

@@ -20,7 +20,8 @@ class Release(TestCase):
         config = {item.attrib["Target"]: item for item in root.findall("Config")}
         self.assertEqual(config["8080"].text, "8787")
         self.assertEqual(config["/data"].text, "/mnt/user/appdata/k4flow")
-        for key in ("K4FLOW_PASSWORD", "NTFY_URL", "HA_WEBHOOK", "BITPANDA_API_KEY", "FIRI_API_KEY"):
+        for key in ("K4FLOW_PASSWORD", "NTFY_URL", "HA_WEBHOOK", "BITPANDA_API_KEY", "FIRI_API_KEY",
+                    "NBX_ACCOUNT_ID", "NBX_KEY_ID", "NBX_SECRET", "NBX_PASSPHRASE"):
             self.assertEqual(config[key].get("Mask"), "true")
             self.assertFalse(config[key].text or config[key].get("Default"))
         self.assertEqual(hashlib.sha256(Path("app/static/ikon.png").read_bytes()).hexdigest(),

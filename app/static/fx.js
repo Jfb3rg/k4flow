@@ -33,9 +33,19 @@ async function previewPurchase(node) {
     if (!/^\d{1,16}(\.\d{1,2})?$/.test(value)) throw Error()
     const {rate, observed} = await loadRate(currency, day)
     const sek = convert(value, rate)
-    node.textContent = 'Utan växling · ' + sek + ' kr · Riksbanken ' + observed +
+    const source = 'Riksbanken ' + observed +
       ' · ' + rate.replace('.', ',') + ' SEK per ' + currency +
       (observed !== day ? ' · Senaste tidigare notering' : '')
+    if (node.hasAttribute('data-primary')) {
+      const amount = document.createElement('strong')
+      amount.textContent = '≈ ' + sek + ' kr'
+      const note = document.createElement('small')
+      note.textContent = source
+      note.style.display = 'block'
+      node.replaceChildren(amount, note)
+      return
+    }
+    node.textContent = 'Utan växling · ' + sek + ' kr · ' + source
     if (booked && convert(booked, '1') !== sek) {
       node.classList.add('warn')
       node.textContent += ' · Skiljer sig från journalen. Kontrollera faktisk växling.'

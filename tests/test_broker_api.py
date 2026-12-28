@@ -101,3 +101,46 @@ class Broker(TestCase):
         self.assertEqual(resp.status_code,303)
         with closing(web.connect()) as db:
             self.assertEqual(Decimal(db.execute("SELECT sek FROM events").fetchone()[0]),Decimal("77.60"))
+
+    @patch.dict(os.environ, NBX_ACCOUNT_ID="account", NBX_KEY_ID="key", NBX_SECRET="ZmFrZQ==",
+                NBX_PASSPHRASE="test-phrase")
+    @patch("app.broker_api.HTTPSConnection")
+    def test_nbx(self, connect):
+        order = nbx_order()
+        partial = dict(order, quantity="0.5")
+        overnight = dict(order, fills=[order["fills"][0], dict(order["fills"][1], createdAt="2025-01-03T23:10:00Z")])
+        data = [order, partial, overnight, dict(order, side="SELL"), dict(order, events={}), dict(order, fills=[])]
+        response = connect.return_value.getresponse.return_value
+        response.status = 200
+        response.read.side_effect = [b'{"token":"temporary"}', json.dumps(data).encode()]
+        self.assertIn("handelsbehörighet", self.send("/borskop", service="NBX", action="fetch").text)
+        connect.assert_not_called()
+        html = self.send("/borskop", service="NBX", action="fetch", nbx_ack="1").text
+        self.assertIn("5 andra", html)
+        self.assertIn("250 kr", html)
+        self.assertNotIn("data-fx=", html)
+        for value in ("test-phrase", "ZmFrZQ==", "temporary"):
+            self.assertNotIn(value, html)
+        auth, history = connect.return_value.request.call_args_list
+        self.assertEqual(auth.args, ("POST", "/accounts/account/api_keys/key/tokens"))
+        self.assertEqual(history.args, ("GET", "/accounts/account/orders"))
+        self.assertEqual(history.kwargs["headers"]["Authorization"], "Bearer temporary")
+        self.assertEqual(connect.call_args.args, ("api.nbx.com",))
+        with self.client.session_transaction() as state:
+            key = state["broker_preview"]
+        self.assertEqual(self.send("/borskop", service="NBX", apply=key, row="0").status_code, 303)
+        with closing(web.connect()) as db:
+            self.assertEqual(tuple(db.execute("SELECT original,currency FROM evidence").fetchone()), ("250","SEK"))
+
+    @patch.dict(os.environ, NBX_ACCOUNT_ID="../bad", NBX_KEY_ID="key", NBX_SECRET="ZmFrZQ==", NBX_PASSPHRASE="a")
+    @patch("app.broker_api.HTTPSConnection")
+    def test_invalid_nbx_path(self, connect):
+        with self.assertRaises(api.Error):
+            api.fetch("NBX")
+        connect.assert_not_called()
+
+
+def nbx_order():
+    return dict(id="order1", side="BUY", market="BTC-SEK", quantity="0.0003", events=dict(closedAt=STAMP),
+                fills=[dict(price="900000", quantity="0.0001", createdAt=STAMP),
+                       dict(price="800000", quantity="0.0002", createdAt=STAMP)])

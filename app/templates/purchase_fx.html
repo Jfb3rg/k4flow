@@ -4,18 +4,27 @@
 {% else %}<small class="warn">Köpdatum saknas för kursuppslag.</small>{% endif %}
 {%- endmacro %}
 
+{% macro amount(value,currency,day) -%}
+{% if currency=='SEK' %}<strong>{{value|fmt(2)}} kr</strong>
+{% elif currency in ('EUR','USD','DKK','NOK') and day and day|length==10 %}
+<span data-fx="{{currency}}" data-day="{{day}}" data-value="{{value}}" data-primary>SEK kräver JavaScript</span>
+<small style="display:block">Original · {{value|fmt}} {{currency}}</small>
+{% else %}{{value|fmt}} {{currency}}{% endif %}
+{%- endmacro %}
+
 {% macro receipt(f) %}
 {% if f.foreign %}
-<small>{{f.purchase_day or 'Datum saknas'}} · {{f.foreign|fmt}} {{f.currency}}{% if f.foreign_fee %} · Avgift {{f.foreign_fee|fmt}} {{f.currency}}{% endif %}</small>
-{% if f.debit %}<small>Avläst debitering · {{f.debit|fmt}} kr · kontrollera mot originalet</small>
-{% elif f.role=='Köp' and f.status=='Slutförd' %}{{preview(f.foreign,f.currency,f.purchase_day)}}{% endif %}
+{% if f.debit %}<strong>Avläst debitering · {{f.debit|fmt}} kr</strong><small>Kontrollera mot originalet · {{f.foreign|fmt}} {{f.currency}}</small>
+{% elif f.role=='Köp' and f.status=='Slutförd' %}{{amount(f.foreign,f.currency,f.purchase_day)}}
+{% else %}<small>{{f.foreign|fmt}} {{f.currency}}</small>{% endif %}
+<small>{{f.purchase_day or 'Datum saknas'}}{% if f.foreign_fee %} · Avgift {{f.foreign_fee|fmt}} {{f.currency}}{% endif %}</small>
 {% endif %}
 {% endmacro %}
 
 {% macro comparison(x,r,year) %}
 {% if x %}<article><b>Valutakontroll · Köp</b>
 {% if x.value %}
-<p>{{x.value|fmt}} {{x.currency}} · {{x.day}} · Journal {{r.sek|fmt(2)}} kr</p>
+<p><strong>Journal {{r.sek|fmt(2)}} kr</strong> · {{x.value|fmt}} {{x.currency}} · {{x.day}}</p>
 {% if x.actual %}<small>Faktiskt SEK enligt journalen · {{x.actual|fmt}} kr</small>{% endif %}
 {% if x.debit %}<small>Avläst debitering · {{x.debit|fmt}} kr · kontrollera mot originalet</small>{% endif %}
 {% if x.effective %}<small>Effektiv kurs · {{x.effective|round(6)|fmt}} SEK per {{x.currency}}</small>{% endif %}

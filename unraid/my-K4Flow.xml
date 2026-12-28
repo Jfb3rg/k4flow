@@ -7,7 +7,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/Jfb3rg/k4flow/issues</Support>
   <Project>https://github.com/Jfb3rg/k4flow</Project>
-  <Overview>Svensk BTC- och SOL-journal. Testversion 0.24.5 för exempeldata. Standardnamn k4flow. Använd endast på betrott nät. Skydda appdata och mallen.</Overview>
+  <Overview>Svensk BTC- och SOL-journal. Testversion 0.24.6 för exempeldata. Standardnamn k4flow. Använd endast på betrott nät. Skydda appdata och mallen.</Overview>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Icon>https://raw.githubusercontent.com/Jfb3rg/k4flow/main/app/static/ikon.png</Icon>
   <Config Name="Webbport" Target="8080" Default="8787" Mode="tcp" Description="Välj en ledig port." Type="Port" Display="always" Required="true" Mask="false">8787</Config>
@@ -23,4 +23,8 @@
   <Config Name="Home Assistant" Target="HA_WEBHOOK" Default="" Mode="" Description="Frivillig webhook." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Bitpanda · läsnyckel" Target="BITPANDA_API_KEY" Default="" Mode="" Description="Valfri. Endast trading och transaction." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Firi · läsnyckel" Target="FIRI_API_KEY" Default="" Mode="" Description="Valfri. Endast läsning av historik." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="NBX · konto-ID" Target="NBX_ACCOUNT_ID" Default="" Mode="" Description="Valfri. NBX-nycklar kan även handla." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="NBX · nyckel-ID" Target="NBX_KEY_ID" Default="" Mode="" Description="Valfri. NBX-nycklar kan även handla." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="NBX · hemlighet" Target="NBX_SECRET" Default="" Mode="" Description="Valfri. NBX-nycklar kan även handla." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="NBX · lösenfras" Target="NBX_PASSPHRASE" Default="" Mode="" Description="Valfri. NBX-nycklar kan även handla." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
 </Container>

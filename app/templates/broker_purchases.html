@@ -19,23 +19,30 @@ main form{margin-top:14px}
 {% include 'main_nav.html' %}
 <main>
 <h1>Hämta köp</h1>
-<p>Förhandsgranska köp av BTC och SOL. Välj ett köp för att skicka det till inkorgen. Du bokför det separat i journalen.</p>
+<p>Köp av BTC och SOL visas i kronor. ≈ visar en uppskattning med Riksbankens kurs. Kontrollera vad du faktiskt betalade. Välj ett köp för att skicka det till inkorgen. Du bokför det separat i journalen.</p>
 <div class="services">
 {% for name,ready in services.items() %}
 <section><div class="line"><h2>{{name}}</h2><small class="{{'ok' if ready else 'warn'}}">{{'Nyckel angiven' if ready else 'Nyckel saknas'}}</small></div>
-<p>{{'Upp till 100 händelser från de senaste 30 dagarna.' if name=='Bitpanda' else 'Upp till 100 avslut från orderhistoriken.'}}</p>
+{% if name=='NBX' %}
+<p>Fullständigt genomförda köp på en och samma dag. Testversion.</p>
+<p class="warn">NBX-nyckeln kan även användas för handel. K4Flow hämtar bara historik. <a href="https://support.nbx.com/hc/en-us/articles/54185826916881-Can-I-use-AI-agents-and-trading-bots-with-NBX" rel="noreferrer" target="_blank">Läs om risken hos NBX</a></p>
+{% else %}<p>{{'Upp till 100 händelser från de senaste 30 dagarna.' if name=='Bitpanda' else 'Upp till 100 avslut från orderhistoriken.'}}</p>{% endif %}
 {% if ready %}
 <form method="post" action="?year={{year}}#result">
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="service" value="{{name}}">
+{% if name=='NBX' %}<label><input style="width:auto" type="checkbox" required name="nbx_ack" value="1"> Jag förstår att nyckeln har handelsbehörighet.</label>{% endif %}
 <button class="primary" name="action" value="fetch">Hämta från {{name}}</button></form>
 {% endif %}
-<details {{'open' if not ready}}><summary>Ställ in läsnyckel</summary>
+<details {{'open' if not ready}}><summary>{{'Ställ in NBX' if name=='NBX' else 'Ställ in läsnyckel'}}</summary>
+{% if name=='NBX' %}
+<p>Valfritt i Unraid → Docker → K4Flow → Edit. Ange maskerade variabler för konto (<code>NBX_ACCOUNT_ID</code>), nyckel-ID (<code>NBX_KEY_ID</code>), hemlighet (<code>NBX_SECRET</code>) och lösenfras (<code>NBX_PASSPHRASE</code>). Välj Apply.</p>
+{% else %}
 {% if name=='Bitpanda' %}
 <p>Skapa en nyckel med endast <b>trading</b> och <b>transaction</b>. <a href="https://docs.public.bitpanda.com/api-key-generation" rel="noreferrer" target="_blank">Bitpandas guide</a></p>
 {% else %}
 <p>Välj endast läsning av historik och använd API-nyckeln för <b>firi-access-key</b>. Lämna handel och uttag avstängda. <a href="https://developers.firi.com/" rel="noreferrer" target="_blank">Firis API</a></p>
 {% endif %}
-<p>I Unraid, öppna Docker → K4Flow → Edit. Lägg till variabeln <code>{{name|upper}}_API_KEY</code> med nyckeln som maskerat värde och välj Apply.</p>
+<p>I Unraid, öppna Docker → K4Flow → Edit. Lägg till variabeln <code>{{name|upper}}_API_KEY</code> med nyckeln som maskerat värde och välj Apply.</p>{% endif %}
 <small>Unraid sparar värdet i mallen. Skydda mallen. Dela aldrig nyckeln i chatten.</small></details>
 </section>
 {% endfor %}</div>
@@ -44,10 +51,9 @@ main form{margin-top:14px}
 {% elif service %}
 <h2>{{service}} · {{rows|length}} köp</h2>
 <p>{{skipped}} andra eller ofullständiga händelser visas inte. {% if more %}Fler händelser kan finnas hos {{service}}.{% endif %}</p>
-{% if rows %}<p>Jämför antal och totalbelopp med kvittot, särskilt vid delavslut. {% if service=='Firi' %}Beloppet är Firis rapporterade kostnad. Kontrollera om avgiften ingår.{% else %}Beloppet kommer från valutaplånboken. Lägg inte till samma avgift igen.{% endif %}</p>{% endif %}
+{% if rows %}<p>Jämför antal och totalbelopp med kvittot, särskilt vid delavslut. {% if service=='NBX' %}Beloppet är antal × avslutspris före eventuell separat avgift. Kontrollera avgiften och mottaget antal i inkorgen.{% elif service=='Firi' %}Beloppet är Firis rapporterade kostnad. Kontrollera om avgiften ingår.{% else %}Beloppet kommer från valutaplånboken. Lägg inte till samma avgift igen.{% endif %}</p>{% endif %}
 {% for r in rows %}
-<section><div class="line"><b>{{r.when}} · Köp {{r.units|fmt}} {{r.asset}}</b><b>{{r.original|fmt}} {{r.currency}}</b></div>
-{% if r.currency!='SEK' %}{{fx.preview(r.original,r.currency,r.when[:10])}}{% endif %}
+<section><div class="line"><b>{{r.when}} · Köp {{r.units|fmt}} {{r.asset}}</b><div>{{fx.amount(r.original,r.currency,r.when[:10])}}</div></div>
 {% if r.fiat_charge %}<small>Rapporterad avgift · {{r.fiat_charge|fmt}} {{r.currency}}</small>{% endif %}
 <small>Referens · {{r.ref}}</small>
 {% if r.status=='Ny' %}
