@@ -58,6 +58,8 @@ def schema(db):
 
 
 def addresses(asset, raw):
+    from .privacy import check
+    check(raw, wallet=True)
     values = set(raw.replace(",", " ").split())
     if len(values) > 40:
         raise ValueError("Ange högst 40 adresser.")

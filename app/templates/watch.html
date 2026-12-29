@@ -39,7 +39,7 @@
 <p>Ge adresser och kontonycklar som hör ihop samma namn, till exempel Exodus. Töm namnet för att ta bort grupperingen. Själva bevakningen ligger kvar.</p>
 <form method="post">{{auth()}}
 {% for field in inbox.fields %}
-<label class="wide">{{field.label}}<br><code>{{field.first}}</code>
+<label class="wide">{{field.label}}
 <input name="{{field.key}}" maxlength="40" style="width:100%" value="{{request.form.get(field.key,field.name)}}" placeholder="Plånbokens namn" autocomplete="off"></label>
 {% endfor %}
 <button class="primary" name="save_wallets" value="1">Spara namn och synka</button>

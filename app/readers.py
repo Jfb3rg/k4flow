@@ -20,6 +20,7 @@ Konventioner
 - Tid utan tidszon i Excel och tabeller avser Stockholm. Leverantörs-CSV kräver tidszon.
   Enbart datum ger kl. 12.00 i Stockholm. Tvetydiga klockslag vid sommartid avvisas.
 """
+from . import privacy
 from contextlib import contextmanager
 import csv
 from datetime import date, datetime, time, timedelta, timezone
@@ -301,6 +302,7 @@ def _decode(data):
 
 def _csv_rows(data):
     text = _decode(data)
+    privacy.check(text)
     if "\x00" in text:
         fail("Filen är ingen textfil eller CSV.")
     lines = [line for line in text.splitlines()[:30] if line.strip()]
@@ -476,14 +478,7 @@ def _ramp(records):
 
 # ---------------------------------------------------------------- Excel
 
-def _workbook(data):
-    try:
-        import openpyxl
-        from openpyxl.xml import DEFUSEDXML
-    except ImportError:
-        fail("Excel-import kräver paketet openpyxl.")
-    if not DEFUSEDXML:
-        fail("Excel-import kräver paketet defusedxml.")
+def check_workbook(data, *, restoring=False):
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             infos = archive.infolist()
@@ -492,8 +487,44 @@ def _workbook(data):
         fail("Filen är ingen giltig .xlsx-arbetsbok.")
     if "xl/workbook.xml" not in names:
         fail("ZIP-filen är ingen Excel-arbetsbok (.xlsx).")
+    if restoring:
+        return
     if len(infos) > 5000 or sum(i.file_size for i in infos) > MAX_UNPACKED:
         fail("Arbetsboken är för stor.")
+    if len(names) != len(infos) or any(
+        i.flag_bits & 1 or i.filename.startswith("/") or ".." in i.filename.split("/")
+        or i.filename.lower().endswith("vbaproject.bin") for i in infos
+    ):
+        fail("Välj en XLSX-arbetsbok utan makron, kryptering eller ogiltiga filer.")
+
+    # Inspect literal text before an original can be archived without importing it.
+    from defusedxml.ElementTree import iterparse
+    from xml.etree.ElementTree import ParseError
+    import zlib
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as book:
+            for name in names:
+                if not (name == "xl/sharedStrings.xml" or
+                        (name.startswith("xl/worksheets/") and name.endswith(".xml"))):
+                    continue
+                with book.open(name) as stream:
+                    for _, node in iterparse(stream, forbid_dtd=True):
+                        if node.tag.rsplit("}", 1)[-1] in ("t", "v", "f"):
+                            privacy.check(node.text)
+                        node.clear()
+    except (ParseError, zipfile.BadZipFile, NotImplementedError, zlib.error, EOFError, LookupError):
+        fail("Excel-filen är skadad eller har ett format som inte stöds.")
+
+
+def _workbook(data):
+    try:
+        import openpyxl
+        from openpyxl.xml import DEFUSEDXML
+    except ImportError:
+        fail("Excel-import kräver paketet openpyxl.")
+    if not DEFUSEDXML:
+        fail("Excel-import kräver paketet defusedxml.")
+    check_workbook(data)
     books = []
     try:
         for data_only in (True, False):

@@ -26,12 +26,20 @@ from flask import (
 
 from . import verification, ramp, inspection
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
-from . import revx, revx_sync, past, exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
+from . import privacy, revx, revx_sync, past, exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report, k4_view
 from .rates import quote
 
 TZ = ZoneInfo("Europe/Stockholm")
-app = Flask(__name__)
+
+
+class JournalApp(Flask):
+    def log_exception(self, exc_info):
+        # URLs, exception messages and tracebacks may contain private input.
+        self.logger.error("Internt fel i %s (%s)", request.endpoint, exc_info[0].__name__)
+
+
+app = JournalApp(__name__)
 app.jinja_env.filters["postref"] = imports.digest
 app.jinja_env.globals["public_btc_node"] = not os.getenv("BTC_API")
 app.jinja_env.globals["version"] = (Path(__file__).resolve().parent.parent / "VERSION").read_text().strip()
@@ -173,6 +181,8 @@ def secure():
         return "Kontrollera filen .login-name i appdata. Inloggning är tillfälligt avstängd.", 503
     if not PASSWORD:
         return "Ange K4FLOW_PASSWORD vid start.", 503
+    if request.method == "POST" and request.headers.get("Sec-Fetch-Site") == "cross-site":
+        abort(403)
     if request.endpoint in ("sign_in","sign_out"):
         return
     # Keep explicit non-browser HTTP clients working. Never challenge a browser.
@@ -189,20 +199,30 @@ def secure():
             if request.method=="GET" and "text/html" in request.headers.get("Accept",""):
                 if request.endpoint in ("index","inspection_view","receipt_hub","overview","copies","editor","match_history",
                                          "broker_purchases","revolut","wallet_flows","swaps","reports_view","declaration","archive_view","balance_history","manage_wallets","k4_pdf","download"):
-                    query = urlencode(list(request.args.items(multi=True)))[:1024]
+                    # Session cookies are signed, not encrypted. Retain navigation only.
+                    query = urlencode([(k, v) for k, v in request.args.items()
+                                       if (k == "asset" and v in ASSETS)
+                                       or (k == "year" and len(v) == 4 and v.isascii() and v.isdigit())
+                                       or (k in ("event", "id") and len(v) <= 18 and v.isascii() and v.isdigit())])
                     session["return_to"] = url_for(request.endpoint) + ("?" + query if query else "")
                 return redirect(url_for("sign_in"),303)
             if request.method=="POST" and "text/html" in request.headers.get("Accept",""):
                 return render_template("login.html", error="Logga in på nytt. Åtgärden har inte utförts.",
                     token=session.setdefault("signin_token",secrets.token_hex(24))), 401
             return "Logga in i K4Flow.", 401
-    if request.method == "POST" and "sid" in session and request.headers.get("Sec-Fetch-Site")=="cross-site":
-        abort(403)
     if request.method == "POST" and (
         not session.get("token") or session["token"] != request.form.get("token")
     ):
         abort(403)
     if request.method == "POST":
+        try:
+            for field, value in request.form.items(multi=True):
+                if field not in ("phrase", "repeat_phrase"):
+                    privacy.check(value, wallet=field in ("addresses", "receiving"))
+            for _, upload in request.files.items(multi=True):
+                privacy.check(upload.filename)
+        except ValueError:
+            return privacy.WARNING, 400
         if (request.endpoint == "broker_purchases" and "apply" not in request.form) or request.endpoint in ("identify","classify_original","reports_view") or (request.endpoint=="document_upload" and not request.form.get("keep_original")):
             # Read-only requests still need a valid session and generation.
             if session.get("generation") != GENERATION or backups.RESETTING.is_set():
@@ -230,10 +250,18 @@ def headers(response):
             "Cache-Control": "no-store",
             "X-Frame-Options": "DENY",
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+            "Content-Security-Policy": (
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' blob: data:; connect-src 'self'; object-src 'none'; frame-src 'none'; "
+                "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+            ),
+            "Cross-Origin-Resource-Policy": "same-origin",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
             "Referrer-Policy": "no-referrer",
         }
     )
+    if app.config["SESSION_COOKIE_SECURE"] and request.is_secure:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
 
 

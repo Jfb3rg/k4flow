@@ -14,7 +14,8 @@ import time
 import os
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from .network import urlopen, read_json
 
 from .backups import RESETTING
 
@@ -63,7 +64,7 @@ def _network(url, body, tries, job):
         status = delay = None
         try:
             with urlopen(req, timeout=20) as response:
-                return json.load(response)
+                return read_json(response, limit=16_000_000)
         except HTTPError as exc:
             status, delay = exc.code, _retry_after(exc.headers)
             reason, retry = f"HTTP {exc.code}", exc.code == 429 or exc.code >= 500

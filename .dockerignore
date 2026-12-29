@@ -2,5 +2,14 @@
 !requirements.txt
 !VERSION
 !app/
-!app/**
+app/*
+!app/*.py
+!app/static/
+app/static/*
+!app/static/*.css
+!app/static/*.js
+!app/static/ikon.png
+!app/templates/
+app/templates/*
+!app/templates/*.html
 **/__pycache__

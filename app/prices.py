@@ -4,7 +4,7 @@ import json
 from datetime import datetime, timezone
 from decimal import Decimal, localcontext
 from http.client import HTTPException
-from urllib.request import urlopen
+from .network import urlopen, read_json
 from zoneinfo import ZoneInfo
 
 from .backups import RESETTING
@@ -43,7 +43,7 @@ def market(asset, minute):
         start = (minute - 1) * 60000
         url = f"https://api.binance.com/api/v3/klines?symbol={asset}EUR&interval=1m&startTime={start}&limit=1"
         with urlopen(url, timeout=5) as response:
-            row = json.load(response)[0]
+            row = read_json(response)[0]
         if row[0] != start or not start <= row[6] < minute * 60000:
             raise ValueError()
         eur = Decimal(row[4])
@@ -58,7 +58,7 @@ def market(asset, minute):
         coin = {"BTC": "bitcoin", "SOL": "solana"}[asset]
         url = f"https://api.coingecko.com/api/v3/coins/{coin}/history?date={utc:%d-%m-%Y}&localization=false"
         with urlopen(url, timeout=5) as response:
-            data = json.load(response, parse_float=Decimal)
+            data = read_json(response, parse_float=Decimal)
         price = valid(data["market_data"]["current_price"]["sek"])
         return price, f"CoinGecko · dagsvärde {utc.date()} UTC"
 

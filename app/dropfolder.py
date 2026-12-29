@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import backups, imports, readers, archive
+from . import backups, imports, readers, archive, privacy
 
 TZ = ZoneInfo("Europe/Stockholm")
 EXTERNAL = Path("/imports")
@@ -263,6 +263,11 @@ def scan(db, path):
                 _PENDING[key] = sig
     error = ""
     for name, sig in ready[:MAX_FILES]:
+        try:
+            privacy.check(name)
+        except ValueError:
+            error = "import"
+            continue
         if backups.RESETTING.is_set():
             break
         failure = "size" if sig[2] > readers.MAX_BYTES else "blank" if not sig[2] else None
@@ -276,7 +281,7 @@ def scan(db, path):
             continue
         if not failure and _setting(db, "archive") == "1":
             try:
-                archive.inspect(name, data)
+                archive.check_upload(name, data)
             except ValueError:
                 failure = UNREADABLE
         digest = hashlib.sha256(os.fsencode(name) + repr(sig).encode() if failure else data).hexdigest()

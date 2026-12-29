@@ -9,10 +9,9 @@ import secrets
 import sqlite3
 import unicodedata
 from zoneinfo import ZoneInfo
-from zipfile import ZipFile, BadZipFile
-from io import BytesIO
+from zipfile import ZipFile
 
-from . import imports, readers
+from . import imports, readers, privacy
 
 TZ = ZoneInfo("Europe/Stockholm")
 TABLES = ("originals", "original_links")
@@ -69,7 +68,7 @@ def fingerprint(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def inspect(name, data):
+def inspect(name, data, *, restoring=False):
     name = name.replace("\\", "/").rsplit("/", 1)[-1].strip()
     suffix = Path(name).suffix.lower()
     if not name or not name.isprintable() or len(name) > 200 or suffix not in TYPES:
@@ -86,12 +85,7 @@ def inspect(name, data):
     if suffix in magic and not data.startswith(magic[suffix]):
         raise ValueError("Filens innehåll stämmer inte med filtypen.")
     if suffix == ".xlsx":
-        try:
-            with ZipFile(BytesIO(data)) as book:
-                if "xl/workbook.xml" not in book.namelist():
-                    raise ValueError("Välj en XLSX-arbetsbok.")
-        except BadZipFile as exc:
-            raise ValueError("Excel-filen är skadad.") from exc
+        readers.check_workbook(data, restoring=restoring)
     if suffix == ".csv" and (
         data.startswith(tuple(magic.values()))
         or (b"\0" in data and not data.startswith((b"\xff\xfe", b"\xfe\xff")))
@@ -132,8 +126,16 @@ def fields(form):
     return source, year, asset
 
 
-def save(db, name, data, form=None):
+def check_upload(name, data):
     name = inspect(name, data)
+    privacy.check(name)
+    if name.lower().endswith(".csv"):
+        privacy.check(readers._decode(data))
+    return name
+
+
+def save(db, name, data, form=None):
+    name = check_upload(name, data)
     key = fingerprint(data)
     if db.execute("SELECT 1 FROM originals WHERE digest=?", (key,)).fetchone():
         attach(db)
@@ -343,7 +345,7 @@ def validate(copy):
             not isinstance(data, bytes)
             or len(data) != size
             or fingerprint(data) != key
-            or inspect(name, data) != name
+            or inspect(name, data, restoring=True) != name
         ):
             raise ValueError(ERROR)
 

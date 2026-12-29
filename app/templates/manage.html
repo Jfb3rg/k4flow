@@ -56,7 +56,7 @@ main textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid
 <hr style="border:0;border-top:1px solid var(--edge)">
 {% set status=sync.accounts.get(field.key,{}) %}
 <div data-account="{{field.key}}" class="ok">{{'Pausad' if status.paused else 'Köad' if status.queued else 'Aktiv'}} · {{'Senast ' ~ status.last if status.last else 'Inväntar synk'}}{{' · Ingen aktivitet hittad' if status.used==0}}</div>
-<code>{{field.label}}</code><br><small>Mottagaradress · {{field.first}}</small>
+<code>{{field.label}}</code><br><details><summary>Visa mottagaradress</summary><code>{{field.first}}</code></details>
 <details><summary>Ändra namn eller adress</summary>
 <form method="post">{{auth('edit',field.key)}}
 <label>Plånbokens namn<input name="name" value="{{name}}" list="names" required maxlength="40"></label>

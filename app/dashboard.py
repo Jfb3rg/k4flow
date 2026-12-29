@@ -1,11 +1,10 @@
 """Read-only portfolio views. Spot prices never enter the journal."""
-import json
 import os
 import threading
 import time
 from datetime import datetime
 from decimal import Decimal
-from urllib.request import urlopen
+from .network import urlopen, read_json
 from zoneinfo import ZoneInfo
 
 from .ledger import ASSETS, money, report
@@ -31,7 +30,7 @@ def spot():
         if now >= CACHE.get("next", 0):
             try:
                 with urlopen(URL, timeout=5) as response:
-                    data = json.load(response, parse_float=Decimal)
+                    data = read_json(response, parse_float=Decimal)
                 prices = {}
                 for asset, coin in IDS.items():
                     row = data[coin]

@@ -270,6 +270,8 @@ def _csv(data):
         raise ValueError(
             "CSV-filen är inte sparad som UTF-8. Använd originalfilen."
         ) from None
+    from .privacy import check
+    check(text)
     head = text.split("\n", 1)[0].rstrip("\r")
     for names, mark, reader in ((SAFELLO, ";", _safello), (QUICKBIT, ",", _quickbit)):
         if head == mark.join(names):

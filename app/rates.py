@@ -3,10 +3,9 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from http.client import HTTPException
-import json
 import threading
 import time
-from urllib.request import urlopen
+from .network import urlopen, read_json
 from zoneinfo import ZoneInfo
 
 CACHE = {}
@@ -26,7 +25,7 @@ def observations(currency, year):
         url = f"https://api.riksbank.se/swea/v1/Observations/SEK{currency}PMI/{start}/{end}"
         try:
             with urlopen(url, timeout=6) as response:
-                rows = json.load(response, parse_float=Decimal)
+                rows = read_json(response, parse_float=Decimal)
             data = {}
             for row in rows:
                 if row.get("value") is None:

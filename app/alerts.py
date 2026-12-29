@@ -2,15 +2,11 @@
 
 import json
 import os
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import Request, build_opener
+from .network import NoRedirect
 
 
 from .backups import RESETTING
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
 
 
 def channels():

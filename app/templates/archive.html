@@ -52,6 +52,7 @@ main .link a{flex:1}.docs a,main button{min-height:42px}
 <p>Välj upp till 20 filer samtidigt, totalt högst 8 MB. PDF, JPEG, PNG, CSV och XLSX. Bilder och PDF jämförs lokalt med journalen. Tolkade belopp, datum, dokumenttyp, status och referensfingeravtryck sparas för granskning. Du godkänner varje koppling. Ingen affär bokförs här.</p>
 <form method="post" enctype="multipart/form-data">{{auth('upload')}}
 {% if selected %}<input type="hidden" name="event" value="{{selected.id}}">{% endif %}
+<p><small>Originalen sparas lokalt. Kontrollera att bilder och filer saknar privata nycklar och återställningsord före uppladdning.</small></p>
 <label class="wide">Välj filer<input name="original" type="file" multiple required accept=".csv,.xlsx,.pdf,.png,.jpg,.jpeg"></label>
 {{metadata()}}<button class="primary">{{'Spara och koppla' if selected else 'Spara original'}}</button></form>
 <p><small>Original sparas lokalt i /data/arkiv och följer med säkerhetskopior. Identiska filer sparas bara en gång. Öppna endast filer som du litar på.</small></p></details>

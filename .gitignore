@@ -7,3 +7,13 @@ data/
 *.xlsx
 *.csv
 .venv/
+.happier/
+*.pem
+*.key
+*.p12
+*.zip
+*.tar.gz
+*.sqlite-journal
+/imports/
+/backups/
+/dist/

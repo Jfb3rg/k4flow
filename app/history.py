@@ -1,12 +1,11 @@
 """Indicative month-end SEK values. Cache only public prices in memory."""
 import calendar
-import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from urllib.request import urlopen
+from .network import urlopen, read_json
 
 from .dashboard import TZ, enabled
 from .ledger import ASSETS, money
@@ -19,7 +18,7 @@ POOL = ThreadPoolExecutor(max_workers=5)
 def fetch(url):
     try:
         with urlopen(url, timeout=5) as response:
-            data = json.load(response, parse_float=Decimal)
+            data = read_json(response, parse_float=Decimal)
         return data if isinstance(data, list) else []
     except (OSError, ValueError, ArithmeticError):
         return []

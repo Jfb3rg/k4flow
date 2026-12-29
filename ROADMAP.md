@@ -206,3 +206,4 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 - [0.24.4 – historiska kursuppslag för köp](release-notes/0.24.4.md)
 - [0.24.5 – läs köp från Bitpanda och Firi](release-notes/0.24.5.md). Nästa verkliga köp används för att kontrollera belopp, avgift, tid och referens mot kvittot.
 - [0.24.6 – SEK först och valfri hämtning från NBX](release-notes/0.24.6.md)
+- [0.24.7 – säkerhetsgranskning inför migrering](release-notes/0.24.7.md). Följ upp Pillow när en rättad version finns.

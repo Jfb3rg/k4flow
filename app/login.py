@@ -46,7 +46,10 @@ LIFETIME = 12 * 3600
 def valid(sid, name):
     with LOCK:
         owner, until = ACTIVE.get(sid, (None, 0))
-        return owner == name and time.monotonic() < until
+        if time.monotonic() >= until:
+            ACTIVE.pop(sid, None)
+            return False
+        return owner == name
 
 
 def revoke(sid):
