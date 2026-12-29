@@ -33,3 +33,18 @@ docker exec "$name" python -c 'import sqlite3; db=sqlite3.connect("/data/journal
 docker restart "$name"
 ready
 docker exec "$name" python -c 'import sqlite3; sqlite3.connect("/data/journal.sqlite").execute("SELECT id FROM smoke")'
+# Exercise the packaged native libraries as the unprivileged application user.
+docker exec -i "$name" python - <<'PY'
+from importlib.util import find_spec
+from pathlib import Path
+from app import documents, k4pdf
+from app.ledger import report
+import pyvips
+
+assert find_spec("PIL") is None and find_spec("reportlab") is None
+thumb = documents.thumbnail(Path("app/static/ikon.png").read_bytes())
+assert pyvips.Image.jpegload_buffer(thumb).width == 240
+pdf = k4pdf.document({"BTC": report([], 2025)}, 2025, "test", 0, False, 0, 0)
+page, count = documents.preview_page(pdf, 1)
+assert count == 1 and page.startswith(b"\x89PNG")
+PY

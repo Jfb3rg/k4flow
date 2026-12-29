@@ -10,6 +10,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libcairo2 fonts-liberation fonts-dejavu-core poppler-utils
       - run: pip install -r requirements.txt
       - run: python -m unittest -v
       - run: docker build -t k4flow:test .

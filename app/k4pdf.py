@@ -1,10 +1,6 @@
 """One private A4 summary for manual entry, built entirely in memory."""
 
-from io import BytesIO
-
-from reportlab.lib.pagesizes import A4
-from reportlab.pdfgen.canvas import Canvas
-
+from .pdf import PDF, BOLD, REGULAR
 from .ledger import k4_groups
 from .declarations import RULE, entry_quantity
 
@@ -19,22 +15,14 @@ def number(value, quantity=False):
 
 
 def document(portfolio, year, marked, warnings, ongoing, missing, other, *, older=()):
-    buf = BytesIO()
-    page = Canvas(buf, pagesize=A4)
-    page.setTitle(f"K4Flow | K4-underlag {year}")
-    page.setAuthor("K4Flow")
+    page = PDF(f"K4Flow | K4-underlag {year}")
     navy, blue, gray, white = "#13233D", "#1854A0", "#44546B", "#FFFFFF"
 
     def box(x, y, w, h, color):
-        page.setFillColor(color)
-        page.roundRect(x, y, w, h, 7, fill=1, stroke=0)
+        page.box(x, y, w, h, color, 7)
 
     def label(x, y, text, size=10, color=navy, bold=False, right=False, width=520):
-        font = "Helvetica-Bold" if bold else "Helvetica"
-        page.setFillColor(color)
-        length = page.stringWidth(text, font, size)
-        page.setFont(font, min(size, size * width / max(length, 1)))
-        (page.drawRightString if right else page.drawString)(x, y, text)
+        page.text(x, y, text, BOLD if bold else REGULAR, size, color, right, width)
 
     rows = [(coin, *row) for coin, data in portfolio.items() for row in k4_groups(data)]
     box(30, 707, 535, 103, navy)
@@ -118,6 +106,4 @@ def document(portfolio, year, marked, warnings, ongoing, missing, other, *, olde
     label(555, 77, "Regelversion " + RULE, 9, gray, False, True, 205)
     label(33, 59, "Se skatteverket.se, Kryptovalutor och förenklad redovisning.", 9, gray)
     label(555, 59, "1 / 1", 9, gray, False, True)
-    page.showPage()
-    page.save()
-    return buf.getvalue()
+    return page.finish()

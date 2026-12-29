@@ -4,7 +4,8 @@ from shutil import which
 from unittest import TestCase, skipUnless
 from zipfile import ZipFile
 
-from reportlab.pdfgen.canvas import Canvas
+import cairocffi as cairo
+import pyvips
 
 from app import archive, web
 from tests import test_journal
@@ -24,11 +25,13 @@ class Viewer(TestCase):
     @skipUnless(all(which(tool) for tool in ("pdfinfo", "pdftoppm", "prlimit")), "Poppler eller prlimit saknas")
     def test_preview(self):
         pdf = BytesIO()
-        canvas = Canvas(pdf)
+        surface = cairo.PDFSurface(pdf, 595, 842)
+        canvas = cairo.Context(surface)
         for text in ("One", "Two"):
-            canvas.drawString(40, 100, text)
-            canvas.showPage()
-        canvas.save()
+            canvas.move_to(40, 100)
+            canvas.show_text(text)
+            canvas.show_page()
+        surface.finish()
         key = self.add("kvitto.PDF", pdf.getvalue())
         path = f"/arkiv/{key}/visa/"
         self.assertEqual(self.client.get(path+"1").status_code, 401)
@@ -78,15 +81,15 @@ class Viewer(TestCase):
 
     def test_thumbnails_and_overview(self):
         from pathlib import Path
-        from PIL import Image
         self.post("Köp", "1", "100")
         self.post("Köp", "2", "300", asset="SOL")
         key = self.add("bild.png", Path("app/static/ikon.png").read_bytes(), 1)
         url = f"/arkiv/{key}/visa/1?mini=1"
         self.assertEqual(self.client.get(url).status_code, 401)
         response = self.client.get(url, auth=self.auth)
-        with Image.open(BytesIO(response.data)) as image:
-            self.assertLessEqual(max(image.size),240)
+        self.assertEqual(response.status_code, 200)
+        image = pyvips.Image.jpegload_buffer(response.data)
+        self.assertEqual((image.width, image.height), (240, 240))
         html = self.client.get("/?year=2024", auth=self.auth).text
         self.assertIn("0 av 2 verifierade", html)
         self.assertIn("Återstår att granska · 2", html)
@@ -96,15 +99,34 @@ class Viewer(TestCase):
 
     def test_transparent_thumbnail_and_busy_pdf(self):
         from unittest.mock import patch
-        from PIL import Image
         data = BytesIO()
-        Image.new("RGBA", (30, 30), (0, 0, 0, 0)).save(data, "PNG")
+        cairo.ImageSurface(cairo.FORMAT_ARGB32, 30, 30).write_to_png(data)
         key = self.add("transparent.png", data.getvalue())
         image = self.client.get(f"/arkiv/{key}/visa/1?mini=1", auth=self.auth)
-        with Image.open(BytesIO(image.data)) as thumb:
-            self.assertEqual(thumb.getpixel((0,0)), (255,255,255))
+        self.assertEqual(image.status_code, 200)
+        thumb = pyvips.Image.jpegload_buffer(image.data)
+        self.assertEqual((thumb.width, thumb.height), (30, 30))
+        self.assertEqual(thumb.getpoint(0, 0), [255, 255, 255])
         key = self.add("demo.pdf", b"%PDF-1.6")
         with patch("app.documents.preview_page", side_effect=web.documents.PreviewBusy):
             result = self.client.get(f"/arkiv/{key}/visa/1?mini=1", auth=self.auth)
             self.assertEqual(result.status_code, 503)
             self.assertEqual(result.headers["Retry-After"], "2")
+
+    def test_jpeg_orientation_metadata_and_original(self):
+        image = pyvips.Image.black(900, 480, bands=3).copy()
+        image.set_type(pyvips.GValue.gint_type, "orientation", 6)
+        data = image.jpegsave_buffer()
+        key = self.add("camera.jpg", data)
+        path = f"/arkiv/{key}/visa/1"
+        result = self.client.get(path + "?mini=1", auth=self.auth)
+        self.assertEqual(result.status_code, 200)
+        thumb = pyvips.Image.jpegload_buffer(result.data)
+        self.assertEqual((thumb.width, thumb.height), (128, 240))
+        self.assertFalse(thumb.get_typeof("exif-data"))
+        self.assertEqual(self.client.get(path, auth=self.auth).data, data)
+
+    def test_bad_image_does_not_render(self):
+        for data in (b"not an image", b"\\xff\\xd8\\xffinvalid", b"\\x89PNG\\r\\n\\x1a\\ninvalid"):
+            with self.assertRaises(ValueError):
+                web.documents.thumbnail(data)

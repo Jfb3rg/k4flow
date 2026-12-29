@@ -5,29 +5,17 @@ cannot trigger external requests. Rows taller than a page continue on the next o
 """
 
 from decimal import Decimal as D, localcontext
-from functools import lru_cache
-from io import BytesIO
 import unicodedata
 
-from reportlab.lib.pagesizes import A4, landscape
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFError, TTFont
-from reportlab.pdfgen.canvas import Canvas
-
+from .pdf import PDF, A4, REGULAR, BOLD, FALLBACK, char_width, supported
 from . import tax
 from .declarations import RULE
 from .ledger import ASSETS, k4_groups, money
 
 NAVY, BLUE, GRAY = "#13233D", "#1854A0", "#44546B"
 LINE, HEAD, STRIPE, NOTICE, AMBER = "#C9D3E0", "#DFE9F5", "#F6F8FB", "#FFF6E3", "#8A5200"
-REGULAR, BOLD = "Helvetica", "Helvetica-Bold"
 MARGIN, TOP, BOTTOM = 36, 62, 48
 PAD = 4
-# Used only for characters outside the standard fonts. Vera ships with reportlab.
-FALLBACKS = (
-    ("K4FlowDejaVu", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
-    ("K4FlowVera", "Vera.ttf"),
-)
 
 
 def number(value):
@@ -46,34 +34,16 @@ def text_of(value):
     return "".join(c if c == "\n" or unicodedata.category(c) != "Cc" else " " for c in text)
 
 
-@lru_cache(maxsize=1)
-def fallback():
-    for name, path in FALLBACKS:
-        try:
-            pdfmetrics.registerFont(TTFont(name, path))
-            return name
-        except (TTFError, OSError):
-            continue
-    return None
-
-
 def fitted(text, font=REGULAR):
-    """Pick a font for the text. Characters without a glyph stay visible as [U+XXXX]."""
+    """Keep unknown characters visible as code points."""
     try:
         text.encode("cp1252")
         return text, font
     except UnicodeEncodeError:
-        name = fallback()
-    glyphs = pdfmetrics.getFont(name).face.charToGlyph if name else {}
-    text = "".join(
-        c if c == "\n" or (ord(c) < 0x10000 and ord(c) in glyphs) else f"[U+{ord(c):04X}]" for c in text
-    )
-    return text, name or font
-
-
-@lru_cache(maxsize=8192)
-def char_width(char, font, size):
-    return pdfmetrics.stringWidth(char, font, size)
+        pass
+    return "".join(
+        c if c == "\n" or (ord(c) < 0x10000 and supported(c)) else f"[U+{ord(c):04X}]" for c in text
+    ), FALLBACK
 
 
 def measure(text, font, size):
@@ -138,75 +108,41 @@ def column_widths(wanted, numeric, room):
     return [widths[i] for i in range(len(wanted))]
 
 
-class Pages(Canvas):
-    """Delay page output until the total number of pages is known."""
-
-    def __init__(self, *args, year, **kwargs):
-        super().__init__(*args, **kwargs)
+class Pages(PDF):
+    def __init__(self, year):
+        super().__init__(f"K4Flow | Årsrapport {year} | Utkast", f"Utkast, regelversion {RULE}")
         self.year = year
-        self.saved = []
-        self.outline_rows = []
-
-    def showPage(self):
-        self.saved.append({k: v for k, v in self.__dict__.items() if k != "saved"})
-        self.outline_rows = []
-        self._startPage()
-
-    def save(self):
-        for index, state in enumerate(self.saved, 1):
-            self.__dict__.update(state)
-            for key, y, title in self.outline_rows:
-                self.bookmarkHorizontal(key, 0, y)
-                self.addOutlineEntry(title, key)
-            self.furniture(index, len(self.saved))
-            super().showPage()
-        super().save()
 
     def furniture(self, index, total):
-        width, height = self._pagesize
-        self.setStrokeColor(LINE)
-        self.setLineWidth(0.6)
-        self.line(MARGIN, height - 44, width - MARGIN, height - 44)
-        self.line(MARGIN, 36, width - MARGIN, 36)
-        self.setFillColor(NAVY)
-        self.setFont(BOLD, 9)
-        self.drawString(MARGIN, height - 36, f"K4Flow  |  Årsrapport {self.year}")
-        self.setFillColor(AMBER)
-        self.drawRightString(width - MARGIN, height - 36, "UTKAST")
-        self.setFillColor(GRAY)
-        self.setFont(REGULAR, 8)
-        self.drawString(MARGIN, 24, f"Regelversion {RULE}  |  Utkast, ingen bekräftelse på inlämning")
-        self.drawRightString(width - MARGIN, 24, f"Sida {index} av {total}")
+        width, height = self.size
+        for y in (height - 44, 36):
+            self.line(MARGIN, y, width - MARGIN, y, LINE, 0.6)
+        self.text(MARGIN, height - 36, f"K4Flow  |  Årsrapport {self.year}", BOLD, 9, NAVY)
+        self.text(width - MARGIN, height - 36, "UTKAST", BOLD, 9, AMBER, right=True)
+        self.text(MARGIN, 24, f"Regelversion {RULE}  |  Utkast, ingen bekräftelse på inlämning", REGULAR, 8, GRAY)
+        self.text(width - MARGIN, 24, f"Sida {index} av {total}", REGULAR, 8, GRAY, right=True)
 
 
 class Report:
     def __init__(self, year):
-        self.buffer = BytesIO()
-        self.page = Pages(self.buffer, pagesize=A4, lang="sv-SE", year=year)
-        self.page.setTitle(f"K4Flow | Årsrapport {year} | Utkast")
-        self.page.setAuthor("K4Flow")
-        self.page.setSubject(f"Utkast, regelversion {RULE}")
-        self.bookmarks = 0
+        self.page = Pages(year)
         self.size(A4)
 
     def size(self, pagesize):
-        self.page.setPageSize(pagesize)
         self.width, self.height = pagesize
         self.room = self.width - 2 * MARGIN
         self.y = self.height - TOP
 
     def new_page(self, pagesize=None):
-        self.page.showPage()
         self.size(pagesize or (self.width, self.height))
+        self.page.new_page((self.width, self.height))
 
     def need(self, height):
         if self.y - height < BOTTOM:
             self.new_page()
 
     def write(self, x, y, text, font, size, color, right=False):
-        self.page.setFillColor(color)
-        self.page.setFont(font, size)
-        (self.page.drawRightString if right else self.page.drawString)(x, y, text)
+        self.page.text(x, y, text, font, size, color, right)
 
     def paragraph(self, text, size=9, color=GRAY):
         for line in wrap(text, REGULAR, size, self.room):
@@ -221,9 +157,7 @@ class Report:
         lines = wrap(title, font, 13, self.room)
         self.need(len(lines) * 17 + 8 + follow)
         if bookmark:
-            self.bookmarks += 1
-            key = f"del{self.bookmarks}"
-            self.page.outline_rows.append((key, self.y, title))
+            self.page.bookmark(title, self.y)
         for line in lines:
             self.write(MARGIN, self.y - 13, line, font, 13, NAVY)
             self.y -= 17
@@ -263,11 +197,8 @@ class Report:
         def draw(row, start, count, fill, color):
             height = count * leading + 2 * PAD
             if fill:
-                self.page.setFillColor(fill)
-                self.page.rect(MARGIN, self.y - height, self.room, height, fill=1, stroke=0)
-            self.page.setStrokeColor(LINE)
-            self.page.setLineWidth(0.4)
-            self.page.line(MARGIN, self.y - height, MARGIN + self.room, self.y - height)
+                self.page.box(MARGIN, self.y - height, self.room, height, fill)
+            self.page.line(MARGIN, self.y - height, MARGIN + self.room, self.y - height, LINE, 0.4)
             for (lines, font), x, width, right in zip(row, edges, widths, numeric):
                 y = self.y - PAD - size
                 for line in lines[start:start + count]:
@@ -315,10 +246,7 @@ class Report:
         self.need(62)
         for i, (label, value) in enumerate(items):
             x = MARGIN + i * (width + gap)
-            self.page.setFillColor(STRIPE)
-            self.page.setStrokeColor(LINE)
-            self.page.setLineWidth(0.6)
-            self.page.roundRect(x, self.y - 50, width, 50, 5, fill=1, stroke=1)
+            self.page.box(x, self.y - 50, width, 50, STRIPE, 5, LINE)
             self.write(x + 9, self.y - 17, label, REGULAR, 8, GRAY)
             value = number(value)
             size = min(14, 14 * (width - 18) / measure(value, BOLD, 14))
@@ -326,9 +254,7 @@ class Report:
         self.y -= 66
 
     def finish(self):
-        self.page.showPage()
-        self.page.save()
-        return self.buffer.getvalue()
+        return self.page.finish()
 
 
 def cover(report, year, marked):
@@ -348,8 +274,7 @@ def cover(report, year, marked):
     )
     lines += [(line, REGULAR, 9, NAVY) for line in wrap(note, REGULAR, 9, report.room - 24)]
     height = 14 * len(lines) + 14
-    report.page.setFillColor(NOTICE)
-    report.page.roundRect(MARGIN, report.y - height, report.room, height, 5, fill=1, stroke=0)
+    report.page.box(MARGIN, report.y - height, report.room, height, NOTICE, 5)
     y = report.y - 18
     for line, font, size, color in lines:
         report.write(MARGIN + 12, y, line, font, size, color)
@@ -465,7 +390,7 @@ def document(year, portfolio, sections, marked=None):
     summary(report, portfolio)
     balances(report, portfolio)
     if sections:
-        report.new_page(landscape(A4))
+        report.new_page(A4[::-1])
     groups(report, portfolio)
     for title, headers, rows in sections:
         report.heading(title)

@@ -28,6 +28,7 @@ jobs:
           test -s "release-notes/$version.md"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "IMAGE=ghcr.io/jfb3rg/k4flow:$version" >> "$GITHUB_ENV"
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libcairo2 fonts-liberation fonts-dejavu-core poppler-utils
           pip install -r requirements.txt
           python -m unittest -v
           bash -n unraid/install.sh

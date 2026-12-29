@@ -1,10 +1,10 @@
-# Installera K4Flow 0.24.7 på Unraid
+# Installera K4Flow 0.24.8 på Unraid
 
 Testversion för x86-64. Använd påhittade affärer och ett unikt testlösenord. Öppna aldrig porten mot internet. HTTP skickar inloggningen okrypterad. Använd bara ett isolerat testnät eller HTTPS via en betrodd proxy. Unraids sparade mall och Docker-konfiguration kan innehålla lösenord i klartext. Skydda även appdata och säkerhetskopior.
 
 ## Uppdatera med latest
 
-Skapa en kopia i K4Flow och ladda ner den. I Unraids Docker-vy väljer du **Check for Updates → Update** för K4Flow. Behåll appdata och eventuell backupmapp. Kontrollera efteråt att 0.24.7 visas och att saldot stämmer. Säkerhetskopior finns nu under **Inställningar**.
+Skapa en kopia i K4Flow och ladda ner den. I Unraids Docker-vy väljer du **Check for Updates → Update** för K4Flow. Behåll appdata och eventuell backupmapp. Kontrollera efteråt att 0.24.8 visas och att saldot stämmer. Säkerhetskopior finns nu under **Inställningar**.
 
 ## Revolut X
 
@@ -26,7 +26,7 @@ Standardplatsen är `/data/arkiv` i appdata. För en annan disk, lägg till **Pa
 
 ### Kommande uppdateringar
 
-Med `latest` följer du den senaste publicerade testversionen. Använd **Check for Updates** och sedan **Update** i Unraids Docker-vy när du vill installera en ny version. En omstart hämtar ingen ny image. Kontrollera versionsnumret i K4Flow efteråt. Vill du stanna på en bestämd version kan du ange `ghcr.io/jfb3rg/k4flow:0.24.7` i stället.
+Med `latest` följer du den senaste publicerade testversionen. Använd **Check for Updates** och sedan **Update** i Unraids Docker-vy när du vill installera en ny version. En omstart hämtar ingen ny image. Kontrollera versionsnumret i K4Flow efteråt. Vill du stanna på en bestämd version kan du ange `ghcr.io/jfb3rg/k4flow:0.24.8` i stället.
 
 ## Kryptering och provåterställning
 
@@ -47,15 +47,15 @@ Valet sparas med appdata. Alla nya manuella kopior, dagliga kopior och skyddskop
 ## Ny installation
 
 1. Starta arrayen och Docker. Kontrollera att port 8787 är ledig och att du inte har en annan K4Flow-installation.
-2. Öppna terminalen i Unraid. Kör följande för att hämta den färdigbyggda versionen från [GitHub](https://github.com/Jfb3rg/k4flow/releases/tag/v0.24.7). Du kan [läsa skriptet](install.sh) först.
+2. Öppna terminalen i Unraid. Kör följande för att hämta den färdigbyggda versionen från [GitHub](https://github.com/Jfb3rg/k4flow/releases/tag/v0.24.8). Du kan [läsa skriptet](install.sh) först.
 
    ```bash
-   curl -fsSL https://github.com/Jfb3rg/k4flow/releases/download/v0.24.7/install.sh -o /tmp/k4flow-install.sh && bash /tmp/k4flow-install.sh
+   curl -fsSL https://github.com/Jfb3rg/k4flow/releases/download/v0.24.8/install.sh -o /tmp/k4flow-install.sh && bash /tmp/k4flow-install.sh
    ```
 
 3. Välj **Docker → Add Container**. Välj **K4Flow** under användarmallar i **Template**. Ange ditt lösenord och välj **Apply**.
 4. Välj **K4Flow → WebUI** eller öppna `http://SERVER-IP:8787` med serverns IP-adress. Logga in som `k4flow`.
-5. Kontrollera att version 0.24.7 visas. Lägg in ett påhittat köp, starta om containern och kontrollera att köpet finns kvar.
+5. Kontrollera att version 0.24.8 visas. Lägg in ett påhittat köp, starta om containern och kontrollera att köpet finns kvar.
 
 Skriptet verifierar SHA-256 för mallen och Docker-arkivet, läser in imagen lokalt och sparar mallen på USB-minnet. Det skapar vid behov `/mnt/user/appdata/k4flow` för UID 99 och GID 100. Befintlig mall, container eller data avbryter installationen. En befintlig tom katalog måste vara skrivbar för UID 99. Skriptet startar ingen container. Ingen GitHub-inloggning behövs för filerna.
 
@@ -68,7 +68,7 @@ Skriptet verifierar SHA-256 för mallen och Docker-arkivet, läser in imagen lok
   ```bash
   read -rs -p "Välj testlösenord " K4FLOW_PASSWORD
   export K4FLOW_PASSWORD
-  docker run --pull=never -d --name K4Flow -p 8787:8080 -v /mnt/user/appdata/k4flow:/data -e K4FLOW_PASSWORD ghcr.io/jfb3rg/k4flow:0.24.7
+  docker run --pull=never -d --name K4Flow -p 8787:8080 -v /mnt/user/appdata/k4flow:/data -e K4FLOW_PASSWORD ghcr.io/jfb3rg/k4flow:0.24.8
   unset K4FLOW_PASSWORD
   ```
 
@@ -104,3 +104,7 @@ Om du accepterar risken finns fyra maskerade variabler i de avancerade inställn
 - Använd den slutliga HTTP- eller HTTPS-adressen för egna noder. K4Flow följer inga omdirigeringar vid kedje- och kursuppslag. Noden ser de publika adresser som efterfrågas.
 - Kontrollera original före uppladdning. K4Flow letar efter vissa nyckelformat och engelska återställningsord i text. Bilder, PDF-filer och dolda uppgifter kan innehålla hemligheter som kontrollen missar. Arkiverade original följer med i säkerhetskopian.
 - Begränsa åtkomst till appdata, Docker och Unraids mallar. Maskerade inställningar kan fortfarande läsas av den som administrerar servern. Vid återgång, behåll en separat säkerhetskopia från före uppdateringen och använd motsvarande version i en egen datamapp.
+
+### Bild- och PDF-stöd i 0.24.8
+
+libvips, Cairo, teckensnitt, Tesseract och Poppler ingår i containern. Inga extra paket behöver installeras på Unraid. För lokal utveckling på Debian behövs bland annat `libcairo2`, `fonts-liberation`, `fonts-dejavu-core`, `util-linux`, `poppler-utils`, `tesseract-ocr-eng` och `tesseract-ocr-swe` samt paketen i `requirements.txt`.

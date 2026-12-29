@@ -65,10 +65,10 @@ class Formatting(TestCase):
 
     def test_wrap_keeps_text_and_width(self):
         source = "Kort text " + "a1b2" * 40 + " slut på   raden"
-        lines = reportpdf.wrap(source, "Helvetica", 8, 70)
+        lines = reportpdf.wrap(source, reportpdf.REGULAR, 8, 70)
         self.assertEqual("".join(lines).replace(" ", ""), source.replace(" ", ""))
-        self.assertTrue(all(reportpdf.measure(line, "Helvetica", 8) <= 70 for line in lines))
-        self.assertEqual(reportpdf.wrap("a\n\nb", "Helvetica", 8, 70), ["a", "", "b"])
+        self.assertTrue(all(reportpdf.measure(line, reportpdf.REGULAR, 8) <= 70 for line in lines))
+        self.assertEqual(reportpdf.wrap("a\n\nb", reportpdf.REGULAR, 8, 70), ["a", "", "b"])
 
     def test_columns_fill_the_page_and_keep_amounts(self):
         for wanted, numeric in [([50, 60], [False, True]), ([900, 80, 700], [False, True, False]),
@@ -79,10 +79,10 @@ class Formatting(TestCase):
         self.assertEqual(reportpdf.column_widths([900, 80, 700], [False, True, False], 770)[1], 80)
 
     def test_missing_glyph_is_visible(self):
-        self.assertEqual(reportpdf.fitted("Årets kvitto €")[1], "Helvetica")
+        self.assertEqual(reportpdf.fitted("Årets kvitto €")[1], reportpdf.REGULAR)
         self.assertEqual(reportpdf.fitted("a\U0001F600")[0], "a[U+1F600]")
-        with patch("app.reportpdf.fallback", return_value=None):
-            self.assertEqual(reportpdf.fitted("Ł"), ("[U+0141]", "Helvetica"))
+        with patch("app.reportpdf.supported", return_value=False):
+            self.assertEqual(reportpdf.fitted("Ł"), ("[U+0141]", reportpdf.FALLBACK))
 
 
 class Document(TestCase):
@@ -104,7 +104,7 @@ class Document(TestCase):
         ]
         self.assertGreater(many, few + 5)
         pdf = reportpdf.document(2025, {"BTC": bitcoin()}, [("Journal", HEADERS, journal(3))])
-        self.assertGreater(len(set(re.findall(rb"/Dest \[ (\d+) 0 R", pdf))), 1)
+        self.assertGreater(len(set(re.findall(rb"/Dest \[\s*(\d+) 0 R", pdf))), 1)
 
     def test_incomplete_input_is_refused(self):
         with self.assertRaises(ValueError):

@@ -1,6 +1,7 @@
 """Local OCR only. Documents are temporary and every proposed row is reviewed."""
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -116,23 +117,26 @@ class LargeThumbnail(ValueError):
 
 
 def thumbnail(data):
-    from io import BytesIO
-    from PIL import Image, ImageOps
-
-    try:
-        with Image.open(BytesIO(data), formats=["JPEG", "PNG"]) as image:
-            image.draft("RGB", (240,240))
-            if image.width * image.height > 24000000:
-                raise LargeThumbnail("Bilden är för stor.")
-            image.thumbnail((240, 240))
-            out = BytesIO()
-            rgba = ImageOps.exif_transpose(image).convert("RGBA")
-            background = Image.new("RGB", rgba.size, "white")
-            background.paste(rgba, mask=rgba.getchannel("A"))
-            background.save(out, "JPEG", quality=83)
-            return out.getvalue()
-    except Image.DecompressionBombError as exc:
-        raise ValueError("Bilden är för stor.") from exc
+    if not data or len(data) > readers.MAX_BYTES:
+        raise ValueError("Ogiltig bildstorlek.")
+    worker = Path(__file__).with_name("thumbnail.py").resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            result = subprocess.run(
+                ["prlimit", "--as=805306368", "--cpu=8", "--fsize=1048576", "--",
+                 sys.executable, "-I", "-B", str(worker)],
+                input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                timeout=12, cwd=tmp,
+                env={"PATH": "/usr/bin:/bin", "HOME": tmp, "TMPDIR": tmp,
+                     "VIPS_CONCURRENCY": "1", "VIPS_BLOCK_UNTRUSTED": "1"},
+            )
+        except subprocess.TimeoutExpired:
+            raise ValueError("Bilden tog för lång tid att läsa.") from None
+    if result.returncode == 3:
+        raise LargeThumbnail("Bilden är för stor.")
+    if result.returncode or not result.stdout.startswith(b"\xff\xd8\xff"):
+        raise ValueError("Kunde inte läsa bilden.")
+    return result.stdout
 
 
 def preview_page(data, page, small=False):
