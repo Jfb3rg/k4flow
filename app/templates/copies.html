@@ -35,6 +35,13 @@ li{margin:10px 0}
 <small>Välj tema högst upp. Synkintervall och marknadspriser styrs i Unraid. För aktuella priser hämtas BTC och SOL i SEK från CoinGecko utan adresser eller saldon. För historiska jämförelser skickas tillgång och tidpunkt till kurstjänsterna. Bokförda belopp och plånboksadresser skickas inte för prisjämförelsen.</small></section>
 <section style="margin-top:16px"><div class="line"><h2>Dokumentarkiv</h2><a href="/arkiv">Visa original</a></div>
 <p>Sparade original ingår i säkerhetskopiorna. För egen lagringsplats, montera en privat skrivbar mapp till /data/arkiv i Unraid innan första uppladdningen. Behåll mappen vid uppdatering.</p></section>
+{% if file_protection=="full" %}
+<p class="ok">Filskydd aktivt · Bilder och PDF-filer behandlas med nätverksspärr och begränsad filåtkomst.</p>
+{% elif file_protection=="network" %}
+<p class="warn">Begränsat filskydd · Nätverksspärren är aktiv men servern saknar stöd för filisoleringen. Öppna bara betrodda filer.</p>
+{% else %}
+<p class="warn">Filskyddet kunde inte starta. Miniatyrer, PDF-visning och textavläsning är avstängda.</p>
+{% endif %}
 {% include "dropfolder.html" %}
 {% include 'backup_controls.html' %}
 {% if auto_error %}<p class="loss">Automatisk kopiering misslyckades. Kontrollera lagringsutrymmet, backupmappen och eventuell lösenfrasfil.</p>{% endif %}

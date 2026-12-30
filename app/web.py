@@ -2084,7 +2084,7 @@ def copies():
                 r[0] for r in db.execute("SELECT channel FROM alerts WHERE error=1")
             ]
         return render_template(
-            "copies.html",
+            "copies.html", file_protection=documents.file_guard.protection(),
             year=year, files=files, username=g.username, folder=dropfolder.view(db, DB),
             resetting=backups.RESETTING.is_set(),
             last_reset=db.execute("SELECT * FROM last_reset").fetchone(),

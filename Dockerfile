@@ -1,6 +1,6 @@
-FROM python:3.12-slim
+FROM python:3.12-slim-trixie
 ARG REVISION=local
-ARG VERSION=0.24.8
+ARG VERSION=0.24.9
 LABEL org.opencontainers.image.source="https://github.com/Jfb3rg/k4flow" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION" \
@@ -10,7 +10,7 @@ LABEL net.unraid.docker.icon="https://raw.githubusercontent.com/Jfb3rg/k4flow/ma
 WORKDIR /srv
 ENV DATA_DIR=/data PYTHONDONTWRITEBYTECODE=1
 COPY requirements.txt VERSION .
-RUN apt-get update && apt-get install -y --no-install-recommends libcairo2 fonts-liberation fonts-dejavu-core poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-swe util-linux && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends libcairo2 fonts-liberation fonts-dejavu-core poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-swe util-linux libseccomp2 && rm -rf /var/lib/apt/lists/*
 RUN python -m pip install --no-cache-dir --upgrade pip==26.3.1 && python -m pip install --no-cache-dir -r requirements.txt && mkdir /data && chown 99:100 /data
 COPY app app
 ENV XDG_CACHE_HOME=/tmp/k4flow-cache

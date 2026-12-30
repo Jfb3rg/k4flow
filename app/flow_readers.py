@@ -19,7 +19,6 @@ from . import documents
 
 TZ = ZoneInfo("Europe/Stockholm")
 MAX_SIZE = 8 * 1024 * 1024
-MAX_TEXT = 400000
 MAX_PAGES = 20
 MAX_BTC = Decimal(21000000)
 MAX_FEE = Decimal(
@@ -311,33 +310,7 @@ def _pdf_text(data):
             deadline = time.monotonic() + 22
 
             def run(*cmd):
-                with tempfile.TemporaryFile(dir=tmp) as result:
-                    subprocess.run(
-                        [
-                            "prlimit",
-                            "--as=805306368",
-                            "--fsize=25165824",
-                            "--cpu=18",
-                            "--",
-                            *cmd,
-                        ],
-                        cwd=tmp,
-                        check=True,
-                        timeout=max(0.1, deadline - time.monotonic()),
-                        stdin=subprocess.DEVNULL,
-                        stdout=result,
-                        stderr=subprocess.DEVNULL,
-                        env={
-                            "PATH": "/usr/bin:/bin",
-                            "LC_ALL": "C",
-                            "HOME": tmp,
-                            "TMPDIR": tmp,
-                        },
-                    )
-                    if result.tell() > MAX_TEXT:
-                        raise ValueError("PDF-filen innehåller för mycket text.")
-                    result.seek(0)
-                    return result.read().decode("utf-8", "replace")
+                return documents._run(tmp, deadline, *cmd)
 
             count = re.search(r"^Pages:\s+(\d+)", run("pdfinfo", str(src)), re.M)
             if not count or not 1 <= int(count[1]) <= MAX_PAGES:

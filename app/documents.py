@@ -1,7 +1,6 @@
 """Local OCR only. Documents are temporary and every proposed row is reviewed."""
 import re
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -10,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from . import readers, statement
+from . import readers, statement, file_guard
 
 LIMIT = threading.BoundedSemaphore(1)
 PREVIEW_LIMIT = threading.BoundedSemaphore(1)
@@ -95,13 +94,19 @@ COUNTERPART = re.compile(r"\b(?:betal\w*|paid|pay|payment|kort|card|wallet|plån
                          r"anteckning|meddelande|powered|partner)\b", re.I)
 
 
-def _run(tmp, deadline, *cmd):
+def _run(tmp, deadline, *cmd, png=False):
     with tempfile.TemporaryFile(dir=tmp) as result:
-        subprocess.run(["prlimit", "--as=805306368", "--fsize=25165824", "--cpu=18", "--", *cmd],
+        subprocess.run(file_guard.command(tmp, *cmd),
                        cwd=tmp, check=True, timeout=max(.1, deadline-time.monotonic()),
                        stdin=subprocess.DEVNULL, stdout=result, stderr=subprocess.DEVNULL,
                        env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "OMP_THREAD_LIMIT": "1",
                             "HOME": tmp, "TMPDIR": tmp})
+        if png:
+            result.seek(0)
+            data = result.read(25165825)
+            if len(data) > 25165824 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("Ogiltig PDF-bild.")
+            return data
         if result.tell() > 400000:
             raise Unreadable("För mycket text. Dela upp underlaget.")
         result.seek(0)
@@ -119,24 +124,24 @@ class LargeThumbnail(ValueError):
 def thumbnail(data):
     if not data or len(data) > readers.MAX_BYTES:
         raise ValueError("Ogiltig bildstorlek.")
-    worker = Path(__file__).with_name("thumbnail.py").resolve()
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryFile(dir=tmp) as output:
         try:
             result = subprocess.run(
-                ["prlimit", "--as=805306368", "--cpu=8", "--fsize=1048576", "--",
-                 sys.executable, "-I", "-B", str(worker)],
-                input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                file_guard.command(tmp, thumbnail=True),
+                input=data, stdout=output, stderr=subprocess.DEVNULL,
                 timeout=12, cwd=tmp,
                 env={"PATH": "/usr/bin:/bin", "HOME": tmp, "TMPDIR": tmp,
                      "VIPS_CONCURRENCY": "1", "VIPS_BLOCK_UNTRUSTED": "1"},
             )
+            output.seek(0)
+            image = output.read(1048577)
         except subprocess.TimeoutExpired:
             raise ValueError("Bilden tog för lång tid att läsa.") from None
     if result.returncode == 3:
         raise LargeThumbnail("Bilden är för stor.")
-    if result.returncode or not result.stdout.startswith(b"\xff\xd8\xff"):
+    if result.returncode or len(image) > 1048576 or not image.startswith(b"\xff\xd8\xff"):
         raise ValueError("Kunde inte läsa bilden.")
-    return result.stdout
+    return image
 
 
 def preview_page(data, page, small=False):
@@ -159,9 +164,9 @@ def _render_page(tmp, data, page, small):
         count = re.search(r"^Pages:\s+(\d+)", info, re.M)
         if not count or not 1 <= page <= int(count[1]):
             raise ValueError("Ogiltig sida.")
-        _run(tmp, deadline, "pdftoppm", "-singlefile", "-scale-to", "240" if small else "1800", "-png",
-             "-f", str(page), "-l", str(page), str(src), "page")
-        return (Path(tmp) / "page.png").read_bytes(), int(count[1])
+        image = _run(tmp, deadline, "pdftoppm", "-singlefile", "-scale-to", "240" if small else "1800", "-png",
+             "-f", str(page), "-l", str(page), str(src), png=True)
+        return image, int(count[1])
     except subprocess.SubprocessError as exc:
         raise ValueError("PDF-filen kunde inte visas.") from exc
 

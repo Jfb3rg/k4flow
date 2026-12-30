@@ -208,3 +208,4 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 - [0.24.6 – SEK först och valfri hämtning från NBX](release-notes/0.24.6.md)
 - [0.24.7 – säkerhetsgranskning inför migrering](release-notes/0.24.7.md).
 - [0.24.8 – ersätt Pillow och ReportLab med libvips och Cairo](release-notes/0.24.8.md). Följ Debians uppdateringar av Cairo och libvips säkerhetsmeddelanden.
+- [0.24.9 – nätverksspärr och begränsad filåtkomst för dokumentverktygen](release-notes/0.24.9.md).

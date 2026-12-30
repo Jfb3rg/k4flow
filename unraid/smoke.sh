@@ -41,6 +41,9 @@ from app import documents, k4pdf
 from app.ledger import report
 import pyvips
 
+protection = documents.file_guard.protection()
+print("Filskydd", protection)
+assert protection in ("full", "network")
 assert find_spec("PIL") is None and find_spec("reportlab") is None
 thumb = documents.thumbnail(Path("app/static/ikon.png").read_bytes())
 assert pyvips.Image.jpegload_buffer(thumb).width == 240
