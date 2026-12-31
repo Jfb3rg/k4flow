@@ -50,6 +50,12 @@
 <form method="post" class="trade">
 <input type="hidden" name="token" value="{{token}}">
 <label>Typ<select name="kind">{% for k in ['Köp','Sälj','Startsaldo','Egen flytt','Avgift','Kostnadsfri insättning','Aktiveringsbelopp'] %}<option {{'selected' if request.form.kind==k}}>{{k}}</option>{% endfor %}</select></label>
+<div class="wide" data-route>
+<label>Från konto eller plånbok<input name="move_from" maxlength="40" value="{{request.form.move_from}}"></label>
+<label>Till konto eller plånbok<input name="move_to" maxlength="40" value="{{request.form.move_to}}"></label>
+<label>Flyttat antal utan avgift<input name="move_amount" inputmode="decimal" value="{{request.form.move_amount}}"></label>
+<small>Antalet visas som information. Bara avgiften minskar saldot.</small>
+</div>
 <label>Tid i Stockholm<input name="stamp" type="datetime-local" required value="{{request.form.get('stamp',now if year==current else year|string+'-01-01T12:00')}}"></label>
 <label>Antal {{asset}}<input name="units" inputmode="decimal" value="{{request.form.units}}"></label>
 <label>Belopp (0 kr för kostnadsfri insättning eller aktiveringsbelopp)<input name="original" inputmode="decimal" value="{{request.form.original}}"></label>
@@ -109,7 +115,7 @@ har samma pris och liknande antal. Kontrollera om insättningen är en egen öve
 {% set files=originals.get(r.id,[]) %}
 {% set media=[] %}
 {% for key,name in files if name.lower().endswith(('.pdf','.jpg','.jpeg','.png')) %}{% set _=media.append((key,name)) %}{% endfor %}
-<details id="affar-{{r.id}}" {{'open' if request.args.get('post')|int==r.id}}><summary><small><strong class="journal-number">#{{r.id}}</strong> {{r.stamp}}</small><b>{{r.kind}}{% if fee_lines.get(r.id,[])|selectattr('changed')|list %} <small class="warn">Granska avgift igen</small>{% endif %}{% if mark.verified %} <small class="ok">✓ Verifierad</small>{% elif mark.stale %} <small class="warn">Granska igen</small>{% endif %}{% if comparisons.get(r.id) and comparisons[r.id].warning %} <small class="warn">Kontrollera pris</small>{% endif %}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else wallet_name if wallet_name and provider=="Kedja" else provider}}<br><small>Bilder och PDF · {{media|length}}</small></span></summary>
+<details id="affar-{{r.id}}" {{'open' if request.args.get('post')|int==r.id}}><summary><small><strong class="journal-number">#{{r.id}}</strong> {{r.stamp}}</small><b>{{r.kind}}{% if fee_lines.get(r.id,[])|selectattr('changed')|list %} <small class="warn">Granska avgift igen</small>{% endif %}{% if mark.verified %} <small class="ok">✓ Verifierad</small>{% elif mark.stale %} <small class="warn">Granska igen</small>{% endif %}{% if comparisons.get(r.id) and comparisons[r.id].warning %} <small class="warn">Kontrollera pris</small>{% endif %}</b><span>{{'−' if r.kind in ['Sälj','Egen flytt','Avgift','Justering'] else '+'}}{{(r.fee if r.kind=='Egen flytt' else r.units+r.fee)|fmt}} {{asset}}</span><strong>{{'Avgift ' if r.kind=='Egen flytt'}}{{r.sek|fmt(2)}} kr</strong><span>{{'Faktiskt SEK' if r.verified else 'Omräknat' if r.currency!='SEK' else wallet_name if wallet_name and provider=="Kedja" else provider}}<br><small>Bilder och PDF · {{media|length}}</small></span></summary>
 {% if upload_notice and upload_notice.event==r.id %}<p role="status" class="ok">{{upload_notice.message}}</p>{% endif %}
 <details class="manual-attach"><summary>Lägg till underlag manuellt</summary>{{attachments(r,mark,'yes',media|length,token)}}</details>
 <div class="bar" style="margin-top:12px">
@@ -138,7 +144,7 @@ har samma pris och liknande antal. Kontrollera om insättningen är en egen öve
 {% set label=annotations.get(r.id) %}
 {% if label %}<p>{{label.wallet}} {{label.tag}} · {{label.note}}</p>{% endif %}
 <p>{% if wallet_name %}Plånbok · {{wallet_name}}<br>{% endif %}Källa · {{r.source}} · Journalpost {{r.id}} · {{r.original|fmt}} {{r.currency}}{% if r.verified %} · Faktiskt belopp i SEK används{% elif r.currency!='SEK' %} × {{r.rate|fmt}} · Riksbanken SEK{{r.currency}}PMI · {{r.observed}}{% endif %}</p>
-{% if r.fee %}{{line('Nätverksavgift',r.fee,asset)}}{% if r.legacy and not r.fee_value|float %}<p>Ingår i avyttrat antal enligt Krypto-K4.</p>{% else %}<p>Avgiftsvärde {{r.fee_value|fmt}} kr</p>{% endif %}
+{% if r.fee %}{{line('Flyttavgift' if r.kind=='Egen flytt' else 'Nätverksavgift',r.fee,asset)}}{% if r.legacy and not r.fee_value|float %}<p>Ingår i avyttrat antal enligt Krypto-K4.</p>{% else %}<p>Avgiftsvärde {{r.fee_value|fmt}} kr</p>{% endif %}
 {% for part in r.parts %}{{line(part.label ~ ' · resultat',part.displayed)}}{% endfor %}{% endif %}
 {% if r.change is not none %}{{line('Resultat',r.change)}}{% endif %}
 <p><a class="primary" style="padding:8px 14px;border-radius:9px" href="/andra?asset={{asset}}&year={{year}}&id={{r.id}}">Redigera</a> · <a href="/andra?asset={{asset}}&year={{year}}&id={{r.id}}#historik">Visa ändringar</a></p>

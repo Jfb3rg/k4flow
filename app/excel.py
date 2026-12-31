@@ -68,6 +68,7 @@ def workbook(db, selected_year=None, *, portfolio=None, sections=()):
     fee_sheet = wb.create_sheet("Avgifter")
     fee_sheet.append(["Inkomstår", "Datum", "Tillgång", "Typ", "Belopp", "Valuta", "Resultat i SEK", "Förklaring"])
     notes = {r["event"]: tuple(r)[1:] for r in db.execute("SELECT event,wallet,tag,note FROM event_notes")}
+    moves = []
     portfolios = {}
     for asset in (portfolio if portfolio is not None else ASSETS):
         sheet = wb.create_sheet(asset)
@@ -123,6 +124,10 @@ def workbook(db, selected_year=None, *, portfolio=None, sections=()):
             for group in k4_groups(d):
                 groups.append([year, asset, *group])
             for r in reversed(d["entries"]):
+                if r["kind"] == "Egen flytt":
+                    moves.append([r["stamp"], r["id"], asset, r["source"].split(" · uppskattning")[0],
+                                  notes.get(r["id"], ("", "", ""))[2], r["fee"], float(r["fee_value"]),
+                                  "Uppskattat" if "uppskattning" in r["source"] else "Angivet"])
                 for part in r["parts"]:
                     z = disposals.max_row + 1
                     disposals.append(
@@ -186,6 +191,12 @@ def workbook(db, selected_year=None, *, portfolio=None, sections=()):
         ws.append(headers)
         for entry in entries:
             ws.append(entry)
+    if moves:
+        transfers = wb.create_sheet("Egna flyttar")
+        transfers.append(["Tid Stockholm", "Journalpost", "Tillgång", "Från → till / källa",
+                          "Flyttat belopp och anteckning", "Avgift i krypto", "Avgiftsvärde SEK", "Värdering"])
+        for move in sorted(moves):
+            transfers.append(move)
     for ws in wb:
         ws.sheet_properties.pageSetUpPr.fitToPage=True
         ws.page_setup.orientation="landscape"
@@ -221,6 +232,12 @@ def workbook(db, selected_year=None, *, portfolio=None, sections=()):
             for cell in ws[col][1:]:
                 cell.alignment=Alignment(wrap_text=True,vertical="top")
                 ws.row_dimensions[cell.row].height=min(390,20*(1+len(str(cell.value))//53))
+    if moves:
+        for column in ("D","E"):
+            transfers.column_dimensions[column].width = 55
+            for cell in transfers[column][1:]:
+                cell.alignment = Alignment(wrap_text=True, vertical="top")
+                transfers.row_dimensions[cell.row].height = 80
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()

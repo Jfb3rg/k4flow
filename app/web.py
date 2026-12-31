@@ -24,7 +24,7 @@ from flask import (
     url_for,
 )
 
-from . import verification, ramp, inspection
+from . import verification, ramp, inspection, own_moves
 from . import charges, documents, manage, columns, dropfolder, tax, years, balances, reconcile, legacy, dashboard, history, review, wallets, excel, imports, prices, watch, backups, alerts
 from . import privacy, revx, revx_sync, past, exchanges, overlap, backup_crypto, declarations, syncstate, matching, diagnostics, login, edits, archive
 from .ledger import ASSETS, amount, money, report, k4_view
@@ -328,7 +328,9 @@ def bitpanda_check(db, item):
     ).fetchone():
         return None
     try:
-        return broker_api.fetch("Bitpanda")[0]
+        records, _, more = broker_api.fetch("Bitpanda")
+        g.panda_more = more
+        return records
     except broker_api.Error:
         return False
 
@@ -477,6 +479,9 @@ def insert(conn, asset, now):
         if adjusted or repeated:
             g.check_fee = True
             raise ValueError("Kontrollera att avgiften inte redan ingår i årets justering eller en tidigare avgift.")
+    route = own_moves.manual_route(f, asset, item if txid else None) if kind == "Egen flytt" else None
+    if route:
+        source = route[0] + " · " + source
     created = conn.execute(
         """INSERT INTO events
       (token,asset,stamp,kind,instant,atoms,original,currency,rate,observed,sek,verified,fee_atoms,fee_value,source)
@@ -499,6 +504,8 @@ def insert(conn, asset, now):
             source,
         ),
     )
+    if route:
+        conn.execute("INSERT INTO event_notes VALUES(?,?,?,?)", (created.lastrowid, route[1], "", route[2]))
     inspection.record(conn,"Journalpost skapad",created.lastrowid)
     if fx:
         exchanges.set_fx(conn, created.lastrowid, fx)
@@ -1701,9 +1708,37 @@ def deposit_check():
                 hits = broker_api.deposit_hits(db, row)
                 if len(hits) == 1 and not hits[0]["event"]:
                     unique.append(imports.digest(hits[0]["txid"]))
-        return {"unique": [key for key in unique if unique.count(key) == 1],
+        plans = {} if g.get("panda_more") else own_moves.offers(db, records or [])
+        cards = {}
+        for plan in plans.values():
+            html = render_template("own_move.html", plan=plan, token=session["token"])
+            for key in (plan["txid"], plan["target"]):
+                cards[imports.digest(key)] = html
+        return {"cards": cards, "unique": [key for key in unique if unique.count(key) == 1],
                 "warnings": {imports.digest(key): message for key, message in
                              broker_api.deposit_warnings(db, records or []).items()}}
+
+
+@app.post("/borskop/flytt")
+def book_own_move():
+    from . import broker_api
+    try:
+        records, _, more = broker_api.fetch("Bitpanda")
+        if more:
+            raise ValueError(own_moves.STALE)
+        with closing(connect()) as db, db:
+            backups.protect(db, DB)
+            db.execute("BEGIN IMMEDIATE")
+            event, asset, year = own_moves.apply(db, records, request.form)
+        with closing(connect()) as db:
+            session["export_error"] = not excel.refresh(db, DB)
+        session.pop("token", None)
+        session["edit_notice"] = "Egen flytt sparad. Insättningen räknas inte som ett nytt köp."
+        return redirect(url_for("index", asset=asset, year=year, post=event, _anchor=f"affar-{event}"), 303)
+    except (ValueError, broker_api.Error, sqlite3.Error, ArithmeticError, OSError) as exc:
+        error = str(exc) if isinstance(exc, (ValueError, broker_api.Error)) else own_moves.STALE
+        return render_template("broker_purchases.html", year=selected_year(), services=broker_api.configured(),
+                               service="Bitpanda", error=error, token=session["token"]), 409
 
 
 @app.route("/borskop", methods=["GET", "POST"])
@@ -1711,6 +1746,7 @@ def broker_purchases():
     from . import broker_api
     year = selected_year()
     service = request.form.get("service", "")
+    plans = {}
     rows, skipped, more, error = [], 0, False, ""
     key = None
     if request.method == "POST":
@@ -1751,6 +1787,8 @@ def broker_purchases():
                            (session.pop("broker_preview", None),))
                 if records:
                     rows = broker_api.preview(db, records)
+                    if service == "Bitpanda" and not more:
+                        plans = own_moves.offers(db, records)
                     key = secrets.token_hex(24)
                     db.execute("INSERT INTO previews(id,payload) VALUES (?,?)",
                                (key, json.dumps([records, imports.digest(rows)])))
@@ -1760,7 +1798,7 @@ def broker_purchases():
         except (ValueError, sqlite3.Error, ArithmeticError, OSError):
             error = "Kunde inte kontrollera köpen. Kontrollera journalen och backupmappen."
     return render_template("broker_purchases.html", year=year, services=broker_api.configured(),
-                           service=service, rows=rows, skipped=skipped, more=more, error=error,
+                           service=service, rows=rows, skipped=skipped, more=more, error=error, plans=plans,
                            key=key, token=session.setdefault("token", secrets.token_hex(24)))
 
 

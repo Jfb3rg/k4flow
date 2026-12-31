@@ -129,6 +129,10 @@ Kontrollera att båda kontona är dina innan du väljer överföring.</p>
 {% if moving and g.separate %}{% include 'separate.html' %}{% endif %}
 {% if i.fee %}
 <input type="hidden" name="kind" value="Egen flytt"><input type="hidden" name="currency" value="SEK">
+{% if i.kind=='out' %}
+<label>Från plånbok<input name="move_from" maxlength="40" value="{{request.form.move_from if moving else i.wallet_name}}"></label>
+<label>Till egen plånbok<input name="move_to" maxlength="40" value="{{request.form.move_to if moving else ''}}"></label>
+{% endif %}
 <p class="wide">Enbart avgiften på {{i.fee_units|fmt}} {{asset}} registreras som separat avyttring. Inget avdrag för själva flytten.</p>
 <label>Avgiftens värde i SEK<input name="fee_value" required inputmode="decimal" value="{{request.form.fee_value if moving else i.proposal.fee|fmt|replace(' ','') if i.proposal else ''}}"></label>
 {% if moving and g.check_fee %}<label><input type="checkbox" required name="distinct_fee" value="1"> Jag har kontrollerat att avgiften inte redan är bokförd.</label>{% endif %}

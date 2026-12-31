@@ -243,6 +243,7 @@ def build(db, year, portfolio):
     history = []
     state = readiness.build(db,year,portfolio,checks,docs,history=history)
     prior = prior_tasks(db, year, portfolio, checks, docs, files, history)
+    notes = dict(db.execute("SELECT event,note FROM event_notes"))
     fee_map = defaultdict(dict)
     for line in charges.annual(db,portfolio,checks=checks)["lines"]:
         if "event" in line:
@@ -282,7 +283,7 @@ def build(db, year, portfolio):
                 fee_map[event].setdefault(coin,Decimal(entry["fee"]))
             comparisons = differences(entry, attached, fee_map[event])
             issues = list(state["items"].get(event,[]))
-            cards.append(dict(row=entry, timeline=timeline, files=attached, verified=checks[event]["verified"],
+            cards.append(dict(row=entry, note=notes.get(event), timeline=timeline, files=attached, verified=checks[event]["verified"],
                               issues=issues, comparisons=comparisons, suggestions=[]))
     cards.sort(key=lambda c:(c["row"]["stamp"],c["row"]["id"]),reverse=True)
     index = {c["row"]["id"]:c for c in cards}

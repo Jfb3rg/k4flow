@@ -69,9 +69,10 @@
 <p class="intro">Öppna en post för att ladda upp bilder eller PDF, följa betalningen och jämföra avgifter. Tider och belopp på bilderna kan vara felavlästa.</p>
 {% for c in cards %}{% set r=c.row %}{% set target='/?year='~year~'&asset='~r.asset~'&post='~r.id~'#affar-'~r.id %}
 <details class="case" id="post-{{r.id}}" data-gallery data-review="{{1 if c.attention else 0}}">
-<summary><span><small>{{r.stamp[:10]}} · #{{r.id}}</small><b>{{r.kind}} · {{r.asset}}</b>{% if c.reasons %}<small>{{c.reasons|join(' · ')}}</small>{% endif %}</span>
-<span>{{r.sek|fmt(2)}} kr<small class="{{'warn' if c.attention else 'ok'}}">{{'Granska' if c.attention else 'Verifierad' if c.verified else 'Visa'}}</small></span></summary>
-<div class="line"><span>{{r.units|fmt}} {{r.asset}} · {{c.files|length}} underlag</span><a href="{{target}}">Öppna journalpost</a></div>
+<summary><span><small>{{r.stamp[:10]}} · #{{r.id}}</small><b>{{r.kind}} · {{r.asset}}</b>{% if r.kind=='Egen flytt' %}<small>{{r.source.split(' · ')[0]}}</small>{% endif %}{% if c.reasons %}<small>{{c.reasons|join(' · ')}}</small>{% endif %}</span>
+<span>{{'Avgift ' if r.kind=='Egen flytt'}}{{r.sek|fmt(2)}} kr<small class="{{'warn' if c.attention else 'ok'}}">{{'Granska' if c.attention else 'Verifierad' if c.verified else 'Visa'}}</small></span></summary>
+{% if r.kind=='Egen flytt' and c.note %}<p>{{c.note}}</p>{% endif %}
+<div class="line"><span>{% if r.kind=='Egen flytt' %}Flyttavgift {{r.fee|fmt}}{% else %}{{r.units|fmt}}{% endif %} {{r.asset}} · {{c.files|length}} underlag</span><a href="{{target}}">Öppna journalpost</a></div>
 {% if upload_notice and upload_notice.event==r.id %}<p role="status" class="ok">{{upload_notice.message}}</p>{% endif %}
 <details class="manual-attach"><summary>Lägg till underlag manuellt</summary>{{attachments(r,checks[r.id],'review',c.files|selectattr('preview')|list|length,token)}}</details>
 {% for issue in c.issues %}<article class="advice {{issue.level}}"><b>{{issue.title}}</b><p>{{issue.detail}}</p><a href="{{issue.href}}">{{issue.action}}</a></article>{% endfor %}

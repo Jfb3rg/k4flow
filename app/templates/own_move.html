@@ -1,0 +1,17 @@
+{% set trade=plan.row %}
+<article class="own-plan">
+<h3>Bitpanda → {{plan.wallet}}</h3>
+<p>{{trade.when}} · {{'Redan bokfört köp #' ~ plan.purchase if plan.purchase else 'Köp'}} · {{trade.original|fmt}} kr · {{trade.units|fmt}} {{trade.asset}}
+{% if trade.fiat_charge %}<br>Handelsavgift {{trade.fiat_charge|fmt}} kr ingår i priset.{% endif %}</p>
+<p>{{plan.sent}} · Uttagsavgift {{trade.withdrawal_fee|fmt}} {{trade.asset}}<br>
+{{plan.received}} · Mottaget i {{plan.wallet}} <b>{{trade.sent_units|fmt}} {{trade.asset}}</b></p>
+<p>Insättningen blir en egen överföring. Bara avgiften minskar det totala saldot. K4Flow beräknar ett separat resultat för den krypto som betalade avgiften.</p>
+<form method="post" action="/borskop/flytt">
+<input type="hidden" name="token" value="{{token}}">
+<input type="hidden" name="move" value="{{plan.signature}}">
+<label>Uttagsavgiftens värde i kronor<input name="fee_value" required inputmode="decimal" value="{{plan.quote|fmt if plan.quote else ''}}"></label>
+{% if plan.quote %}<small class="wide">Uppskattning · {{plan.quote_source}}. Kontrollera värdet.</small>{% endif %}
+<label class="wide"><input style="width:auto" type="checkbox" name="own" value="yes" required> Båda kontona är mina och beloppen stämmer.</label>
+<button class="primary">{{'Spara flytt och avgift' if plan.purchase else 'Spara köp, flytt och avgift'}}</button>
+</form>
+</article>

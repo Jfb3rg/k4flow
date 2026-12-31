@@ -13,6 +13,11 @@ for (const form of document.querySelectorAll('form.trade')) {
       fields.cash_charge.closest('details').hidden = !trade
       fields.cash_charge.disabled = !trade
     }
+    const route = form.querySelector('[data-route]')
+    if (route) {
+      route.hidden = kind !== 'Egen flytt'
+      for (const field of route.querySelectorAll('input')) field.disabled = route.hidden
+    }
     if (fields.stamp) {
       for (const field of [fields.original, fields.units]) {
         field.closest('label').hidden = field.disabled = feeOnly
@@ -95,6 +100,21 @@ for (const box of document.querySelectorAll('[data-panda]')) {
         method: 'POST', body: new URLSearchParams({token, txid, asset})
       }).then(response => response.json())
       const result = await pandaCheck
+      const card = result.cards?.[panel.id.slice(5)]
+      if (card && !panel.querySelector('[data-classify]').value) {
+        box.innerHTML = card
+        const classification = panel.querySelector('.classification')
+        classification.hidden = true
+        const separate = document.createElement('button')
+        separate.type = 'button'
+        separate.textContent = 'Hantera separat'
+        separate.onclick = () => {
+          classification.hidden = false
+          box.hidden = true
+        }
+        box.append(separate)
+        return
+      }
       const warning = result.warnings?.[panel.id.slice(5)]
       message.textContent = warning || result.error || ''
       box.querySelector('form').hidden = !warning

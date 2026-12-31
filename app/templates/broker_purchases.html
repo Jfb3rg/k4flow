@@ -55,19 +55,22 @@ main form{margin-top:14px}
 {% for r in rows %}
 <section><div class="line"><b>{{r.when}} · Köp {{r.units|fmt}} {{r.asset}}</b><div>{{fx.amount(r.original,r.currency,r.when[:10])}}</div></div>
 {% if r.fiat_charge %}<small>Rapporterad avgift · {{r.fiat_charge|fmt}} {{r.currency}}</small>{% endif %}
-{% if r.withdrawal %}
+{% set plan=plans.get(r.ref) %}
+{% if plan %}{% include 'own_move.html' %}
+{% elif r.withdrawal %}
 <p><b>Möjligt uttag efter köpet</b> · {{r.sent_units|fmt}} {{r.asset}} skickat och {{r.withdrawal_fee|fmt}} {{r.asset}} i uttagsavgift. Avgiften bokförs inte med köpet.</p>
 {% if r.booked_warning %}<p class="warn">{{r.booked_warning}} <a href="/?asset={{r.asset}}&scope=all#affar-{{r.booked_event}}">Visa journalpost #{{r.booked_event}}</a></p>{% endif %}
 {% if r.incoming_match %}<p>En insättning i <a href="/?asset={{r.asset}}&year={{r.when[:4]}}#watch">inkorgen</a> har samma antal som uttaget. Om det är din egen plånbok, välj ”Överföring från egen plånbok” för insättningen så att köpet bara räknas en gång.</p>{% endif %}
 {% endif %}
 <small>Referens · {{r.ref}}</small>
+{% if plan %}<details><summary>Hantera separat</summary>{% endif %}
 {% if r.status=='Ny' %}
 <form method="post" action="?year={{year}}#result">
 <input type="hidden" name="token" value="{{token}}"><input type="hidden" name="service" value="{{service}}">
 <input type="hidden" name="apply" value="{{key}}">
 <button name="row" value="{{loop.index0}}">Lägg i inkorgen</button></form>
 {% else %}<b class="{{'ok' if r.status=='Redan inläst' else 'warn'}}">{{r.status}}</b>
-<a href="/?asset={{r.asset}}&year={{r.when[:4]}}#watch">Öppna inkorgen</a>{% endif %}</section>
+<a href="/?asset={{r.asset}}&year={{r.when[:4]}}#watch">Öppna inkorgen</a>{% endif %}{% if plan %}</details>{% endif %}</section>
 {% else %}<p>Inga köp kunde visas. Kontrollera att köpet är slutfört och att det gäller BTC eller SOL mot SEK, EUR, USD, NOK eller DKK.</p>{% endfor %}
 {% endif %}
 </div></main></body></html>
