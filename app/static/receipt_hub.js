@@ -84,7 +84,7 @@
       } finally { progress.value++; }
     }
     if (linked && deliveries.length) {
-      status.textContent = 'Jämför leveransbilder med slutkvitton';
+      status.textContent = 'Jämför kompletterande bilder med slutkvitton';
       for (const {digest, name} of deliveries) {
         try {
           const data = await post('/arkiv/tolka', new URLSearchParams({digest, analyze:'1', central:'1'}));

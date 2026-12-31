@@ -1745,6 +1745,15 @@ def classify_original():
                 if not persist:
                     raise
                 provider, rows = observation["provider"], []
+            support = None
+            if central:
+                from . import ramp_support
+                shot = ramp_support.capture(name)
+                if shot and observation["status"] not in ("Slutförd", "Avvisad"):
+                    retry_delivery = True
+                    with closing(connect()) as reader:
+                        reader.execute("BEGIN")
+                        support = ramp_support.prepare(reader,key,shot,text,observation)
             if persist and observation["provider"] != "Okänd":
                 provider = observation["provider"]
             with closing(connect()) as db, db:
@@ -1766,11 +1775,13 @@ def classify_original():
                 if persist:
                     if central and not existing and candidates:
                         from .receipt_queue import ramp_delivery
-                        retry_delivery = ramp_delivery(db,key,text,observation,candidates)
+                        retry_delivery = ramp_delivery(db,key,text,observation,candidates) or retry_delivery
                     inspection.save(db,key,observation,candidates)
                     if central and not existing and candidates:
                         from .receipt_queue import auto_link
                         automatic = auto_link(db,key,candidates)
+                    if support and not existing and not automatic:
+                        automatic = ramp_support.link(db,key,shot,support,candidates)
             if observation and observation.get("unreadable"):
                 return {"error":"Kontrollera originalet manuellt."},400
             dates = [r["stamp"][:4] for r in rows if r["stamp"]]

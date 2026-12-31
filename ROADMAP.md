@@ -210,3 +210,4 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 - [0.24.8 – ersätt Pillow och ReportLab med libvips och Cairo](release-notes/0.24.8.md). Följ Debians uppdateringar av Cairo och libvips säkerhetsmeddelanden.
 - [0.24.9 – nätverksspärr och begränsad filåtkomst för dokumentverktygen](release-notes/0.24.9.md).
 - [0.24.10 – senaste uppladdningar och Ramps leveransbilder](release-notes/0.24.10.md).
+- [0.24.11 – matcha kompletterande bilder med Ramps slutkvitto](release-notes/0.24.11.md).

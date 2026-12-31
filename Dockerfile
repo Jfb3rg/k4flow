@@ -1,6 +1,6 @@
 FROM python:3.12-slim-trixie
 ARG REVISION=local
-ARG VERSION=0.24.10
+ARG VERSION=0.24.11
 LABEL org.opencontainers.image.source="https://github.com/Jfb3rg/k4flow" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION" \
