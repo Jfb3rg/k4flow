@@ -89,7 +89,7 @@
 {% if i.imported and i.imported.source.startswith('Revolut') %}<p class="warn">Kontrollera avgiften i Revolut. Den läggs inte till automatiskt.</p>{% endif %}
 {% if i.imported and i.imported.source=='NBX' and not i.event %}<p class="warn">NBX · Kontrollera mottaget antal och eventuell separat avgift mot kvittot innan du bokför. Beloppet bygger på avslutspriset.</p>{% endif %}
 {% if i.imported %}<p>Underlag · {{i.imported.source}} · {{i.imported.original or 'Belopp saknas'}} {{i.imported.currency}}</p>{% endif %}
-{% if i.proposal and i.booked_sek is none and not (i.imported and i.imported.original) %}<p {{'data-action=trade' if i.kind in ('in','out') and not i.ignored and not i.stale}}>Uppskattat marknadsvärde {{i.proposal.total|fmt}} kr · {{i.proposal.source}}</p>{% endif %}
+{% if i.proposal and i.booked_sek is none and not (i.imported and i.imported.original) %}<p {{'data-action=trade' if i.kind in ('in','out') and not i.ignored and not i.stale}}>Uppskattat marknadsvärde {{i.proposal.total|fmt}} kr · {{i.proposal.source}}<br><small>1 {{asset}} ≈ {{i.proposal.price|fmt(2)}} kr{% if i.fee %} · Avgift ≈ {{i.proposal.fee|fmt(2)}} kr{% endif %}. Sparade belopp följer inte dagens kurs.</small></p>{% endif %}
 {% if i.conflict %}<p class="warn">Belopp, tid eller typ har ändrats. Kontrollera journalpost #{{i.event}}. Ny bokföring är spärrad tills den gamla posten har ångrats.</p>
 {% elif i.lost %}<p class="loss">Noden kan inte längre bekräfta transaktionen. Kontrollera journalen. Inga affärer har tagits bort.</p>
 {% elif i.stale %}<p>Tidigare adressurval. Kontrollera journalen om du har ändrat vilka adresser du följer.</p>

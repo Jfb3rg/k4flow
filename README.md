@@ -6,9 +6,13 @@ Svensk kryptojournal för BTC och SOL. Testversionen har manuell registrering, �
 
 [Utvecklingsplan](ROADMAP.md) · [Öppna kravspecifikationen](docs/Kravspecifikation.md) · [Skärmbild med exempeldata](docs/journal.png)
 
-[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.24.15](https://github.com/Jfb3rg/k4flow/releases/tag/v0.24.15)
+[Installera på Unraid](unraid/README.md) · [Hämta testversion 0.24.16](https://github.com/Jfb3rg/k4flow/releases/tag/v0.24.16)
 
 [Se temagalleriet](docs/teman/) · [Uppdatera och välj backupmapp](unraid/README.md)
+
+## Nytt i 0.24.16
+
+[Historiska minutpriser och sparade belopp i SEK](release-notes/0.24.16.md).
 
 ## Nytt i 0.24.15
 
@@ -351,7 +355,7 @@ Sökningen går igenom mottagning och växel till 20 oanvända adresser i följd
 
 ## Prisförslag och avgifter
 
-Synken hämtar historiska förslag för öppna rader. Binance ger senast avslutade minut i EUR. Riksbankens dagskurs omvandlar till SEK. Reservkällan är CoinGeckos dagsvärde i SEK för UTC-datumet. Tillgång och tid skickas för prisfrågor. Sätt `MARKET_PRICES=0` för att avstå. Förslagen sparas per minut och visas separat. Källorna kan sakna historik. Faktiskt debiterat eller mottaget belopp har företräde. Förslag påverkar inte resultatet förrän de bekräftas.
+Synken hämtar historiska förslag för öppna rader. Binance ger senast avslutade minut i EUR. För prisförslag används den senast publicerade EUR-kursen hos Riksbanken på eller före Stockholmsdatumet, högst sju dagar gammal. Det påverkar inte valutaväxling för köp. Reservkällan är CoinGeckos dagsvärde i SEK för UTC-datumet. Tillgång och tid skickas för prisfrågor. Sätt `MARKET_PRICES=0` för att avstå. Förslagen sparas per minut och visas separat. Källorna kan sakna historik. Faktiskt debiterat eller mottaget belopp har företräde. Förslag påverkar inte resultatet förrän de bekräftas.
 
 Beräkningsantaganden i utkastet för nätverksavgift i samma kryptovaluta:
 

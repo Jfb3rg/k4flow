@@ -5,7 +5,18 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from . import broker_api, edits, imports, inspection, ledger, prices, wallets, watch
+from . import (
+    backups,
+    broker_api,
+    dashboard,
+    edits,
+    imports,
+    inspection,
+    ledger,
+    prices,
+    wallets,
+    watch,
+)
 
 TZ = ZoneInfo("Europe/Stockholm")
 STALE = "Flytten har ändrats eller är redan hanterad. Hämta på nytt."
@@ -27,6 +38,30 @@ def fee_quote(db, asset, hint):
         return "", ""
     value = prices.valid(quote[0]) * Decimal(hint["fee"]).scaleb(-ledger.ASSETS[asset])
     return str(value.quantize(Decimal("0.0000000001"))), quote[1]
+
+
+def preview_offers(db, records, txid=None):
+    """Look up one matching withdrawal before taking the write lock. Never fetch at confirmation."""
+    plans = offers(db, records)
+    if not dashboard.enabled() or db.in_transaction:
+        return plans
+    for plan in plans.values():
+        if txid and txid not in (plan["txid"], plan["target"]):
+            continue
+        row = plan["row"]
+        job = (row["asset"], row["withdrawal"]["stamp"] // 60)
+        if db.execute("""SELECT 1 FROM quotes WHERE asset=? AND minute=?
+                          UNION ALL SELECT 1 FROM price_retry WHERE asset=? AND minute=? AND retry>unixepoch()""",
+                      (*job, *job)).fetchone():
+            continue
+        if not backups.WORKER.acquire(False):
+            return plans
+        try:
+            prices.fill(db, [job])
+        finally:
+            backups.WORKER.release()
+        return offers(db, records)
+    return plans
 
 
 def offers(db, records):

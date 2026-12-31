@@ -1,7 +1,7 @@
 import json
 import time
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from http.client import IncompleteRead
 from io import BytesIO
@@ -24,7 +24,7 @@ class PriceBook(TestCase):
         return db
 
     def event(self, db, moment=NOON, asset="BTC", kind="Köp", atoms=10000000, sek="60000", **extra):
-        utc = datetime.fromtimestamp(moment, timezone.utc)
+        utc = datetime.fromtimestamp(moment, UTC)
         row = dict(asset=asset, kind=kind, atoms=atoms, sek=sek, instant=utc.isoformat(),
                    stamp=utc.astimezone(web.TZ).strftime("%Y-%m-%d %H:%M"))
         row.update(extra)
@@ -208,3 +208,34 @@ class PriceBook(TestCase):
             self.cache(db)
             db.execute("PRAGMA query_only=1")
             self.assertEqual([r["status"] for r in prices.comparisons(db, "BTC", 2024).values()], ["ok"])
+
+    def test_latest_available_eur_preserves_minute_not_future(self):
+        day = datetime.fromtimestamp(NOON, UTC).date()
+        start = (NOON // 60 - 1) * 60000
+        candle = json.dumps([[start, 0, 0, 0, "60000", 0, start + 59999]]).encode()
+        with (patch("app.prices.urlopen", return_value=BytesIO(candle)) as get,
+              patch("app.prices.quote", side_effect=ValueError()),
+              patch("app.prices.observations", return_value={
+                  day.replace(day=6): Decimal("11.2"), day.replace(day=8): Decimal(20)
+              })):
+            price, source = prices.market("BTC", NOON // 60)
+            self.assertEqual(price, 672000)
+            self.assertIn("Riksbanken 2024-06-06", source)
+            self.assertIn("09:59 UTC", source)
+            get.assert_called_once()
+
+    def test_too_old_or_future_fx_not_used(self):
+        day = datetime.fromtimestamp(NOON, UTC).date()
+        with (patch("app.prices.quote", side_effect=ValueError()),
+              patch("app.prices.observations", return_value={
+                  day.replace(month=5): Decimal(11), day.replace(day=8): Decimal(20)
+              }), self.assertRaises(ValueError)):
+            prices.reference_fx(day)
+
+    def test_transfer_price_is_for_fee_and_never_replaces_booked_value(self):
+        db = self.open()
+        event = self.event(db, kind="Egen flytt", atoms=0, fee_atoms=1000, sek="5.10", fee_value="5.10")
+        self.assertEqual(self.fill(db), [("BTC", NOON // 60)])
+        self.assertEqual(self.fill(db), [])
+        self.assertEqual(prices.comparisons(db, "BTC", 2024)[event]["total"], 6)
+        self.assertEqual(tuple(db.execute("SELECT sek,fee_value FROM events").fetchone()), ("5.10", "5.10"))

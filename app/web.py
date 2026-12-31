@@ -1708,7 +1708,9 @@ def deposit_check():
                 hits = broker_api.deposit_hits(db, row)
                 if len(hits) == 1 and not hits[0]["event"]:
                     unique.append(imports.digest(hits[0]["txid"]))
-        plans = {} if g.get("panda_more") else own_moves.offers(db, records or [])
+        plans = {}
+        if item and records and not g.get("panda_more"):
+            plans = own_moves.preview_offers(db, records, item["txid"])
         cards = {}
         for plan in plans.values():
             html = render_template("own_move.html", plan=plan, token=session["token"])
@@ -1777,6 +1779,9 @@ def broker_purchases():
             if service == "NBX" and request.form.get("nbx_ack") != "1":
                 raise broker_api.Error("Bekräfta först att NBX-nyckeln har handelsbehörighet.")
             records, skipped, more = broker_api.fetch(service)
+            if service == "Bitpanda" and records and not more:
+                with closing(connect()) as preview_db:
+                    own_moves.preview_offers(preview_db, records)
             if not backups.MUTATION.acquire(False):
                 abort(409)
             g.writing = True

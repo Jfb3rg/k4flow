@@ -134,8 +134,13 @@ har samma pris och liknande antal. Kontrollera om insättningen är en egen öve
 {% if files|length > 1 %}<a class="bundle" href="/underlag/{{asset}}/{{year}}/{{r.id}}.zip">↓ Ladda ner alla för posten (ZIP)</a>{% endif %}
 <a href="/arkiv?event={{r.id}}">{{'Hantera original' if originals.get(r.id) else 'Koppla original'}}</a></div>
 {% set comparison=comparisons.get(r.id) %}
+{% if comparison %}
+<p><b>{{'Sparad avgift' if r.kind in ('Egen flytt','Avgift') else 'Sparat belopp'}} · {{r.sek|fmt(2)}} kr</b> · {{r.stamp}} (Stockholm)<br>
+<small>Beloppet ändras inte när plånbokens kurs ändras.{% if 'uppskattning' in r.source %} Posten innehåller en uppskattning.{% endif %}</small></p>
+{% endif %}
 {% if comparison and comparison.status=='ok' %}
-<p class="{{'warn' if comparison.warning}}">Marknadsvärde {{comparison.total|fmt(2)}} kr · Avvikelse {{'+' if comparison.percent>0}}{{comparison.percent|fmt(2)}} %<br><small>{{comparison.source}}</small></p>
+<p class="{{'warn' if comparison.warning}}">Marknadsvärde {{comparison.total|fmt(2)}} kr{% if r.kind in ('Egen flytt','Avgift') %} för avgiften{% endif %} · Avvikelse {{'+' if comparison.percent>0}}{{comparison.percent|fmt(2)}} %<br>
+<small>Jämförelsekurs · 1 {{asset}} ≈ {{comparison.price|fmt(2)}} kr · {{comparison.source}}{% if comparison.fetched %}<br>Hämtad {{comparison.fetched|price_time}} (Stockholm){% endif %}</small></p>
 {% endif %}
 {% if paired.get(r.id) %}<p><a href="/byten?year={{year}}">Kryptobyte · kopplad till journalpost {{paired[r.id]}}</a></p>{% endif %}
 {% if fx_labels.get(r.id) %}<p>{{fx_labels[r.id]}}</p>{% elif r.kind=='Sälj' and r.currency!='SEK' %}<p class="warn">Kontrollera 30-dagarsregeln under Redigera.</p>{% endif %}

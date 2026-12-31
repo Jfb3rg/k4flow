@@ -144,3 +144,18 @@ class Move(TestCase):
                 "A → B",
                 next(e["source"] for e in d["entries"] if e["kind"] == "Egen flytt"),
             )
+
+    @patch.dict("os.environ", MARKET_PRICES="1")
+    def test_fetch_and_freeze_withdrawal_minute(self):
+        from decimal import Decimal
+        records = self.setup_move()
+        with closing(web.connect()) as db, patch("app.prices.market", return_value=(Decimal(610000), "Minut")) as get:
+            with db:
+                db.execute("DELETE FROM quotes")
+            with patch.dict("os.environ", MARKET_PRICES="0"):
+                self.assertFalse(next(iter(own_moves.preview_offers(db, records).values()))["quote"])
+                get.assert_not_called()
+            (offer,) = own_moves.preview_offers(db, records, self.txid).values()
+            self.assertEqual(Decimal(offer["quote"]), Decimal("6.10"))
+            self.assertEqual(own_moves.preview_offers(db, records)[records[0]["ref"]], offer)
+            get.assert_called_once_with("BTC", records[0]["withdrawal"]["stamp"] // 60)

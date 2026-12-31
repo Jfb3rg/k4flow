@@ -1,15 +1,15 @@
 """Historical suggestions only. Do not send wallet, quantity or transaction IDs."""
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, localcontext
 from http.client import HTTPException
-from .network import urlopen, read_json
 from zoneinfo import ZoneInfo
 
 from .backups import RESETTING
 from .ledger import ASSETS, money
-from .rates import quote
+from .network import read_json, urlopen
+from .rates import observations, quote
 
 BATCH = 50  # price lookups per round
 RESERVED = 10  # of these for the journal, even when the inbox alone fills the round
@@ -33,6 +33,16 @@ def valid(price):
     return price
 
 
+def reference_fx(day):
+    """Indicative crypto prices only. Never change settlement FX for a trade."""
+    try:
+        return quote("EUR", day)
+    except ValueError:
+        data = observations("EUR", day.year)
+        observed = max(d for d in data if day - timedelta(days=7) <= d <= day)
+        return data[observed], observed
+
+
 def market(asset, minute):
     if asset not in ASSETS:
         raise ValueError()
@@ -47,12 +57,12 @@ def market(asset, minute):
         if row[0] != start or not start <= row[6] < minute * 60000:
             raise ValueError()
         eur = Decimal(row[4])
-        fx, day = quote("EUR", local_day)
+        fx, day = reference_fx(local_day)
         if not eur.is_finite() or eur <= 0:
             raise ValueError()
         return (
             valid(eur * fx),
-            f"Binance · {utc:%Y-%m-%d %H:%M} UTC · {eur} EUR × Riksbanken {day} ({fx})",
+            f"Binance · minut {(utc - timedelta(minutes=1)):%Y-%m-%d %H:%M} UTC · {eur} EUR × Riksbanken {day} ({fx})",
         )
     except FAILURES:
         coin = {"BTC": "bitcoin", "SOL": "solana"}[asset]
@@ -76,15 +86,16 @@ def pending(db):
     # Month-only rows (YYYY-MM) have no trade time to look up.
     journal = [tuple(row) for row in db.execute(f"""SELECT asset,minute FROM (
         SELECT DISTINCT asset, unixepoch(instant)/60 AS minute FROM events
-        WHERE NOT cancelled AND kind IN ('Köp','Sälj') AND length(stamp)>7
+        WHERE NOT cancelled AND (kind IN ('Köp','Sälj') OR (kind IN ('Egen flytt','Avgift') AND fee_atoms>0)) AND length(stamp)>7
         AND asset IN ({",".join("?" * len(ASSETS))})
         AND unixepoch(instant) BETWEEN ? AND unixepoch()) {due}""", (*ASSETS, FIRST, BATCH))]
     jobs = inbox[:BATCH - min(RESERVED, len(journal))]
     return jobs + [job for job in journal if job not in jobs][:BATCH - len(jobs)]
 
 
-def fill(db):
-    jobs = pending(db)
+def fill(db, jobs=None):
+    if jobs is None:
+        jobs = pending(db)
     for asset, minute in jobs:
         if RESETTING.is_set():
             return
@@ -129,6 +140,8 @@ def traded(row):
     precision = legacy.get("precision") or {}
     scale = -ASSETS[row["asset"]]
     units = Decimal(precision["atoms"]) if "atoms" in precision else Decimal(row["atoms"]).scaleb(scale)
+    if row["kind"] in ("Egen flytt", "Avgift"):
+        return Decimal(row["fee_atoms"]).scaleb(scale)
     if legacy and row["kind"] == "Sälj":
         # One proceeds figure for sold units and fee, as in ledger.report.
         units += Decimal(precision["fee"]) if "fee" in precision else Decimal(row["fee_atoms"] or 0).scaleb(scale)
@@ -141,7 +154,8 @@ def comparisons(db, asset, year):
     cursor = db.execute("""SELECT e.id, e.asset, e.stamp, e.kind, e.atoms, e.fee_atoms, e.sek, e.legacy,
             q.price, q.source, q.fetched
         FROM events e LEFT JOIN quotes q ON q.asset=e.asset AND q.minute=unixepoch(e.instant)/60
-        WHERE e.asset=? AND NOT e.cancelled AND e.kind IN ('Köp','Sälj') AND substr(e.stamp,1,4)=?""",
+        WHERE e.asset=? AND NOT e.cancelled AND (e.kind IN ('Köp','Sälj')
+            OR (e.kind IN ('Egen flytt','Avgift') AND e.fee_atoms>0)) AND substr(e.stamp,1,4)=?""",
         (asset, str(year)))
     names = [column[0] for column in cursor.description]
     with localcontext() as ctx:

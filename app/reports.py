@@ -1,34 +1,35 @@
 """One local, read-only snapshot for previews and downloadable reports."""
 
 import csv
+import json
+import re
 import unicodedata
 from datetime import datetime
 from decimal import Decimal
 from io import BytesIO, StringIO
-import json
 from pathlib import Path
-import re
 from tempfile import SpooledTemporaryFile
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZIP_DEFLATED, ZipFile
+
 from werkzeug.datastructures import MultiDict
 
 from . import (
     annual_checks,
-    verification,
     archive,
     charges,
     declarations,
     diagnostics,
     excel,
+    exchanges,
     imports,
     k4pdf,
     prices,
     review,
+    verification,
     watch,
     years,
 )
-from . import exchanges
-from .ledger import ASSETS, money, report, k4_view, line_result
+from .ledger import ASSETS, k4_view, line_result, money, report
 
 LIMIT = 100 * 1024 * 1024
 MAX_FILES = 100
@@ -156,7 +157,7 @@ def sections(db, year, history, portfolio):
                 )
             if r["kind"] == "Egen flytt":
                 transfers.append((*key[:3], "Journal", r["units"] or None, r["fee"]))
-            if r["kind"] in ("Köp", "Sälj"):
+            if r["id"] in comp:
                 q = comp[r["id"]]
                 rate = Decimal(r["rate"]) if r["rate"] else None
                 desc = q.get("source") or (
@@ -166,8 +167,9 @@ def sections(db, year, history, portfolio):
                     desc += " · " + fx_labels[r["id"]]
                 if r["id"] in paired:
                     desc += f" · Kryptobyte med journalpost {paired[r['id']]}"
-                rates.append((*key[:3], r["currency"], rate, r["observed"], q.get("price"), desc))
-                if not docs.get(r["id"]):
+                rates.append((*key[:3], r["currency"], rate, r["observed"], q.get("price"), desc, r["kind"], money(Decimal(r["sek"])),
+                              local_date(q["fetched"]) if q.get("fetched") else ""))
+                if r["kind"] in ("Köp", "Sälj") and not docs.get(r["id"]):
                     missing.append((*key, r["units"], money(Decimal(r["sek"]))))
         groups = review.groups(db, coin, year)
         codes = {t: code for code, ids in groups.items() for t in ids}
@@ -275,6 +277,7 @@ def sections(db, year, history, portfolio):
                 "Kursdatum",
                 "Marknad SEK per enhet",
                 "Jämförelsekälla",
+                "Typ", "Sparat SEK", "Hämtad (Stockholm)",
             ),
             rates,
         ),

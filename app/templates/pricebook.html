@@ -13,8 +13,8 @@
 {% elif price_notice %}<p role="status">Synk begärd. Misslyckade hämtningar får ett nytt försök efter 30 minuter. Uppdatera sidan om en stund.</p>
 {% elif waiting %}<small>Saknade priser hämtas automatiskt i bakgrunden.</small>{% endif %}
 <details class="overview" {{'open' if price_notice}}>
-<summary>Visa köp, försäljningar och källor</summary>
-<p>Avvikelsen jämför bokfört belopp med marknadsvärdet för samma antal. Avgifter, växlingskurs och tidpunkt kan påverka. Jämförelsen ändrar aldrig journalen.</p>
+<summary>Visa köp, försäljningar och källor samt flyttavgifter</summary>
+<p>För egna flyttar jämförs bara avgiften. Avvikelsen jämför bokfört belopp med marknadsvärdet för samma antal. Avgifter, växlingskurs och tidpunkt kan påverka. Jämförelsen ändrar aldrig journalen.</p>
 {% for r in d.entries if r.id in comparisons %}
 {% set c=comparisons[r.id] %}
 <div style="padding:14px 0;border-top:1px solid var(--edge)">

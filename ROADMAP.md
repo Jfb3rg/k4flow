@@ -218,3 +218,5 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 - 0.24.14 · Automatisk kontroll av egna överföringar från Bitpanda och varning vid dubbelköp.
 
 - 0.24.15 · Samlad bekräftelse för köp och egen flytt från Bitpanda. Egen flik i Excel för bokförda flyttar.
+
+- 0.24.16 · Historiska prisförslag med senast publicerad EUR-kurs och separat jämförelse för flyttavgifter.
