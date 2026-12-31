@@ -54,6 +54,7 @@
     progress.value = 0;
     let linked = 0, existing = 0, review = 0, failed = 0;
     const seen = new Set();
+    const deliveries = [];
     for (const item of items) {
       status.textContent = 'Läser ' + (progress.value + 1) + ' av ' + items.length + ' · Håll sidan öppen';
       let digest = item.key;
@@ -71,7 +72,10 @@
         const data = await post('/arkiv/tolka', new URLSearchParams({digest, analyze:'1', central:reread?'0':'1', fx_refresh:reread?'1':'0'}));
         if (data.automatic) linked++;
         else if (data.existing?.length) existing++;
-        else review++;
+        else {
+          review++;
+          if (data.retry_delivery) deliveries.push({digest, name:item.name});
+        }
       } catch (error) {
         failed++;
         const p = document.createElement('p');
@@ -79,12 +83,26 @@
         errors.append(p);
       } finally { progress.value++; }
     }
+    if (linked && deliveries.length) {
+      status.textContent = 'Jämför leveransbilder med slutkvitton';
+      for (const {digest, name} of deliveries) {
+        try {
+          const data = await post('/arkiv/tolka', new URLSearchParams({digest, analyze:'1', central:'1'}));
+          if (data.automatic) { linked++; review--; }
+          else if (data.existing?.length) { existing++; review--; }
+        } catch {
+          const p = document.createElement('p');
+          p.textContent = name + ' · Kunde inte kontrollera igen. Filen finns kvar i arkivet.';
+          errors.append(p);
+        }
+      }
+    }
     const summary = reread ? 'Valutakontroll · Lästa ' + (items.length - failed) + ' · Misslyckade ' + failed :
       'Automatiskt kopplade ' + linked + ' · Att kontrollera ' + review +
       ' · Redan kopplade eller dubbletter ' + existing + ' · Misslyckade ' + failed;
     status.textContent = summary;
     input.value = '';
-    if (failed) {
+    if (failed || errors.children.length) {
       const reload = document.createElement('button');
       reload.textContent = 'Visa uppdaterad lista';
       reload.onclick = () => location.reload();

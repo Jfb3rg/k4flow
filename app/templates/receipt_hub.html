@@ -28,6 +28,17 @@
 <button id="fx-scan" data-keys="{{legacy|join(',')}}">Läs om för valutakontroll</button></section>{% endif %}
 <div id="errors" role="alert"></div>
 {% macro description(e) %}{{e.stamp[:16]}} · {{e.kind}} {{e.asset}} · {{e.sek|fmt(2)}} kr{% if e.currency in ("EUR","USD","NOK","DKK") %} · {{e.original|fmt}} {{e.currency}}{% endif %} · #{{e.id}}{% endmacro %}
+{% if recent %}
+<section id="recent" class="docs" data-gallery><div class="line"><h2>Senast uppladdat</h2><a href="#results">Att kontrollera · {{pending|length}}</a></div>
+{% for f,saved,ids in recent %}
+<div class="upload-row">
+<a class="photo" href="/arkiv/{{f.key}}" data-preview download><img data-thumb="/arkiv/{{f.key}}/visa/1?mini=1" alt="">{{f.name}}</a>
+<div><small>Uppladdad {{saved}}</small>
+{% for id in ids %}{% set e=events[id] %}<a class="entry" href="/?year={{e.stamp[:4]}}&asset={{e.asset}}&post={{id}}#affar-{{id}}">{{description(e)}}</a>
+{% else %}<a class="entry warn" href="#receipt-{{f.key}}">Okopplad · Visa förslag</a>{% endfor %}
+{% if f.fee_sek %}<small>Avgift på bilden · {{f.fee_sek|fmt(2)}} kr</small>{% endif %}</div>
+</div>{% endfor %}</section>
+{% endif %}
 {% macro card(item,automatic=false) %}
 {% set f=item.file %}
 <article id="receipt-{{f.key}}" {% if not automatic %}data-key="{{f.key}}"{% endif %}>

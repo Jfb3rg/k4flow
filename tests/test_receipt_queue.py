@@ -130,3 +130,34 @@ class ReceiptQueue(TestCase):
                      RAMP.replace("7 jun","8 jun"), "Google Pay\n510 kr"]:
             self.assertIsNone(self.scan(text)[1]["automatic"])
         self.assertFalse(archive.linked(self.db))
+
+    def test_delivery_needs_matching_summary(self):
+        event = self.add("0.00123456", "627.28")
+        updates = """¢ Transaction completed JF
+BOUGHT 0,00123456 BTC
+for 627,28 kr
+Updates Summary
+iv) Transaction created 11:52
+iv) Payment confirmed 11:52
+iv) Crypto delivered 12:01
+Your BTC is now available in your wallet.
+Rate 1BTC = 500 000,00 kr"""
+        name = "Screenshot_20240607_120111_Ramp Network.jpg"
+        digest = self.send("/underlag", action="upload", original=(BytesIO(b"\xff\xd8\xfftest"), name)).json["digest"]
+
+        def read(text):
+            with patch("app.documents.extract", return_value=text):
+                return self.send("/arkiv/tolka", digest=digest, analyze="1", central="1").json
+
+        first = read(updates)
+        self.assertIsNone(first["automatic"])
+        self.assertTrue(first["retry_delivery"], first)
+        self.assertIn("Okopplad · Visa förslag", self.get("/underlag").text)
+        self.assertEqual(self.scan(RAMP.replace("00100000","00123456").replace("510,00","627,28"))[1]["automatic"], event)
+        for bad in (updates.replace("500 000","600 000"), updates.replace("12:01","12:03"),
+                    updates + "\nRefunded", updates.replace("627","628")):
+            self.assertIsNone(read(bad)["automatic"])
+        self.assertEqual(read(updates)["automatic"], event)
+        self.assertEqual(len(archive.linked(self.db)[event]), 2)
+        self.assertIn("Senast uppladdat", self.get("/underlag").text)
+        self.assertNotIn("Okopplad · Visa förslag", self.get("/underlag").text)

@@ -104,3 +104,48 @@ def auto_link(db, key, candidates):
         inspection.record(db, AUTO + " · " + reason, event, key)
         return event
     return None
+
+
+def ramp_delivery(db, key, text, fact, candidates):
+    """Corroborate an undated Ramp Updates screen with a linked, dated Summary."""
+    import re
+    from . import documents
+
+    if (len(candidates) != 1 or fact["stamp"] or fact["role"] != "Köp"
+            or fact["provider"] not in ("Ramp", "Okänd") or fact["asset"] != "BTC"
+            or not fact["units"] or fact.get("foreign") or fact["refs"]
+            or fact["status"] not in ("Slutförd", "Okänd")):
+        return False
+    capture = re.fullmatch(r"Screenshot_(\d{8})_(\d{2})(\d{2})[0-5]\d_Ramp Network\.(?:jpe?g|png)",
+                           archive.info(db, key)["name"], re.I)
+    if not capture:
+        return False
+    day, hour, minute = capture.groups()
+    stamp = f"{day[:4]}-{day[4:6]}-{day[6:]} {hour}:{minute}"
+    body = documents.clean(text).lower()
+    if (re.search(r"\b(?:pending|failed|rejected|refunded|declined|cancelled|reverted|processing|not|on hold)\b", body)
+            or documents.DATE.search(body) or body.count("transaction completed") != 1
+            or body.count("crypto delivered") != 1 or body.count("bought") != 1
+            or not re.search(rf"\bcrypto delivered {hour}:{minute}\b", body)
+            or "your btc is now available" not in body):
+        return False
+    totals = re.findall(r"^for (.+)$", body, re.M)
+    rates = re.findall(r"^rate 1 ?btc [≈=~] ?(.+)$", body, re.M)
+    if len(totals) != 1 or len(rates) != 1:
+        return False
+    total, rate = (documents.money(x) for x in (totals[0], rates[0]))
+    if (not total or not rate or total[1] != "SEK" or rate[1] != "SEK"
+            or min(total[0], rate[0]) <= 0 or fact["sek"] and Decimal(fact["sek"]) != total[0]):
+        return False
+    event = candidates[0]["id"]
+    files = inspection.observations(db)
+    for other in archive.linked(db).get(event, ()):
+        receipt = files[other]
+        if (receipt["provider"] == "Ramp" and receipt["role"] == "Köp"
+                and receipt["status"] == "Slutförd" and receipt["stamp"] == stamp
+                and receipt["asset"] == "BTC" and receipt["units"] == fact["units"]
+                and receipt["sek"] and Decimal(receipt["sek"]) == total[0] and receipt["fee_sek"]
+                and abs(rate[0]*Decimal(fact["units"]) + Decimal(receipt["fee_sek"]) - total[0]) <= Decimal("0.02")):
+            fact.update(provider="Ramp", status="Slutförd", stamp=stamp, sek=receipt["sek"])
+            break
+    return True  # May need a second pass after the Summary in the same batch.

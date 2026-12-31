@@ -1602,10 +1602,16 @@ def receipt_hub():
                 continue
             hits, reason, safe = queue.evaluate(key)
             pending.append(dict(file=f, reason="Kontrollera mot originalet" if safe else reason, hits=hits))
+        recent = []
+        for key, saved in db.execute("SELECT digest,saved FROM originals ORDER BY saved DESC,rowid DESC"):
+            if queue.files[key]["preview"]:
+                recent.append((queue.files[key], saved, sorted(queue.links[key])))
+                if len(recent) == 6:
+                    break
         pending.sort(key=lambda i: not i["hits"])
         return render_template("receipt_hub.html", year=year, events=events, checks=queue.checks,
                                legacy=[k for k,f in queue.files.items() if f["preview"] and f["analyzed"] and not f.get("fx_read")],
-                               grouped=grouped, pending=pending, done=done, token=session.setdefault("token",secrets.token_hex(24)))
+                               recent=recent, grouped=grouped, pending=pending, done=done, token=session.setdefault("token",secrets.token_hex(24)))
 
 
 @app.post("/underlag")
@@ -1719,6 +1725,7 @@ def classify_original():
         persist = request.form.get("analyze") == "1"
         central = persist and request.form.get("central") == "1"
         automatic = None
+        retry_delivery = False
         if name.lower().endswith(archive.IMAGE):
             from . import receipt_match
             try:
@@ -1757,6 +1764,9 @@ def classify_original():
                         candidates.append(dict(hit, sek=fmt(amount_sek, 2), snapshot=checks[event]["key"],
                                                verified=checks[event]["verified"]))
                 if persist:
+                    if central and not existing and candidates:
+                        from .receipt_queue import ramp_delivery
+                        retry_delivery = ramp_delivery(db,key,text,observation,candidates)
                     inspection.save(db,key,observation,candidates)
                     if central and not existing and candidates:
                         from .receipt_queue import auto_link
@@ -1768,7 +1778,7 @@ def classify_original():
             rows = readers.parse(data,name)
             provider = ", ".join(sorted({r["source"] for r in rows}))[:60]
             dates = [(r.get("month") or datetime.fromtimestamp(r["timestamp"],TZ).date().isoformat())[:4] for r in rows]
-        return dict(automatic=automatic, analysis={k:v for k,v in (observation or {}).items() if k!="refs"},
+        return dict(automatic=automatic, retry_delivery=retry_delivery and not automatic, analysis={k:v for k,v in (observation or {}).items() if k!="refs"},
                     matches=candidates,existing=existing,provider=provider,count=len(rows),years=sorted(set(dates)),
                     assets=sorted({r["asset"] for r in rows if r["asset"]}))
     except (ValueError,TypeError,KeyError,ArithmeticError,OverflowError,OSError,sqlite3.Error):
