@@ -72,6 +72,29 @@ class Broker(TestCase):
         self.assertEqual((len(rows),skipped,more),(1,1,True))
         self.assertEqual((rows[0]["atoms"],rows[0]["original"],rows[0]["fiat_charge"]),(200000,"100","1.5"))
 
+    def test_bitpanda_full_withdrawal(self):
+        trade = operation()
+        leg = dict(status="BOOKED_BALANCE_CHANGED", credited_at=STAMP, wallet_type="MAIN",
+                   flow="OUTGOING", asset_amount=dict(value="0.00199", asset_id="bitcoin"),
+                   fee_amount=dict(value="0.00001", asset_id="bitcoin"))
+        withdrawal = dict(operation_type="withdrawal", transactions=[leg])
+        data = [dict(data=[dict(id="bitcoin",symbol="BTC",type="cryptocoin")]), dict(data=[]),
+                dict(data=[dict(id="eur",symbol="SEK")]),dict(data=[withdrawal,trade])]
+        with patch("app.broker_api.request",side_effect=data) as get:
+            records, _, _ = api.fetch("Bitpanda")
+        self.assertNotIn("type",get.call_args_list[0].args[2])
+        self.assertEqual(records[0]["withdrawal"]["fee"],1000)
+        with closing(web.connect()) as db:
+            rows = api.preview(db, records)
+            self.assertFalse(rows[0]["incoming_match"])
+            api.confirm(db, records, 0, api.imports.digest(rows))
+            records[0].pop("withdrawal")
+            self.assertEqual(api.preview(db,records)[0]["status"],"Redan inläst")
+        for extra in ([withdrawal,withdrawal], [dict(withdrawal,transactions=[])],
+                      [dict(withdrawal,transactions=[dict(leg,status="REJECTED")])]):
+            api.withdrawal_hints(extra, {"bitcoin":"BTC"}, records)
+            self.assertNotIn("withdrawal",records[0])
+
     def test_unrelated(self):
         data=[firi(side="ask"), firi(price="0"), firi(date="2025-01-01"), firi(cost="0.5"),
               firi(market="ETHNOK"),firi(amount_currency="SOL"),firi(amount="-1"),firi(side="buy")]

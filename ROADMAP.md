@@ -212,3 +212,5 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 - [0.24.10 – senaste uppladdningar och Ramps leveransbilder](release-notes/0.24.10.md).
 - [0.24.11 – matcha kompletterande bilder med Ramps slutkvitto](release-notes/0.24.11.md).
 - [0.24.12 – matcha Exodus-betalningar och skärmfoton](release-notes/0.24.12.md).
+
+- 0.24.13 · Bitpandas tillgångstyp och förhandsvisning av möjliga uttag efter köp.

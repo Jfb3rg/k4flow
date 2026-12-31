@@ -55,6 +55,10 @@ main form{margin-top:14px}
 {% for r in rows %}
 <section><div class="line"><b>{{r.when}} · Köp {{r.units|fmt}} {{r.asset}}</b><div>{{fx.amount(r.original,r.currency,r.when[:10])}}</div></div>
 {% if r.fiat_charge %}<small>Rapporterad avgift · {{r.fiat_charge|fmt}} {{r.currency}}</small>{% endif %}
+{% if r.withdrawal %}
+<p><b>Möjligt uttag efter köpet</b> · {{r.sent_units|fmt}} {{r.asset}} skickat och {{r.withdrawal_fee|fmt}} {{r.asset}} i uttagsavgift. Avgiften bokförs inte med köpet.</p>
+{% if r.incoming_match %}<p>En insättning i <a href="/?asset={{r.asset}}&year={{r.when[:4]}}#watch">inkorgen</a> har samma antal som uttaget. Om det är din egen plånbok, välj ”Överföring från egen plånbok” för insättningen så att köpet bara räknas en gång.</p>{% endif %}
+{% endif %}
 <small>Referens · {{r.ref}}</small>
 {% if r.status=='Ny' %}
 <form method="post" action="?year={{year}}#result">

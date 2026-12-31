@@ -133,6 +133,38 @@ def bitpanda(item, assets, fiat):
                     currency, number(str(cash["value"]).removeprefix("-")), charge)
 
 
+def withdrawal_hints(items, assets, records):
+    """Show only unique full withdrawals. Never book or link by amount."""
+    candidates = []
+    for item in items:
+        try:
+            if item.get("operation_type") != "withdrawal":
+                continue
+            leg, = item["transactions"]
+            if (leg["status"] != "BOOKED_BALANCE_CHANGED" or leg["wallet_type"] != "MAIN"
+                    or leg["flow"] != "OUTGOING" or leg.get("compensates")):
+                continue
+            amount, fee = leg["asset_amount"], leg["fee_amount"]
+            coin = assets[amount["asset_id"]]
+            if fee["asset_id"] != amount["asset_id"]:
+                continue
+            sent = readers.atoms_of(number(amount["value"]), coin)
+            cost = readers.atoms_of(number(fee["value"]), coin)
+            when = datetime.fromisoformat(leg["credited_at"].replace("Z", "+00:00"))
+            if not when.tzinfo or when > datetime.now(timezone.utc) or sent <= 0 or cost < 0:
+                continue
+            stamp = int(when.timestamp())
+            matches = [r for r in records if r["asset"] == coin and r["atoms"] == sent + cost
+                       and 0 <= stamp - r["timestamp"] <= 86400]
+            if len(matches) == 1:
+                candidates.append((matches[0], dict(sent=sent, fee=cost, stamp=stamp)))
+        except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError, OverflowError):
+            continue
+    for row, hint in candidates:
+        if sum(other is row for other, _ in candidates) == 1:
+            row["withdrawal"] = hint
+
+
 def nbx_orders(deadline):
     account, key, secret, phrase = (os.getenv(var, "") for var in NBX_VARS)
     if (not all(re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", v) for v in (account, key))
@@ -197,8 +229,8 @@ def fetch(service):
         elif service == "Bitpanda":
             assets = {}
             for coin in ASSETS:
-                for asset in get("/v1/assets", symbol=coin, type="CRYPTO")["data"]:
-                    if asset["symbol"] == coin and asset["type"].upper() == "CRYPTO":
+                for asset in get("/v1/assets", symbol=coin)["data"]:
+                    if asset["symbol"] == coin and asset["type"].lower() in ("cryptocoin", "crypto"):
                         assets[asset["id"]] = coin
             fiat = {c["id"]: c["symbol"] for c in get("/v1/currencies")["data"] if c["symbol"] in CURRENCIES}
             if not assets or not fiat:
@@ -226,6 +258,8 @@ def fetch(service):
             if row["ref"] in records and records[row["ref"]] != row:
                 raise Error("Samma referens har olika uppgifter. Kontrollera historiken hos tjänsten.")
             records[row["ref"]] = row
+        if service == "Bitpanda":
+            withdrawal_hints(items, assets, records.values())
         return sorted(records.values(), key=lambda r: r["timestamp"], reverse=True), skipped, more
     except (OSError, HTTPException):
         raise Error("Kunde inte nå tjänsten. Kontrollera nätverket och försök igen.") from None
@@ -233,9 +267,24 @@ def fetch(service):
         raise Error("Oväntat API-svar. Inga köp har importerats.") from None
 
 
+def purchase_only(record):
+    # A later withdrawal must never change a purchase fingerprint.
+    return {k: v for k, v in record.items() if k != "withdrawal"}
+
+
 def preview(db, records):
-    result = imports.preview(db, records)
-    for row in result:
+    result = imports.preview(db, [purchase_only(r) for r in records])
+    for row, record in zip(result, records, strict=True):
+        if record.get("withdrawal"):
+            hint = row["withdrawal"] = record["withdrawal"]
+            row["sent_units"] = Decimal(hint["sent"]).scaleb(-ASSETS[row["asset"]])
+            row["withdrawal_fee"] = Decimal(hint["fee"]).scaleb(-ASSETS[row["asset"]])
+            row["incoming_match"] = db.execute(
+                """SELECT count(*) FROM inbox WHERE asset=? AND atoms=? AND kind='in'
+                   AND timestamp BETWEEN ? AND ? AND NOT stale AND NOT conflict
+                   AND event IS NULL AND NOT ignored""",
+                (row["asset"], hint["sent"], hint["stamp"], hint["stamp"] + 86400)
+            ).fetchone()[0] == 1
         # Never attach to a wallet transfer on quantity and time alone.
         if row["status"] == "Kopplas":
             row["status"] = "Kontrollera liknande post i inkorgen"
@@ -251,7 +300,7 @@ def confirm(db, records, index, signature):
     current = preview(db, records)
     if imports.digest(current) != signature or not 0 <= index < len(current) or current[index]["status"] != "Ny":
         raise Error("Underlaget har ändrats eller köpet finns redan. Hämta på nytt.")
-    saved, = imports.preview(db, [records[index]], True)
+    saved, = imports.preview(db, [purchase_only(records[index])], True)
     if saved["status"] != "Ny" or saved["target"] != current[index]["target"]:
         raise Error("Kontrollera liknande poster i inkorgen innan du fortsätter.")
     return saved
