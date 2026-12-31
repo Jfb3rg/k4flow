@@ -79,3 +79,36 @@ function openInboxItem() {
 }
 window.addEventListener('hashchange', openInboxItem)
 openInboxItem()
+
+// One history request per page, only after opening a recent deposit.
+let pandaCheck
+for (const box of document.querySelectorAll('[data-panda]')) {
+  const panel = box.closest('details')
+  async function checkDeposit() {
+    if (!panel.open || box.dataset.checked) return
+    box.dataset.checked = '1'
+    const message = box.querySelector('span')
+    message.textContent = 'Kontrollerar uttag från Bitpanda…'
+    try {
+      const {token, txid, panda: asset} = box.dataset
+      pandaCheck ||= fetch('/borskop/kontroll', {
+        method: 'POST', body: new URLSearchParams({token, txid, asset})
+      }).then(response => response.json())
+      const result = await pandaCheck
+      const warning = result.warnings?.[panel.id.slice(5)]
+      message.textContent = warning || result.error || ''
+      box.querySelector('form').hidden = !warning
+      if (result.unique?.includes(panel.id.slice(5)) && !txid.startsWith('fil-')) {
+        const select = panel.querySelector('[data-classify]')
+        if (!select.value) {
+          select.value = 'move'
+          select.dispatchEvent(new Event('change'))
+        }
+      }
+    } catch {
+      message.textContent = 'Kunde inte kontrollera Bitpanda.'
+    }
+  }
+  panel.addEventListener('toggle', checkDeposit)
+  checkDeposit()
+}

@@ -57,6 +57,7 @@ main form{margin-top:14px}
 {% if r.fiat_charge %}<small>Rapporterad avgift · {{r.fiat_charge|fmt}} {{r.currency}}</small>{% endif %}
 {% if r.withdrawal %}
 <p><b>Möjligt uttag efter köpet</b> · {{r.sent_units|fmt}} {{r.asset}} skickat och {{r.withdrawal_fee|fmt}} {{r.asset}} i uttagsavgift. Avgiften bokförs inte med köpet.</p>
+{% if r.booked_warning %}<p class="warn">{{r.booked_warning}} <a href="/?asset={{r.asset}}&scope=all#affar-{{r.booked_event}}">Visa journalpost #{{r.booked_event}}</a></p>{% endif %}
 {% if r.incoming_match %}<p>En insättning i <a href="/?asset={{r.asset}}&year={{r.when[:4]}}#watch">inkorgen</a> har samma antal som uttaget. Om det är din egen plånbok, välj ”Överföring från egen plånbok” för insättningen så att köpet bara räknas en gång.</p>{% endif %}
 {% endif %}
 <small>Referens · {{r.ref}}</small>

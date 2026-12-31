@@ -80,12 +80,12 @@
 <small>Separat från K4. Kontrollera typ och eventuell överlappning med startsaldo eller journal innan du bokför.</small>{% endif %}
 {% for i in inbox['items'] %}
 <details id="post-{{i.txid|postref}}" {% if request.form.txid==i.txid %}open{% endif %}>
-<summary><small>{{i.time}}{% if i.event %} · #{{i.event}}{% endif %}</small><b>{{i.label}}{% if i.own %}{{' · avgift ' ~ (i.booked_sek|fmt) ~ ' kr' if i.booked_sek is not none}}{% elif i.booked_sek is not none %} · {{i.booked_sek|fmt}} kr{% elif i.imported and i.imported.original %} · {{fx.amount(i.imported.original,i.imported.currency,i.time[:10])}}{% elif i.matches|length==1 %} · Förslag {{i.matches[0].sek|fmt}} kr{% elif i.suggestions|length==1 %} · Förslag {{fx.amount(i.suggestions[0].original,i.suggestions[0].currency,i.time[:10])}}{% endif %}</b><span>{{i.atoms_units|fmt}} {{asset}}</span>
+<summary><small>{{i.time}}{% if i.wallet_name %} · {{i.wallet_name}}{% endif %}{% if i.event %} · #{{i.event}}{% endif %}</small><b>{{i.label}}{% if i.own %}{{' · avgift ' ~ (i.booked_sek|fmt) ~ ' kr' if i.booked_sek is not none}}{% elif i.booked_sek is not none %} · {{i.booked_sek|fmt}} kr{% elif i.imported and i.imported.original %} · {{fx.amount(i.imported.original,i.imported.currency,i.time[:10])}}{% elif i.matches|length==1 %} · Förslag {{i.matches[0].sek|fmt}} kr{% elif i.suggestions|length==1 %} · Förslag {{fx.amount(i.suggestions[0].original,i.suggestions[0].currency,i.time[:10])}}{% endif %}</b><span>{{i.atoms_units|fmt}} {{asset}}</span>
 <span class="{{'ok' if i.event else 'warn'}}">{{'Kontrollera koppling' if i.conflict else 'Bekräftelse saknas' if i.lost else 'Tidigare bevakning' if i.stale else '✓ Kopplad' if i.event else 'Flytt granskad' if i.own or i.ignored and i.kind=='transfer' and not i.atoms and not i.fee else 'Ignorerad' if i.ignored else 'Möjlig egen flytt' if i.origin or i.other_time else 'Granska'}}</span></summary>
 {% if i.own and not i.event %}<p>Egen överföring bekräftad. Journal, saldo och K4 är oförändrade.</p>{% endif %}
 {% if i.unsuccessful %}<p class="warn">Misslyckad SOL-transaktion. {{'Endast nätverksavgiften drogs.' if i.kind=='fee' else 'Kontrollera saldoförändringen.'}}</p>{% endif %}
 <p>{% if i.kind=='in' and not i.fee %}Ingen avgift syns på mottagarsidan{% else %}Netto inklusive avgift · Avgift {{i.fee_units|fmt}} {{asset}}{% endif %}<br><code>{{i.txid}}</code></p>
-{% if i.booked_sek is not none %}<p>Journalpost #{{i.event}} · {{i.booked_source}} · {{i.booked_sek|fmt}} kr</p>{% endif %}
+{% if i.booked_sek is not none %}<p>Journalpost #{{i.event}} · Källa · {{i.booked_source}} · {{i.booked_sek|fmt}} kr</p>{% endif %}
 {% if i.imported and i.imported.source.startswith('Revolut') %}<p class="warn">Kontrollera avgiften i Revolut. Den läggs inte till automatiskt.</p>{% endif %}
 {% if i.imported and i.imported.source=='NBX' and not i.event %}<p class="warn">NBX · Kontrollera mottaget antal och eventuell separat avgift mot kvittot innan du bokför. Beloppet bygger på avslutspriset.</p>{% endif %}
 {% if i.imported %}<p>Underlag · {{i.imported.source}} · {{i.imported.original or 'Belopp saknas'}} {{i.imported.currency}}</p>{% endif %}
@@ -106,6 +106,14 @@
 {% if i.origin %}Anteckningen i Exodus anger {{i.origin}} som avsändare.{% endif %}
 {% if i.other_time %}Samma belopp {{'skickades' if i.kind=='in' else 'togs emot'}} {{i.other_time}} efter hänsyn till avgiften.{% endif %}
 Kontrollera att båda kontona är dina innan du väljer överföring.</p>
+{% endif %}
+{% if i.check_panda %}
+<div data-panda="{{asset}}" data-txid="{{i.txid}}" data-token="{{token}}" aria-live="polite">
+<span class="warn"></span>
+<form hidden method="post" action="/borskop?year={{year}}#result">{{auth(false)}}
+<input type="hidden" name="service" value="Bitpanda">
+<button name="action" value="fetch">Visa köpet hos Bitpanda</button></form>
+</div>
 {% endif %}
 <label class="classification">Vad gäller händelsen?
 <select data-classify>

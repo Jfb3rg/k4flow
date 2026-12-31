@@ -279,12 +279,12 @@ def preview(db, records):
             hint = row["withdrawal"] = record["withdrawal"]
             row["sent_units"] = Decimal(hint["sent"]).scaleb(-ASSETS[row["asset"]])
             row["withdrawal_fee"] = Decimal(hint["fee"]).scaleb(-ASSETS[row["asset"]])
-            row["incoming_match"] = db.execute(
-                """SELECT count(*) FROM inbox WHERE asset=? AND atoms=? AND kind='in'
-                   AND timestamp BETWEEN ? AND ? AND NOT stale AND NOT conflict
-                   AND event IS NULL AND NOT ignored""",
-                (row["asset"], hint["sent"], hint["stamp"], hint["stamp"] + 86400)
-            ).fetchone()[0] == 1
+            hits = [h for h in deposit_hits(db, row) if h["txid"] != row["target"]]
+            row["incoming_match"] = len(hits) == 1 and not hits[0]["event"]
+            booked = next((h for h in hits if h["kind"] == "Köp"), None)
+            if booked:
+                row["booked_warning"] = booked_warning(booked)
+                row["booked_event"] = booked["event"]
         # Never attach to a wallet transfer on quantity and time alone.
         if row["status"] == "Kopplas":
             row["status"] = "Kontrollera liknande post i inkorgen"
@@ -304,3 +304,66 @@ def confirm(db, records, index, signature):
     if saved["status"] != "Ny" or saved["target"] != current[index]["target"]:
         raise Error("Kontrollera liknande poster i inkorgen innan du fortsätter.")
     return saved
+
+
+def recent_deposit(item):
+    return (item["kind"] == "in" and not item["ignored"] and not item["stale"]
+            and not item["conflict"] and not item["event"] and not item["fee"]
+            and item["timestamp"] >= time.time() - 30 * 86400)
+
+
+def deposit_hits(db, row):
+    hint = row["withdrawal"]
+    return db.execute(
+        """SELECT i.txid,i.event,e.stamp,e.kind FROM inbox i LEFT JOIN events e ON i.event=e.id
+           WHERE i.asset=? AND i.atoms=? AND i.kind='in' AND i.fee=0
+           AND i.timestamp BETWEEN ? AND ? AND NOT i.stale AND NOT i.conflict
+           AND NOT i.ignored AND i.txid NOT LIKE 'fil-%' AND (e.id IS NULL OR NOT e.cancelled)""",
+        (row["asset"], hint["sent"], hint["stamp"], hint["stamp"] + 86400)
+    ).fetchall()
+
+
+def deposit_warnings(db, records):
+    """Compare both sides without treating a matching amount as proof of ownership."""
+    warnings = {}
+    for row in records:
+        if not row.get("withdrawal"):
+            continue
+        hits = deposit_hits(db, row)
+        for hit in hits:
+            if not hit["event"]:
+                warnings[hit["txid"]] = (
+                    "Möjlig egen överföring från Bitpanda. Antalet stämmer med ett uttag efter "
+                    "köpet på " + row["original"].replace(".", ",") + " " + row["currency"]
+                    + ". Om du skickade till din egen plånbok ska bara köpet hos Bitpanda bokföras som köp."
+                )
+        booked = [hit for hit in hits if hit["kind"] == "Köp"]
+        if booked:
+            key = imports.digest(["Bitpanda", row["asset"], row["ref"]])
+            existing = db.execute("SELECT txid FROM receipts WHERE fingerprint=?", (key,)).fetchone()
+            target = existing[0] if existing else "fil-" + key
+            other = next((h for h in booked if h["txid"] != target), None)
+            if other:
+                warnings[target] = booked_warning(other)
+    return warnings
+
+
+def booked_warning(hit):
+    return (f'Möjligt dubbelköp. Insättningen {hit["stamp"]} (#{hit["event"]}) är redan bokförd som köp. '
+            'Kontrollera om den är en egen överföring från Bitpanda.')
+
+
+def booked_pairs(db, asset, year):
+    """Offline warning only. A matching price and nearby time are not proof."""
+    return list(db.execute(
+        """SELECT b.id AS purchase,b.stamp AS bought,d.id AS deposit,d.stamp AS deposited,b.sek
+           FROM events b JOIN events d ON b.asset=d.asset AND d.kind='Köp'
+           JOIN inbox i ON i.event=d.id AND i.asset=d.asset AND i.kind='in'
+           WHERE b.asset=? AND b.kind='Köp' AND b.source LIKE 'Bitpanda%' AND d.source='Kedja'
+           AND NOT b.cancelled AND NOT d.cancelled AND NOT i.stale AND NOT i.conflict
+           AND (substr(b.stamp,1,4)=? OR substr(d.stamp,1,4)=?)
+           AND CAST(b.sek AS NUMERIC)=CAST(d.sek AS NUMERIC)
+           AND i.timestamp BETWEEN unixepoch(b.instant) AND unixepoch(b.instant)+86400
+           AND d.atoms=i.atoms AND d.atoms BETWEEN b.atoms*0.9 AND b.atoms""",
+        (asset, str(year), str(year))
+    ))

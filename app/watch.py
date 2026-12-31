@@ -394,6 +394,13 @@ def unresolved(i):
 def view(db, asset):
     config = db.execute("SELECT * FROM watches WHERE asset=?", (asset,)).fetchone()
     items, network = [], []
+    names = {wallets.field(spec): name for spec, name in wallets.labels(db, asset).items()}
+    accounts = {}
+    if names:
+        for txid, account, delta in db.execute(
+            "SELECT txid,account,delta FROM wallet_moves WHERE asset=? AND delta!=0", (asset,)
+        ):
+            accounts.setdefault(txid, []).append((names.get(account), delta))
     signals={r["txid"]:r for r in db.execute("SELECT * FROM sync_seen WHERE asset=? AND (failed OR missing)",(asset,))}
     for row in db.execute(
         """SELECT i.*, e.sek AS booked_sek, e.source AS booked_source, e.kind AS booked_kind FROM inbox_status i
@@ -407,6 +414,12 @@ def view(db, asset):
             continue
         item = dict(row)
         signal=signals.get(row["txid"])
+        moves = accounts.get(row["txid"], [])
+        labels = {name for name, _ in moves}
+        item["wallet_name"] = ""
+        if (len(labels) == 1 and not row["stale"] and not row["conflict"]
+                and sum(n for _, n in moves) == row["atoms"]):
+            item["wallet_name"] = labels.pop() or ""
         item["lost"]=bool(signal and signal["missing"])
         item["unsuccessful"]=bool(signal and signal["failed"])
         for key in ("atoms", "fee"):

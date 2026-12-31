@@ -214,3 +214,5 @@ Ethereum, Litecoin, XRP, Cardano, Dogecoin och andra tillgångar. Skrivskyddade 
 - [0.24.12 – matcha Exodus-betalningar och skärmfoton](release-notes/0.24.12.md).
 
 - 0.24.13 · Bitpandas tillgångstyp och förhandsvisning av möjliga uttag efter köp.
+
+- 0.24.14 · Automatisk kontroll av egna överföringar från Bitpanda och varning vid dubbelköp.

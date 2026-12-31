@@ -167,3 +167,69 @@ def nbx_order():
     return dict(id="order1", side="BUY", market="BTC-SEK", quantity="0.0003", events=dict(closedAt=STAMP),
                 fills=[dict(price="900000", quantity="0.0001", createdAt=STAMP),
                        dict(price="800000", quantity="0.0002", createdAt=STAMP)])
+
+
+@patch.dict(os.environ, BITPANDA_API_KEY="test-only")
+class DepositGuard(TestCase):
+    setUp = test_journal.Journal.setUp
+    send = test_archive.Archive.send
+
+    def prepare(self):
+        import time
+        stamp = int(time.time()) - 600
+        row = api.bitpanda(operation(), {"bitcoin":"BTC"}, {"eur":"SEK"})
+        row.update(timestamp=stamp, withdrawal=dict(stamp=stamp+60, sent=199000, fee=1000))
+        self.txid = "a"*64
+        with closing(web.connect()) as db, db:
+            db.execute("INSERT INTO inbox(asset,txid,timestamp,atoms,fee,kind) VALUES('BTC',?,?,199000,0,'in')",
+                       (self.txid, stamp+300))
+        return [row]
+
+    @patch("app.broker_api.fetch")
+    def test_deposit_before_purchase(self, fetch):
+        records = self.prepare()
+        fetch.return_value = records, 1, False
+        check = self.send("/borskop/kontroll",asset="BTC",txid=self.txid)
+        self.assertIn("egen överföring",check.json["warnings"][api.imports.digest(self.txid)])
+        response = self.send("/",kind="Köp",currency="SEK",original="100",txid=self.txid)
+        self.assertIn("Möjlig egen överföring från Bitpanda", response.text)
+        self.assertIn('name="separate"',response.text)
+        with closing(web.connect()) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM events").fetchone()[0],0)
+            self.assertTrue(api.preview(db, records)[0]["incoming_match"])
+
+    @patch("app.broker_api.fetch")
+    def test_already_booked_deposit(self, fetch):
+        records = self.prepare()
+        fetch.return_value = [], 0, False
+        self.assertEqual(self.send("/",kind="Köp",currency="SEK",original="100",txid=self.txid).status_code,303)
+        fetch.return_value = records, 1, False
+        self.assertIn("Möjligt dubbelköp",self.send("/borskop",service="Bitpanda",action="fetch").text)
+        with closing(web.connect()) as db, db:
+            rows = api.preview(db,records)
+            saved = api.confirm(db,records,0,api.imports.digest(rows))
+        response = self.send("/",kind="Köp",currency="SEK",original="100",txid=saved["target"])
+        self.assertIn("Möjligt dubbelköp",response.text)
+        with closing(web.connect()) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM events").fetchone()[0],1)
+
+    @patch("app.broker_api.fetch")
+    def test_no_guess_on_failure_or_different_amount(self, fetch):
+        records = self.prepare()
+        fetch.side_effect = api.Error("offline")
+        form = dict(kind="Köp",currency="SEK",original="100",txid=self.txid)
+        self.assertIn("Kunde inte kontrollera Bitpanda",self.send("/",**form).text)
+        fetch.side_effect = None
+        records[0]["withdrawal"]["sent"] -= 1
+        fetch.return_value = records, 0, False
+        self.assertEqual(self.send("/",**form).status_code,303)
+
+    def test_wallet_label_is_separate_from_source(self):
+        self.prepare()
+        with closing(web.connect()) as db, db:
+            db.execute("INSERT INTO wallets(asset,spec,name) VALUES('BTC','demo','Testkonto')")
+            db.execute("INSERT INTO wallet_moves VALUES('BTC',?,?,0,199000)",
+                       (self.txid, web.wallets.field('demo')))
+            self.assertEqual(web.watch.view(db,'BTC')['items'][0]['wallet_name'],'Testkonto')
+            db.execute("UPDATE wallet_moves SET delta=1")
+            self.assertFalse(web.watch.view(db,'BTC')['items'][0]['wallet_name'])

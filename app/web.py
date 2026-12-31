@@ -223,7 +223,7 @@ def secure():
                 privacy.check(upload.filename)
         except ValueError:
             return privacy.WARNING, 400
-        if (request.endpoint == "broker_purchases" and "apply" not in request.form) or request.endpoint in ("identify","classify_original","reports_view") or (request.endpoint=="document_upload" and not request.form.get("keep_original")):
+        if (request.endpoint == "broker_purchases" and "apply" not in request.form) or request.endpoint in ("deposit_check","identify","classify_original","reports_view") or (request.endpoint=="document_upload" and not request.form.get("keep_original")):
             # Read-only requests still need a valid session and generation.
             if session.get("generation") != GENERATION or backups.RESETTING.is_set():
                 abort(409)
@@ -316,6 +316,21 @@ def check_outgoing(conn,asset,kind,amount,fee,stamp,item=None):
         quantity=f" · {fmt(Decimal(units).scaleb(-digits))} {asset}" if units else ""
         messages.append(f"{place} · {when} · {previous}{quantity} · avgift {fmt(Decimal(old_fee).scaleb(-digits))} {asset}.")
     raise ValueError("Möjlig överlappning. "+" ".join(messages)+" Kontrollera om det är samma händelse innan du fortsätter.")
+
+
+def bitpanda_check(db, item):
+    from . import broker_api
+    if not broker_api.configured()["Bitpanda"] or not broker_api.recent_deposit(item):
+        return None
+    if item["txid"].startswith("fil-") and not db.execute(
+        "SELECT 1 FROM evidence WHERE asset=? AND txid=? AND source LIKE 'Bitpanda%'",
+        (item["asset"], item["txid"])
+    ).fetchone():
+        return None
+    try:
+        return broker_api.fetch("Bitpanda")[0]
+    except broker_api.Error:
+        return False
 
 
 def insert(conn, asset, now):
@@ -421,12 +436,22 @@ def insert(conn, asset, now):
         ):
             source += " · uppskattning " + suggestion["source"]
     if txid:
+        records = bitpanda_check(conn, item) if kind == "Köp" else None
         conn.execute("BEGIN IMMEDIATE")
         latest = conn.execute(
             "SELECT * FROM evidence WHERE asset=? AND txid=?", (asset, txid)
         ).fetchone()
         if latest != evidence or dict(pending(conn, asset, txid)) != dict(item):
             raise ValueError("Transaktionen ändrades. Läs in sidan igen.")
+        if records is not None:
+            from . import broker_api
+            warning = ("Kunde inte kontrollera Bitpanda. Kontrollera om insättningen är en egen överföring."
+                       if records is False else broker_api.deposit_warnings(conn, records).get(txid))
+            if warning:
+                signature = imports.digest([session["token"], asset, txid, warning, atoms, str(value), f["currency"]])
+                if f.get("separate") != signature:
+                    g.separate = signature
+                    raise ValueError(warning)
         if kind == "Egen flytt":
             if conn.execute("""SELECT 1 FROM events WHERE asset=? AND NOT cancelled
                     AND kind IN ('Egen flytt','Avgift') AND (fee_atoms=? OR (kind='Avgift' AND atoms=?))
@@ -1100,8 +1125,13 @@ def index():
             if row["original"] and not row.get("both"):
                 for hit in row["hits"]:
                     suggestions.setdefault(hit["txid"], []).append(row)
+        from . import broker_api
+        panda_enabled = broker_api.configured()["Bitpanda"]
         for item in inbox["items"]:
             item["snapshot"] = transfer_snapshot(item)
+            item["check_panda"] = (panda_enabled and broker_api.recent_deposit(item)
+                                   and (not item["txid"].startswith("fil-") or
+                                        item["imported"] and item["imported"]["source"].startswith("Bitpanda")))
             item["suggestions"] = suggestions.get(item["txid"], [])
             if not item["event"] and not item["ignored"] and not item["stale"]:
                 item["matches"] = candidates(conn, asset, item)
@@ -1111,7 +1141,7 @@ def index():
             if line.get("snapshot"):
                 fee_lines.setdefault(line["event"],[]).append(line)
         return render_template(
-            "index.html", price_notice=session.pop("price_notice",False), comparisons=prices.comparisons(conn,asset,year), market_enabled=dashboard.enabled(),
+            "index.html", panda_pairs=broker_api.booked_pairs(conn,asset,year), price_notice=session.pop("price_notice",False), comparisons=prices.comparisons(conn,asset,year), market_enabled=dashboard.enabled(),
             paired=exchanges.linked(conn), fx_labels=exchanges.labels(conn),
             cash_fees={r["event"]:r for r in conn.execute("SELECT * FROM cash_charges")},
             estimates=tax.overview(portfolio), year_states=years.states(conn, now.year),
@@ -1651,6 +1681,29 @@ def receipt_action():
     except (ValueError, KeyError, OSError, sqlite3.Error) as exc:
         message = str(exc) if isinstance(exc, ValueError) else archive.ERROR
         return {"error": message}, 409
+
+
+@app.post("/borskop/kontroll")
+def deposit_check():
+    from . import broker_api
+    asset = request.form.get("asset")
+    if asset not in ASSETS:
+        abort(400)
+    with closing(connect()) as db:
+        item = db.execute("SELECT * FROM inbox WHERE asset=? AND txid=?",
+                          (asset, request.form.get("txid"))).fetchone()
+        records = bitpanda_check(db, item) if item else None
+        if records is False:
+            return {"error": "Kunde inte kontrollera Bitpanda."}
+        unique = []
+        for row in records or []:
+            if row.get("withdrawal"):
+                hits = broker_api.deposit_hits(db, row)
+                if len(hits) == 1 and not hits[0]["event"]:
+                    unique.append(imports.digest(hits[0]["txid"]))
+        return {"unique": [key for key in unique if unique.count(key) == 1],
+                "warnings": {imports.digest(key): message for key, message in
+                             broker_api.deposit_warnings(db, records or []).items()}}
 
 
 @app.route("/borskop", methods=["GET", "POST"])
