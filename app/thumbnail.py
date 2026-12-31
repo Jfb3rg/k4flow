@@ -6,13 +6,17 @@ import pyvips
 LARGE = 3
 
 
-def render(data):
+def render(data, scan=False):
     pyvips.cache_set_max(0)
     options = dict(access="sequential", fail_on="error")
     if data.startswith(b"\xff\xd8\xff"):
         image = pyvips.Image.jpegload_buffer(data, **options)
         if image.width * image.height > 89_000_000:
             sys.exit(LARGE)
+        if scan:
+            # Reduce glare and screen patterns before sparse text recognition.
+            gray = pyvips.Image.thumbnail_buffer(data, 1400, height=1600, size="down").colourspace("b-w")
+            return (gray > 170).invert().pngsave_buffer(keep="none")
         # Downsample in the JPEG decoder before applying EXIF orientation.
         for factor in (8, 4, 2):
             if max(image.width, image.height) >= factor * 240:
@@ -32,6 +36,6 @@ def render(data):
 
 if __name__ == "__main__":
     try:
-        sys.stdout.buffer.write(render(sys.stdin.buffer.read()))
+        sys.stdout.buffer.write(render(sys.stdin.buffer.read(), sys.argv[1:] == ["--scan"]))
     except (ValueError, pyvips.Error):
         sys.exit(1)

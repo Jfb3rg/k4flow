@@ -1,4 +1,5 @@
 """Central receipt queue. All decisions use current journal data inside the transaction."""
+import re
 from collections import defaultdict
 from decimal import Decimal
 
@@ -6,6 +7,7 @@ from . import archive, inspection, receipt_match, verification
 from .imports import digest
 
 AUTO = "Automatiskt kopplat"
+SKIP = re.compile(r"^ej(?:[ _.-]|$)", re.IGNORECASE)
 KINDS = {"Köp": ("Köp",), "Sälj": ("Sälj",), "Skickat": ("Sälj", "Egen flytt"),
          "Mottaget": ("Köp", "Mottaget", "Egen flytt")}
 
@@ -36,6 +38,8 @@ class Queue:
         f = self.files[key]
         if self.links[key]:
             return sorted(self.links[key]), "Redan kopplad", False
+        if SKIP.match(f["name"]):
+            return [], "Märkt EJ · undantagen från automatisk koppling", False
         if key in self.excluded:
             return [], "Tidigare bortkopplad", False
         if not f["analyzed"]:
@@ -108,7 +112,6 @@ def auto_link(db, key, candidates):
 
 def ramp_delivery(db, key, text, fact, candidates):
     """Corroborate an undated Ramp Updates screen with a linked, dated Summary."""
-    import re
     from . import documents
 
     if (len(candidates) != 1 or fact["stamp"] or fact["role"] != "Köp"

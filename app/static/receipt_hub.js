@@ -74,7 +74,7 @@
         else if (data.existing?.length) existing++;
         else {
           review++;
-          if (data.retry_delivery) deliveries.push({digest, name:item.name});
+          if (data.retry_delivery) deliveries.push({digest, name:item.name, last:data.retry_last});
         }
       } catch (error) {
         failed++;
@@ -84,7 +84,8 @@
       } finally { progress.value++; }
     }
     if (linked && deliveries.length) {
-      status.textContent = 'Jämför kompletterande bilder med slutkvitton';
+      status.textContent = 'Jämför kompletterande bilder med kopplade underlag';
+      deliveries.sort((a,b) => Number(a.last) - Number(b.last));
       for (const {digest, name} of deliveries) {
         try {
           const data = await post('/arkiv/tolka', new URLSearchParams({digest, analyze:'1', central:'1'}));

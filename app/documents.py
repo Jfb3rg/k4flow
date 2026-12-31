@@ -121,13 +121,13 @@ class LargeThumbnail(ValueError):
     pass
 
 
-def thumbnail(data):
+def thumbnail(data, *, scan=False):
     if not data or len(data) > readers.MAX_BYTES:
         raise ValueError("Ogiltig bildstorlek.")
     with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryFile(dir=tmp) as output:
         try:
             result = subprocess.run(
-                file_guard.command(tmp, thumbnail=True),
+                file_guard.command(tmp, thumbnail=True) + (["--scan"] if scan else []),
                 input=data, stdout=output, stderr=subprocess.DEVNULL,
                 timeout=12, cwd=tmp,
                 env={"PATH": "/usr/bin:/bin", "HOME": tmp, "TMPDIR": tmp,
@@ -139,9 +139,18 @@ def thumbnail(data):
             raise ValueError("Bilden tog för lång tid att läsa.") from None
     if result.returncode == 3:
         raise LargeThumbnail("Bilden är för stor.")
-    if result.returncode or len(image) > 1048576 or not image.startswith(b"\xff\xd8\xff"):
+    magic = b"\x89PNG\r\n\x1a\n" if scan else b"\xff\xd8\xff"
+    if result.returncode or len(image) > 1048576 or not image.startswith(magic):
         raise ValueError("Kunde inte läsa bilden.")
     return image
+
+
+def screen_text(data):
+    """Second pass for photographed displays. Never alter the original."""
+    with LIMIT, tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "screen.png"
+        src.write_bytes(thumbnail(data, scan=True))
+        return _run(tmp, time.monotonic()+10, "tesseract", str(src), "stdout", "-l", "eng", "--psm", "11")
 
 
 def preview_page(data, page, small=False):

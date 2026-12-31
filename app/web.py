@@ -1726,6 +1726,7 @@ def classify_original():
         central = persist and request.form.get("central") == "1"
         automatic = None
         retry_delivery = False
+        retry_last = False
         if name.lower().endswith(archive.IMAGE):
             from . import receipt_match
             try:
@@ -1745,8 +1746,20 @@ def classify_original():
                 if not persist:
                     raise
                 provider, rows = observation["provider"], []
-            support = None
+            support = picture = None
             if central:
+                from . import exodus_support
+                central = not exodus_support.SKIP.match(name)
+            if central:
+                picture = exodus_support.picture(name, data, text, observation)
+                if picture:
+                    retry_last = picture["role"] == exodus_support.BOOST
+                    retry_delivery = retry_last or picture["role"] in (exodus_support.QUOTE, exodus_support.SENT)
+                    observation.pop("unreadable", None)
+                    observation.update(provider="Exodus",role="Skickat",asset="BTC")
+                    if retry_delivery:
+                        observation.update(status="Pågår", sek="", units=str(picture.get("units","")),
+                                           fee_sek=str(picture.get("quoted") or ""), fee_units="")
                 from . import ramp_support
                 shot = ramp_support.capture(name)
                 if shot and observation["status"] not in ("Slutförd", "Avvisad"):
@@ -1773,13 +1786,15 @@ def classify_original():
                         candidates.append(dict(hit, sek=fmt(amount_sek, 2), snapshot=checks[event]["key"],
                                                verified=checks[event]["verified"]))
                 if persist:
-                    if central and not existing and candidates:
+                    if central and not picture and not existing and candidates:
                         from .receipt_queue import ramp_delivery
                         retry_delivery = ramp_delivery(db,key,text,observation,candidates) or retry_delivery
                     inspection.save(db,key,observation,candidates)
-                    if central and not existing and candidates:
+                    if central and not picture and not existing and candidates:
                         from .receipt_queue import auto_link
                         automatic = auto_link(db,key,candidates)
+                    if picture and not existing:
+                        automatic = exodus_support.link(db,key,picture,candidates)
                     if support and not existing and not automatic:
                         automatic = ramp_support.link(db,key,shot,support,candidates)
             if observation and observation.get("unreadable"):
@@ -1789,7 +1804,7 @@ def classify_original():
             rows = readers.parse(data,name)
             provider = ", ".join(sorted({r["source"] for r in rows}))[:60]
             dates = [(r.get("month") or datetime.fromtimestamp(r["timestamp"],TZ).date().isoformat())[:4] for r in rows]
-        return dict(automatic=automatic, retry_delivery=retry_delivery and not automatic, analysis={k:v for k,v in (observation or {}).items() if k!="refs"},
+        return dict(automatic=automatic, retry_last=retry_last, retry_delivery=retry_delivery and not automatic, analysis={k:v for k,v in (observation or {}).items() if k!="refs"},
                     matches=candidates,existing=existing,provider=provider,count=len(rows),years=sorted(set(dates)),
                     assets=sorted({r["asset"] for r in rows if r["asset"]}))
     except (ValueError,TypeError,KeyError,ArithmeticError,OverflowError,OSError,sqlite3.Error):
